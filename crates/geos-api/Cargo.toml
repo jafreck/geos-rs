@@ -1,0 +1,28 @@
+[package]
+name = "geos-api"
+description = "Idiomatic safe-Rust facade porting GEOS 3.15.1 C-API 1.21.2 with Result error handling."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-algorithm.workspace = true
+geos-buffer.workspace = true
+geos-core.workspace = true
+geos-geom.workspace = true
+geos-index.workspace = true
+geos-io.workspace = true
+geos-linearref.workspace = true
+geos-noding.workspace = true
+geos-ops.workspace = true
+geos-overlay.workspace = true
+geos-planargraph.workspace = true
+geos-polygonize.workspace = true
+geos-relate.workspace = true
+geos-simplify.workspace = true
+geos-triangulate.workspace = true
+geos-valid.workspace = true
+
+[lints]
+workspace = true

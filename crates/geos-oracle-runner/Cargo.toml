@@ -1,0 +1,33 @@
+[package]
+name = "geos-oracle-runner"
+description = "GEOS 3.15.1 oracle runner binary implementing the geos-oracle-v1 NDJSON contract."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "geos-oracle-runner"
+path = "src/main.rs"
+
+[dependencies]
+geos-algorithm.workspace = true
+geos-api.workspace = true
+geos-buffer.workspace = true
+geos-core.workspace = true
+geos-geom.workspace = true
+geos-index.workspace = true
+geos-io.workspace = true
+geos-linearref.workspace = true
+geos-noding.workspace = true
+geos-ops.workspace = true
+geos-overlay.workspace = true
+geos-planargraph.workspace = true
+geos-polygonize.workspace = true
+geos-relate.workspace = true
+geos-simplify.workspace = true
+geos-triangulate.workspace = true
+geos-valid.workspace = true
+
+[lints]
+workspace = true

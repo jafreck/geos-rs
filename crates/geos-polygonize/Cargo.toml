@@ -1,0 +1,17 @@
+[package]
+name = "geos-polygonize"
+description = "Polygonization of linear and curved linework for geos-rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-algorithm.workspace = true
+geos-core.workspace = true
+geos-geom.workspace = true
+geos-index.workspace = true
+geos-planargraph.workspace = true
+
+[lints]
+workspace = true

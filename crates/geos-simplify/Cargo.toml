@@ -1,0 +1,16 @@
+[package]
+name = "geos-simplify"
+description = "Douglas-Peucker, topology-preserving, and polygon hull simplification for geos-rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-algorithm.workspace = true
+geos-core.workspace = true
+geos-geom.workspace = true
+geos-index.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "geos-overlay"
+description = "OverlayNG, union operations, geometry snapping, precision reduction, and rectangle/grid intersection for geos-rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-algorithm.workspace = true
+geos-core.workspace = true
+geos-geom.workspace = true
+geos-index.workspace = true
+geos-noding.workspace = true
+geos-polygonize.workspace = true
+geos-relate.workspace = true
+geos-valid.workspace = true
+
+[lints]
+workspace = true

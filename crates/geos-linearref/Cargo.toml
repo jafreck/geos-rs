@@ -1,0 +1,14 @@
+[package]
+name = "geos-linearref"
+description = "Linear referencing operations (project, interpolate, line_substring) for geos-rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-core.workspace = true
+geos-geom.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+[package]
+name = "geos-geom"
+description = "Pure safe-Rust geometry data model for all 13 GEOS 3.15.1 geometry types across 2D/Z/M/ZM and EMPTY."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geos-core.workspace = true
+
+[lints]
+workspace = true
