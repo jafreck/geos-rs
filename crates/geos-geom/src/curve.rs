@@ -386,6 +386,15 @@ impl SimpleCurve {
         }
     }
 
+    /// Visits this simple curve's underlying [`CoordinateSequence`] mutably.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        match self {
+            Self::LineString(g) => g.visit_sequences_mut(f),
+            Self::LinearRing(g) => g.visit_sequences_mut(f),
+            Self::CircularString(g) => g.visit_sequences_mut(f),
+        }
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`].
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
@@ -1208,6 +1217,16 @@ impl Curve {
             Self::LinearRing(g) => g.apply_rw(filter),
             Self::CircularString(g) => g.apply_rw(filter),
             Self::CompoundCurve(g) => g.apply_rw(filter),
+        }
+    }
+
+    /// Visits all underlying [`CoordinateSequence`]s mutably.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        match self {
+            Self::LineString(g) => g.visit_sequences_mut(f),
+            Self::LinearRing(g) => g.visit_sequences_mut(f),
+            Self::CircularString(g) => g.visit_sequences_mut(f),
+            Self::CompoundCurve(g) => g.visit_sequences_mut(f),
         }
     }
 

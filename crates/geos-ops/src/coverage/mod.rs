@@ -610,7 +610,7 @@ mod tests {
         .unwrap();
         assert!((no_gap_fill.area() - 395.0).abs() < 1e-9);
 
-        // With gapMaximumWidth = 1.0: gap (width 0.5 <= 1.0) is merged into Left (longest border 10, tie-break min index 0)!
+        // With gapMaximumWidth = 1.0: gap (width 0.5 <= 1.0) is merged into Right (longest border 10, matching GEOS 3.15.1)!
         let gap_filled = CoverageCleaner::clean_collection(
             &gapped,
             Some(
@@ -628,7 +628,8 @@ mod tests {
                 .0
         );
         assert!((gap_filled.area() - 400.0).abs() < 1e-9);
-        assert!((gap_filled.geometry_n(0).unwrap().area() - 105.0).abs() < 1e-9);
+        assert!((gap_filled.geometry_n(0).unwrap().area() - 100.0).abs() < 1e-9);
+        assert!((gap_filled.geometry_n(1).unwrap().area() - 100.0).abs() < 1e-9);
 
         // 2. Snapping closes tiny 0.02 misalignment between two adjacent squares
         let s0: Geometry = make_rect(&gf, 0.0, 0.0, 10.0, 10.0).into();

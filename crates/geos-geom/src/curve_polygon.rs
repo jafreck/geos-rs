@@ -475,6 +475,14 @@ impl CurvePolygon {
         }
     }
 
+    /// Visits shell and all holes' underlying [`CoordinateSequence`]s mutably.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        self.rings.exterior_ring_mut().visit_sequences_mut(f);
+        for hole in self.rings.interior_rings_mut() {
+            hole.visit_sequences_mut(f);
+        }
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.exterior_ring().apply_sequence_ro(filter);

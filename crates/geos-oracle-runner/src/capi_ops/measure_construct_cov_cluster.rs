@@ -26,7 +26,9 @@ use geos_core::{GeosError, GeosResult};
 use geos_geom::Geometry;
 use geos_io::json::{JsonObject, JsonValue};
 
-use crate::format::{encode_f64, encode_f64_array, format_wkt_normalized, geometry_response};
+use crate::format::{
+    encode_f64, encode_f64_array, format_wkt_normalized, format_wkt_raw, geometry_response,
+};
 use crate::protocol::{Request, Response};
 
 /// Dispatches a measurement, construction, coverage, clustering, or STRtree C-API operation.
@@ -94,7 +96,7 @@ fn format_cluster_info(req: &Request, info: &ClusterInfo) -> Response {
             .into_iter()
             .map(|opt| match opt {
                 Some(cid) => JsonValue::from(cid as u64),
-                None => JsonValue::Null,
+                None => JsonValue::from(-1_i64),
             })
             .collect(),
     );
@@ -634,7 +636,7 @@ fn op_coverage_is_valid(req: &Request) -> GeosResult<Response> {
     obj.insert("valid", JsonValue::Bool(res.valid));
     obj.insert(
         "invalidEdges",
-        JsonValue::String(format_wkt_normalized(&res.invalid_edges)),
+        JsonValue::String(format_wkt_raw(&res.invalid_edges)),
     );
     Ok(Response::json(req.id.clone(), JsonValue::Object(obj)))
 }
@@ -1097,7 +1099,7 @@ mod tests {
         assert_eq!(dbv.get("numClusters").and_then(JsonValue::as_u64), Some(2));
         assert_eq!(
             dbv.get("assignments").unwrap().to_json_string(),
-            "[0,0,0,1,1,1,null]"
+            "[0,0,0,1,1,1,-1]"
         );
         assert_eq!(
             dbv.get("clusters").unwrap().to_json_string(),

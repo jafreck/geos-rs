@@ -504,6 +504,14 @@ impl Polygon {
         }
     }
 
+    /// Visits shell and all holes' underlying [`CoordinateSequence`]s mutably (including when empty).
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        self.shell.visit_sequences_mut(f);
+        for hole in &mut self.holes {
+            hole.visit_sequences_mut(f);
+        }
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.shell.apply_sequence_ro(filter);

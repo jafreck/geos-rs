@@ -381,6 +381,14 @@ impl Surface {
         }
     }
 
+    /// Visits all underlying [`CoordinateSequence`]s mutably.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        match self {
+            Self::Polygon(g) => g.visit_sequences_mut(f),
+            Self::CurvePolygon(g) => g.visit_sequences_mut(f),
+        }
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`].
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);

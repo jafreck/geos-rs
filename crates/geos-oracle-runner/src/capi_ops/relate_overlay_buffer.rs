@@ -12,6 +12,7 @@
 use geos_api::{
     self, boundary_node_rule_from_i32, end_cap_style_from_i32, join_style_from_i32,
     BoundaryNodeRule, BufferParameters, EndCapStyle, InputFormat, JoinStyle,
+    GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
 };
 use geos_core::{GeosError, GeosResult};
 use geos_geom::Geometry;
@@ -366,10 +367,55 @@ fn op_disjoint_subset_union(req: &Request) -> GeosResult<Response> {
     Ok(geometry_response(req, &out))
 }
 
+fn parse_precision_flags(req: &Request) -> GeosResult<u32> {
+    match req.param("flags") {
+        None | Some(JsonValue::Null) => Ok(GEOS_PREC_VALID_OUTPUT),
+        Some(JsonValue::String(s)) => {
+            let mut flags = 0u32;
+            for part in s.split(['|', ',']) {
+                let tok = part.trim();
+                if tok.is_empty() {
+                    continue;
+                }
+                if tok.eq_ignore_ascii_case("valid_output")
+                    || tok.eq_ignore_ascii_case("validoutput")
+                    || tok.eq_ignore_ascii_case("valid")
+                    || tok.eq_ignore_ascii_case("default")
+                {
+                    flags |= GEOS_PREC_VALID_OUTPUT;
+                } else if tok.eq_ignore_ascii_case("no_topo")
+                    || tok.eq_ignore_ascii_case("notopo")
+                    || tok.eq_ignore_ascii_case("pointwise")
+                {
+                    flags |= GEOS_PREC_NO_TOPO;
+                } else if tok.eq_ignore_ascii_case("keep_collapsed")
+                    || tok.eq_ignore_ascii_case("keepcollapsed")
+                {
+                    flags |= GEOS_PREC_KEEP_COLLAPSED;
+                } else {
+                    return Err(GeosError::illegal_argument(format!(
+                        "unsupported param `flags` `{s}` (expected integer or valid_output/no_topo/keep_collapsed)"
+                    )));
+                }
+            }
+            Ok(flags)
+        }
+        Some(v) => {
+            let u = v.as_u64().ok_or_else(|| {
+                GeosError::illegal_argument(
+                    "param `flags` must be a non-negative integer or flag name",
+                )
+            })?;
+            u32::try_from(u)
+                .map_err(|_| GeosError::illegal_argument("param `flags` out of u32 range"))
+        }
+    }
+}
+
 fn op_set_precision(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let flags = req.param_u32_or("flags", 0)?;
+    let flags = parse_precision_flags(req)?;
     let out = geos_api::set_precision(&a, grid_size, flags)?;
     Ok(geometry_response(req, &out))
 }
@@ -682,6 +728,28 @@ mod tests {
         assert_eq!(
             sp.get("wkt").and_then(JsonValue::as_str),
             Some("LINESTRING (1 2, 1 2)")
+        );
+
+        let sp_str_valid = exec(
+            r#"{"id":"sp_v","op":"set_precision","a":"POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (5 5, 5.1 5, 5.1 5.1, 5 5.1, 5 5))","params":{"gridSize":1,"flags":"valid_output"},"checkValidOutput":true}"#,
+        );
+        assert_eq!(
+            sp_str_valid.get("wkt").and_then(JsonValue::as_str),
+            Some("POLYGON ((0 0, 0 10, 10 10, 10 0, 0 0))")
+        );
+        let sp_str_notopo = exec(
+            r#"{"id":"sp_nt","op":"set_precision","a":"LINESTRING (0.1 0.2, 1.4 1.6, 1.49 1.51)","params":{"gridSize":1,"flags":"no_topo"}}"#,
+        );
+        assert_eq!(
+            sp_str_notopo.get("wkt").and_then(JsonValue::as_str),
+            Some("LINESTRING (0 0, 1 2, 1 2)")
+        );
+        let sp_str_keep = exec(
+            r#"{"id":"sp_kc","op":"set_precision","a":"LINESTRING (0.1 0.1, 0.2 0.2)","params":{"gridSize":1,"flags":"keep_collapsed"}}"#,
+        );
+        assert_eq!(
+            sp_str_keep.get("wkt").and_then(JsonValue::as_str),
+            Some("LINESTRING (0 0, 0 0)")
         );
 
         let snapped = exec(

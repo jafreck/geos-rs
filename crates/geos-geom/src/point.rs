@@ -373,6 +373,13 @@ impl Point {
         self.geometry_changed_action();
     }
 
+    /// Visits this point's underlying [`CoordinateSequence`] mutably (including when empty)
+    /// and refreshes its envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        f(&mut self.coordinates);
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to index 0 (if non-empty).
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         if self.is_empty() {

@@ -526,6 +526,23 @@ fn op_overlayareatest(req: &Request) -> GeosResult<Response> {
     let area_a = a.area();
     let area_b = b.area();
 
+    // Mirrors XMLTester.cpp Test::areaDelta: if either input has zero area
+    // (non-polygonal or empty), short-circuit with zero delta and zero areas.
+    if area_a == 0.0 || area_b == 0.0 {
+        let mut obj = JsonObject::with_capacity(7);
+        obj.insert("valid", JsonValue::Bool(true));
+        obj.insert("score", encode_f64(0.0));
+        obj.insert("areaU", encode_f64(0.0));
+        obj.insert("areaI", encode_f64(0.0));
+        obj.insert("areaDab", encode_f64(0.0));
+        obj.insert("areaDba", encode_f64(0.0));
+        obj.insert("areaSD", encode_f64(0.0));
+        let output_valid = req.check_valid_output.then_some(true);
+        return Ok(
+            Response::json(req.id.clone(), JsonValue::Object(obj)).with_output_valid(output_valid)
+        );
+    }
+
     let g_u = OverlayNGRobust::union(&a, &b)?;
     let g_i = OverlayNGRobust::intersection(&a, &b)?;
     let g_dab = OverlayNGRobust::difference(&a, &b)?;
@@ -538,23 +555,19 @@ fn op_overlayareatest(req: &Request) -> GeosResult<Response> {
     let area_dba = g_dba.area();
     let area_sd = g_sd.area();
 
-    let score = if area_a == 0.0 || area_b == 0.0 {
-        0.0
-    } else {
-        let mut max_delta = 0.0_f64;
-        for delta in [
-            (area_a - area_i - area_dab).abs(),
-            (area_b - area_i - area_dba).abs(),
-            (area_dab + area_dba - area_sd).abs(),
-            (area_i + area_sd - area_u).abs(),
-            (area_u - area_i - area_dab - area_dba).abs(),
-        ] {
-            if delta > max_delta {
-                max_delta = delta;
-            }
+    let mut max_delta = 0.0_f64;
+    for delta in [
+        (area_a - area_i - area_dab).abs(),
+        (area_b - area_i - area_dba).abs(),
+        (area_dab + area_dba - area_sd).abs(),
+        (area_i + area_sd - area_u).abs(),
+        (area_u - area_i - area_dab - area_dba).abs(),
+    ] {
+        if delta > max_delta {
+            max_delta = delta;
         }
-        max_delta / (area_a + area_b)
-    };
+    }
+    let score = max_delta / (area_a + area_b);
     let valid = score < 1e-6;
 
     let mut obj = JsonObject::with_capacity(7);

@@ -1,7 +1,7 @@
 //! Polygonal coverage cleaning (`geos::coverage::CoverageCleaner`,
 //! `GEOSCoverageCleanParams`, `GEOSOverlapMerge`) matching GEOS 3.15.1.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use geos_algorithm::{
     IndexedPointInAreaLocator, InteriorPoint, MaximumInscribedCircle, PointOnGeometryLocator,
@@ -584,7 +584,7 @@ fn polygonize_noded_substrings(
 }
 
 fn build_face_adjacency(faces: &[Polygon]) -> Vec<Vec<(usize, f64)>> {
-    let mut seg_map: HashMap<UndirectedSegKey, (usize, Option<usize>, f64)> = HashMap::new();
+    let mut seg_map: BTreeMap<UndirectedSegKey, (usize, Option<usize>, f64)> = BTreeMap::new();
 
     let mut register_ring = |face_idx: usize, seq: &CoordinateSequence| {
         if seq.len() < 2 {
@@ -676,13 +676,13 @@ fn merge_overlaps(
             }
         }
         OverlapMergeStrategy::MergeLongestBorder => {
-            // Multi-pass assignment: assign overlaps sharing border with already-assigned
-            // parent faces first so multi-way overlap clusters cascade cleanly.
+            // Sequential assignment matching GEOS 3.15.1 CoverageCleaner / CleanCoverage:
+            // each overlap polygon is immediately merged into its winning parent CleanArea
+            // so subsequent adjacent overlaps see the updated shared border lengths.
             let mut remaining: Vec<usize> = (0..overlap_entries.len()).collect();
             while !remaining.is_empty() {
                 let mut assigned_any = false;
                 let mut next_remaining = Vec::new();
-                let mut pending_assignments: Vec<(usize, usize)> = Vec::new();
 
                 for entry_idx in remaining {
                     let (f_idx, ref parents) = overlap_entries[entry_idx];
@@ -698,15 +698,11 @@ fn merge_overlaps(
                     }
 
                     if let Some(winner) = best_parent {
-                        pending_assignments.push((f_idx, winner));
+                        owner[f_idx] = Some(winner);
                         assigned_any = true;
                     } else {
                         next_remaining.push(entry_idx);
                     }
-                }
-
-                for (f_idx, winner) in pending_assignments {
-                    owner[f_idx] = Some(winner);
                 }
 
                 if !assigned_any {
@@ -751,7 +747,6 @@ fn merge_narrow_gaps(
     while !remaining.is_empty() {
         let mut assigned_any = false;
         let mut next_remaining = Vec::new();
-        let mut pending: Vec<(usize, usize)> = Vec::new();
 
         for f_idx in remaining {
             let mut border_by_owner: BTreeMap<usize, f64> = BTreeMap::new();
@@ -764,23 +759,19 @@ fn merge_narrow_gaps(
             let mut best_owner: Option<usize> = None;
             let mut best_len = -1.0_f64;
             for (k, len) in border_by_owner {
-                if len > best_len {
+                if len >= best_len {
                     best_len = len;
                     best_owner = Some(k);
                 }
             }
 
             if let Some(winner) = best_owner {
-                pending.push((f_idx, winner));
+                owner[f_idx] = Some(winner);
+                merged_gaps.push(faces[f_idx].clone());
                 assigned_any = true;
             } else {
                 next_remaining.push(f_idx);
             }
-        }
-
-        for (f_idx, winner) in pending {
-            owner[f_idx] = Some(winner);
-            merged_gaps.push(faces[f_idx].clone());
         }
 
         if !assigned_any {

@@ -1068,15 +1068,9 @@ fn format_trimmed_exp(d: f64, precision: u32) -> String {
     if e_first < 0 {
         out.push('-');
         let abs_e = e_first.unsigned_abs();
-        if abs_e < 10 {
-            out.push('0');
-        }
         let _ = write!(out, "{abs_e}");
     } else {
         out.push('+');
-        if e_first < 10 {
-            out.push('0');
-        }
         let _ = write!(out, "{e_first}");
     }
     out
@@ -1178,9 +1172,9 @@ mod tests {
 
         // Scientific notation thresholds (< 1e-4 and >= 1e+17)
         assert_eq!(WKTWriter::write_number(1e-4, true, 16), "0.0001");
-        assert_eq!(WKTWriter::write_number(1e-5, true, 16), "1e-05");
-        assert_eq!(WKTWriter::write_number(-1.25e-5, true, 16), "-1.25e-05");
-        assert_eq!(WKTWriter::write_number(1.23456e-5, true, 3), "1.235e-05");
+        assert_eq!(WKTWriter::write_number(1e-5, true, 16), "1e-5");
+        assert_eq!(WKTWriter::write_number(-1.25e-5, true, 16), "-1.25e-5");
+        assert_eq!(WKTWriter::write_number(1.23456e-5, true, 3), "1.235e-5");
         assert_eq!(WKTWriter::write_number(1e+17, true, 16), "1e+17");
         assert_eq!(WKTWriter::write_number(1.5e+17, true, 16), "1.5e+17");
         assert_eq!(WKTWriter::write_number(1e+100, true, 16), "1e+100");

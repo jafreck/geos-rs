@@ -892,6 +892,26 @@ impl Geometry {
         }
     }
 
+    /// Visits every underlying [`CoordinateSequence`] mutably (including empty atomic sequences)
+    /// and refreshes cached envelopes/flags.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        match self {
+            Self::Point(g) => g.visit_sequences_mut(f),
+            Self::LineString(g) => g.visit_sequences_mut(f),
+            Self::LinearRing(g) => g.visit_sequences_mut(f),
+            Self::Polygon(g) => g.visit_sequences_mut(f),
+            Self::MultiPoint(g) => g.visit_sequences_mut(f),
+            Self::MultiLineString(g) => g.visit_sequences_mut(f),
+            Self::MultiPolygon(g) => g.visit_sequences_mut(f),
+            Self::GeometryCollection(g) => g.visit_sequences_mut(f),
+            Self::CircularString(g) => g.visit_sequences_mut(f),
+            Self::CompoundCurve(g) => g.visit_sequences_mut(f),
+            Self::CurvePolygon(g) => g.visit_sequences_mut(f),
+            Self::MultiCurve(g) => g.visit_sequences_mut(f),
+            Self::MultiSurface(g) => g.visit_sequences_mut(f),
+        }
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] across all coordinate sequences.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);

@@ -564,6 +564,14 @@ impl CompoundCurve {
         self.geometry_changed_action();
     }
 
+    /// Visits every section's underlying [`CoordinateSequence`] mutably and refreshes envelopes.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for curve in &mut self.curves {
+            curve.visit_sequences_mut(f);
+        }
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all sections.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for curve in &self.curves {

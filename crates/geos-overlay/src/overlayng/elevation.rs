@@ -3,10 +3,7 @@
 //! `src/operation/overlayng/ElevationModel.cpp`).
 
 use geos_core::constants::DOUBLE_NOT_A_NUMBER;
-use geos_core::{
-    Coordinate, CoordinateMutator, CoordinateSequence, CoordinateSequenceFilter, CoordinateXY,
-    CoordinateXYZM, Envelope,
-};
+use geos_core::{CoordinateSequence, CoordinateSequenceFilter, Envelope};
 use geos_geom::Geometry;
 
 #[derive(Debug, Clone, Copy)]
@@ -222,10 +219,13 @@ impl ElevationModel {
         }
     }
 
-    /// Populates any missing (`NaN`) Z ordinates in `geom` using this model
+    /// Populates any missing (`NaN` or absent) Z ordinates in `geom` using this model
     /// (`ElevationModel::populateZ`).
     ///
-    /// If the model has no Z values, or a component has no Z ordinate, no action is taken.
+    /// Mirrors C++ GEOS `ElevationModel::populateZ` with `GEOS_COORDSEQ_PADZ`: if the model
+    /// has Z values, every visited `CoordinateSequence` (including 2D/XYM and empty atomic
+    /// sequences) is promoted to include Z and any missing (`NaN`) Z ordinate is interpolated.
+    /// If the model has no Z values, no action is taken.
     pub fn populate_z(&mut self, geom: &mut Geometry) {
         if !self.has_z_value {
             return;
@@ -234,28 +234,18 @@ impl ElevationModel {
             self.init();
         }
 
-        struct PopulateFilter<'a> {
-            model: &'a mut ElevationModel,
-        }
-
-        impl CoordinateMutator for PopulateFilter<'_> {
-            fn filter_xy_mut(&mut self, _coord: &mut CoordinateXY) {}
-
-            fn filter_xyz_mut(&mut self, coord: &mut Coordinate) {
-                if coord.z.is_nan() {
-                    coord.z = self.model.get_z(coord.x, coord.y);
+        geom.visit_sequences_mut(&mut |seq: &mut CoordinateSequence| {
+            if !seq.has_z() {
+                seq.set_zm(true, seq.has_m());
+            }
+            for i in 0..seq.len() {
+                if seq.get_z(i).is_nan() {
+                    let xy = seq.get_xy(i);
+                    let z = self.get_z(xy.x, xy.y);
+                    seq.set_z(i, z);
                 }
             }
-
-            fn filter_xyzm_mut(&mut self, coord: &mut CoordinateXYZM) {
-                if coord.z.is_nan() {
-                    coord.z = self.model.get_z(coord.x, coord.y);
-                }
-            }
-        }
-
-        let mut filter = PopulateFilter { model: self };
-        geom.apply_rw(&mut filter);
+        });
     }
 
     #[inline]
@@ -284,6 +274,7 @@ impl ElevationModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geos_core::{Coordinate, CoordinateXY, CoordinateXYZM};
     use geos_geom::GeometryFactory;
 
     #[test]
@@ -345,5 +336,43 @@ mod tests {
         let mut target = line_2d.clone();
         model.populate_z(&mut target);
         assert!(!target.has_z());
+    }
+
+    #[test]
+    fn elevation_model_promotes_2d_and_empty_atomic_geometries_to_z() {
+        let gf = GeometryFactory::new();
+        let line_z: Geometry = gf
+            .create_line_string(CoordinateSequence::from_xyz(&[
+                Coordinate::new_xyz(0.0, 0.0, 10.0),
+                Coordinate::new_xyz(10.0, 10.0, 10.0),
+            ]))
+            .unwrap()
+            .into();
+        let mut model = ElevationModel::create_single(&line_z);
+
+        // Non-empty 2D polygon promoted to 3D Z with interpolated Z = 10
+        let mut poly_2d: Geometry = gf
+            .create_polygon_from_sequence(CoordinateSequence::from_xy(&[
+                CoordinateXY::new(2.0, 2.0),
+                CoordinateXY::new(2.0, 8.0),
+                CoordinateXY::new(8.0, 8.0),
+                CoordinateXY::new(8.0, 2.0),
+                CoordinateXY::new(2.0, 2.0),
+            ]))
+            .unwrap()
+            .into();
+        model.populate_z(&mut poly_2d);
+        assert!(poly_2d.has_z());
+        let seq = poly_2d.coordinates();
+        for i in 0..seq.len() {
+            assert!((seq.get_z(i) - 10.0).abs() < 1e-12);
+        }
+
+        // Empty 2D linestring promoted to LINESTRING Z EMPTY (matching C++ GEOS issue-geos-990)
+        let mut empty_line: Geometry = gf.create_line_string_with_dim(2).unwrap().into();
+        assert!(!empty_line.has_z());
+        model.populate_z(&mut empty_line);
+        assert!(empty_line.has_z());
+        assert!(empty_line.is_empty());
     }
 }

@@ -549,7 +549,7 @@ mod tests {
             v.get("numInteriorRings").and_then(JsonValue::as_i64),
             Some(1)
         );
-        assert_eq!(v.get("isCcw").and_then(JsonValue::as_bool), Some(true));
+        assert!(v.get("isCcw").is_none());
         assert!(v.get("isClosed").is_none());
         assert!(v.get("isRing").is_none());
 

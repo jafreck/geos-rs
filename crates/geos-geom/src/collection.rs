@@ -371,6 +371,14 @@ impl MultiPoint {
         self.geometry_changed_action();
     }
 
+    /// Visits all component points' [`CoordinateSequence`]s mutably and refreshes the envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for pt in &mut self.geometries {
+            pt.visit_sequences_mut(f);
+        }
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component points.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for pt in &self.geometries {
@@ -807,6 +815,14 @@ impl MultiLineString {
         self.geometry_changed_action();
     }
 
+    /// Visits all component linestrings' [`CoordinateSequence`]s mutably and refreshes the envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for ls in &mut self.geometries {
+            ls.visit_sequences_mut(f);
+        }
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component linestrings.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for ls in &self.geometries {
@@ -1202,6 +1218,14 @@ impl MultiPolygon {
                 break;
             }
             poly.apply_rw(filter);
+        }
+        self.geometry_changed_action();
+    }
+
+    /// Visits all component polygons' [`CoordinateSequence`]s mutably and refreshes the envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for poly in &mut self.geometries {
+            poly.visit_sequences_mut(f);
         }
         self.geometry_changed_action();
     }
@@ -1652,6 +1676,14 @@ impl GeometryCollection {
                 break;
             }
             g.apply_rw(filter);
+        }
+        self.geometry_changed_action();
+    }
+
+    /// Visits all component geometries' [`CoordinateSequence`]s mutably and refreshes cached state.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for g in &mut self.geometries {
+            g.visit_sequences_mut(f);
         }
         self.geometry_changed_action();
     }

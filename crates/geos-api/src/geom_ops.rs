@@ -82,10 +82,7 @@ pub fn geom_info(geom: &Geometry, srid_override: Option<i32>) -> GeometryInfo {
     };
 
     let is_ring_val = match geom {
-        Geometry::LineString(_)
-        | Geometry::LinearRing(_)
-        | Geometry::CircularString(_)
-        | Geometry::CompoundCurve(_) => is_ring(geom).ok(),
+        Geometry::LineString(_) | Geometry::LinearRing(_) => is_ring(geom).ok(),
         _ => None,
     };
 
@@ -95,9 +92,6 @@ pub fn geom_info(geom: &Geometry, srid_override: Option<i32>) -> GeometryInfo {
         }
         Geometry::LineString(ls) if ls.is_closed() && !ls.is_empty() => {
             Some(Orientation::is_ccw(ls.coordinates_ro()))
-        }
-        Geometry::Polygon(poly) if !poly.is_empty() => {
-            Some(Orientation::is_ccw(poly.exterior_ring().coordinates_ro()))
         }
         _ => None,
     };
@@ -1184,7 +1178,7 @@ mod tests {
         assert_eq!(info.extent, Some([0.0, 0.0, 10.0, 10.0]));
         assert_eq!(info.is_closed, None);
         assert_eq!(info.is_ring, None);
-        assert_eq!(info.is_ccw, Some(true));
+        assert_eq!(info.is_ccw, None);
         assert_eq!(info.num_interior_rings, Some(1));
 
         assert_eq!(get_num_interior_rings(&poly).unwrap(), 1);

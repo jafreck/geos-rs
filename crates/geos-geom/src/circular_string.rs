@@ -518,6 +518,14 @@ impl CircularString {
         self.geometry_changed_action();
     }
 
+    /// Visits this circular string's underlying [`CoordinateSequence`] mutably (including when empty),
+    /// clearing cached arcs and refreshing the envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        self.arcs = OnceLock::new();
+        f(Arc::make_mut(&mut self.points));
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.points.apply_seq_ro(filter);

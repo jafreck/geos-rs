@@ -429,6 +429,14 @@ impl MultiCurve {
         self.geometry_changed_action();
     }
 
+    /// Visits all component curves' [`CoordinateSequence`]s mutably and refreshes the envelope.
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        for c in &mut self.geometries {
+            c.visit_sequences_mut(f);
+        }
+        self.geometry_changed_action();
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component curves.
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for c in &self.geometries {

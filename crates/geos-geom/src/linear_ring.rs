@@ -374,6 +374,13 @@ impl LinearRing {
         self.inner.apply_rw(filter);
     }
 
+    /// Visits this ring's underlying [`CoordinateSequence`] mutably (including when empty)
+    /// and refreshes its envelope.
+    #[inline]
+    pub fn visit_sequences_mut(&mut self, f: &mut impl FnMut(&mut CoordinateSequence)) {
+        self.inner.visit_sequences_mut(f);
+    }
+
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
     #[inline]
     pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
