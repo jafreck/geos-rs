@@ -17,15 +17,19 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    name: Verify, Publish geos-rs & Release
+  verify:
+    name: Verify & Package
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      dry_run: ${{ steps.version.outputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,30 +84,53 @@ jobs:
       - name: Verify crate package
         run: cargo package -p geos-rs --locked
 
-      - name: Publish geos-rs to crates.io
-        if: steps.version.outputs.dry_run != 'true'
+  publish:
+    name: Publish geos-rs & Create GitHub Release
+    needs: verify
+    if: needs.verify.outputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check crates.io publish status
+        id: crate_status
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-            echo "Missing CARGO_REGISTRY_TOKEN secret" >&2
-            exit 1
-          fi
           status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/geos-rs/${RELEASE_VERSION}")"
           if [ "$status" = "200" ]; then
-            echo "geos-rs@${RELEASE_VERSION} is already published on crates.io"
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
           else
-            cargo publish -p geos-rs --locked
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Authenticate with crates.io via Trusted Publishing
+        if: steps.crate_status.outputs.already_published != 'true'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish geos-rs to crates.io
+        if: steps.crate_status.outputs.already_published != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish -p geos-rs --locked
+
       - name: Create GitHub Release
-        if: steps.version.outputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.verify.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
