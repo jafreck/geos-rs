@@ -3,10 +3,10 @@
 
 use std::fmt;
 
-use geos_core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
-use geos_geom::{Geometry, GeometryFactory};
-use geos_io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
-use geos_io::{GeoJSONReader, WKBReader, WKTReader};
+use geos_rs::core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
+use geos_rs::geom::{Geometry, GeometryFactory};
+use geos_rs::io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
+use geos_rs::io::{GeoJSONReader, WKBReader, WKTReader};
 use geos_rs::InputFormat;
 
 use crate::format::{encode_f64, encode_f64_array, sanitize_json_value};
@@ -782,8 +782,8 @@ impl Response {
 
 #[cfg(test)]
 mod tests {
-    use geos_geom::GeometryTypeId;
-    use geos_io::WKBWriter;
+    use geos_rs::geom::GeometryTypeId;
+    use geos_rs::io::WKBWriter;
 
     use super::*;
 
@@ -876,12 +876,12 @@ mod tests {
 
         // Little-endian (01...) and big-endian (00...) HEXWKB both start with '0'
         let mut wkb_le = WKBWriter::new();
-        wkb_le.set_byte_order(geos_io::ByteOrder::LittleEndian);
+        wkb_le.set_byte_order(geos_rs::io::ByteOrder::LittleEndian);
         let hex_le = wkb_le.write_hex(&wkt_geom).unwrap();
         assert!(hex_le.starts_with('0'));
 
         let mut wkb_be = WKBWriter::new();
-        wkb_be.set_byte_order(geos_io::ByteOrder::BigEndian);
+        wkb_be.set_byte_order(geos_rs::io::ByteOrder::BigEndian);
         let hex_be = wkb_be.write_hex(&wkt_geom).unwrap();
         assert!(hex_be.starts_with('0'));
 

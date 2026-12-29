@@ -9,9 +9,9 @@
 //! `polygonizer_get_cut_edges`, `polygonize_valid`, `polygonize_full`, `buffer_params`,
 //! `offset_curve`.
 
-use geos_core::{GeosError, GeosResult};
-use geos_geom::Geometry;
-use geos_io::json::{JsonObject, JsonValue};
+use geos_rs::core::{GeosError, GeosResult};
+use geos_rs::geom::Geometry;
+use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
     self, boundary_node_rule_from_i32, end_cap_style_from_i32, join_style_from_i32,
     BoundaryNodeRule, BufferParameters, EndCapStyle, InputFormat, JoinStyle,
@@ -569,7 +569,7 @@ fn op_offset_curve(req: &Request) -> GeosResult<Response> {
 
 #[cfg(test)]
 mod tests {
-    use geos_io::json::JsonValue;
+    use geos_rs::io::json::JsonValue;
 
     use crate::capi_ops::try_dispatch;
     use crate::protocol::parse_request_line;

@@ -10,9 +10,9 @@ Migrated autonomously from upstream C++ GEOS 3.15.1 using [Rewrite Almost Anythi
 
 ## Highlights
 
-- **100% safe Rust:** `#![forbid(unsafe_code)]` enforced in every crate root and workspace lints — zero `unsafe` blocks, zero raw pointers, zero FFI/C bindings.
-- **Zero external dependencies:** Pure Rust `std` across all 17 library crates (`Cargo.lock` contains only workspace crates).
-- **`wasm32`-ready:** All 17 library crates avoid `std::fs`, `std::process`, `std::net`, and `std::env`.
+- **100% safe Rust:** `#![forbid(unsafe_code)]` enforced across the entire crate — zero `unsafe` blocks, zero raw pointers, zero FFI/C bindings.
+- **Zero external dependencies:** Pure Rust `std` only (`Cargo.toml` has no third-party dependencies).
+- **`wasm32`-ready:** Free of `std::fs`, `std::process`, `std::net`, and `std::env`.
 - **Thread-safe & deterministic:** Zero shared mutable global state; multi-threaded runs produce byte-identical output to single-threaded execution.
 - **Full GEOS 3.15.1 surface:**
   - All 13 geometry types (`Point`, `LineString`, `LinearRing`, `Polygon`, `MultiPoint`, `MultiLineString`, `MultiPolygon`, `GeometryCollection`, `CircularString`, `CompoundCurve`, `CurvePolygon`, `MultiCurve`, `MultiSurface`) across `2D`/`Z`/`M`/`ZM` and `EMPTY`
@@ -53,36 +53,35 @@ fn main() -> geos_rs::GeosResult<()> {
 }
 ```
 
-The `geos-rs` umbrella crate exports the full safe-Rust facade and `GeometryExt` trait at its root, topic submodules (`buffer`, `context`, `distance`, `geom_ops`, `io`, `overlay`, `predicates`, `triangulate_coverage_cluster`, `valid_simplify`), and re-exports every lower-level crate (`geos_core`, `geos_geom`, `geos_io`, `geos_overlay`, etc.). Consumers that only need a subset can depend on individual crates directly.
+`geos-rs` exports the full safe-Rust facade and `GeometryExt` trait directly at the crate root, alongside clean internal subsystem modules (`geos_rs::core`, `geos_rs::geom`, `geos_rs::io`, `geos_rs::overlay`, etc.) and `geos_rs::api`.
 
-## Workspace Architecture
+## Module Architecture
 
-`geos-rs` is organized into an acyclic 17-crate library DAG (plus an internal `geos-oracle-runner` binary marked `publish = false`):
+Mirroring upstream GEOS's namespace layout, `geos-rs` ships as a single library crate organized into focused subsystem modules (with `crates/geos-oracle-runner` kept as an internal `publish = false` verification binary):
 
-| Crate | Purpose |
+| Module | Purpose |
 | --- | --- |
-| `geos-core` | Constants, errors, 106-bit `DoubleDouble` math, coordinates, envelopes, precision models, exact predicates |
-| `geos-geom` | All 13 geometry types (2D/Z/M/ZM/EMPTY), coordinate sequences, factories, curve primitives |
-| `geos-index` | `STRtree`, quadtree, monotone chains, bintree, interval/sweepline spatial indexes |
-| `geos-io` | WKT, WKB/HEXWKB, and GeoJSON readers/writers with nesting and allocation guards |
-| `geos-planargraph` | Arena-backed planar graph primitives |
-| `geos-linearref` | Length- and location-indexed linear referencing and substring extraction |
-| `geos-algorithm` | Orientation, intersections, centroids, interior points, convex/concave hulls, diameters, MIC/LEC, Hausdorff/Fréchet, distance |
-| `geos-noding` | MCIndex, snap-rounding, and sweep-line segment noding |
-| `geos-relate` | `RelateNG`, boundary node rules, DE-9IM evaluation, and `PreparedGeometry` |
-| `geos-valid` | `IsValidOp`, `IsSimpleOp`, and `MakeValid` (linework and structure modes) |
-| `geos-polygonize` | Polygonizer, dangles, cut edges, invalid rings, and `buildArea` |
-| `geos-simplify` | Douglas-Peucker, topology-preserving, and polygon hull simplification |
-| `geos-triangulate` | Incremental Delaunay, constrained Delaunay (CDT), and Voronoi diagrams |
-| `geos-overlay` | `OverlayNG`, precision/grid overlay, cascaded union, snapping, rectangle clipping |
-| `geos-buffer` | `BufferOp`, `OffsetCurve`, single-sided buffers, and curve/line conversions |
-| `geos-ops` | Coverage validation/union/cleaning/simplification, DBSCAN & geometry clustering, line merge/dissolve, shared paths |
-| `geos-rs` | Top-level safe-Rust umbrella crate re-exporting the full API surface, `GeometryExt`, and all lower crates |
-| `geos-oracle-runner` | Internal (`publish = false`) NDJSON verification binary implementing the `geos-oracle-v1` differential protocol |
+| `core` | Constants, errors, 106-bit `DoubleDouble` math, coordinates, envelopes, precision models, exact predicates |
+| `geom` | All 13 geometry types (2D/Z/M/ZM/EMPTY), coordinate sequences, factories, curve primitives |
+| `index` | `STRtree`, quadtree, monotone chains, bintree, interval/sweepline spatial indexes |
+| `io` | WKT, WKB/HEXWKB, and GeoJSON readers/writers with nesting and allocation guards |
+| `planargraph` | Arena-backed planar graph primitives |
+| `linearref` | Length- and location-indexed linear referencing and substring extraction |
+| `algorithm` | Orientation, intersections, centroids, interior points, convex/concave hulls, diameters, MIC/LEC, Hausdorff/Fréchet, distance |
+| `noding` | MCIndex, snap-rounding, and sweep-line segment noding |
+| `relate` | `RelateNG`, boundary node rules, DE-9IM evaluation, and `PreparedGeometry` |
+| `valid` | `IsValidOp`, `IsSimpleOp`, and `MakeValid` (linework and structure modes) |
+| `polygonize` | Polygonizer, dangles, cut edges, invalid rings, and `buildArea` |
+| `simplify` | Douglas-Peucker, topology-preserving, and polygon hull simplification |
+| `triangulate` | Incremental Delaunay, constrained Delaunay (CDT), and Voronoi diagrams |
+| `overlay` | `OverlayNG`, precision/grid overlay, cascaded union, snapping, rectangle clipping |
+| `buffer` | `BufferOp`, `OffsetCurve`, single-sided buffers, and curve/line conversions |
+| `ops` | Coverage validation/union/cleaning/simplification, DBSCAN & geometry clustering, line merge/dissolve, shared paths |
+| `api` | High-level safe-Rust C-API 1.21.2 facade modules (also re-exported at the crate root alongside `GeometryExt`) |
 
 ## Migration Provenance ([RAA](https://github.com/jafreck/RewriteAlmostAnything))
 
-This repository was generated end-to-end by **[Rewrite Almost Anything (RAA)](https://github.com/jafreck/RewriteAlmostAnything)** using the GEOS migration configuration (`examples/geos/migration.config.json`).
+This repository was generated end-to-end by **[Rewrite Almost Anything (RAA)](https://github.com/jafreck/RewriteAlmostAnything)** using the GEOS migration configuration (`examples/geos/migration.config.json`), then consolidated from its 17 modular migration units into a single publishable `geos-rs` crate.
 
 ### Migration Statistics
 
@@ -90,11 +89,11 @@ This repository was generated end-to-end by **[Rewrite Almost Anything (RAA)](ht
 | --- | --- |
 | Upstream reference | [libgeos/geos](https://github.com/libgeos/geos) `3.15.1` (`355bdf141fbe22ba87d80c8324fc23213bfe7bcd`) |
 | C++ source scope | 974 files (452 `.cpp`, 522 `.h`), 173,233 lines |
-| Generated Rust workspace | 18 crates, 297 `.rs` files, 190,364 lines (`0` `unsafe`, `0` external deps) |
-| Plan & execution | 18 units, 70 tasks, 22 Git checkpoints |
+| Generated Rust codebase | ~190k lines across 298 `.rs` files (`0` `unsafe`, `0` external deps) |
+| Migration plan & execution | 18 units, 70 tasks, 22 Git checkpoints |
 | Agent calls | 108 calls (1 finalization repair to pass all 19 differential suites) |
 | End-to-end duration | 8h 37m 54s |
-| Rust unit & doc tests | 286 passed across 24 test suites |
+| Rust unit tests | 991 passed (951 library + 40 runner) |
 | Differential oracle | **19/19 suites passed (12,305/12,305 checks)** |
 
 ### Differential Oracle Results (`--release`)
@@ -130,7 +129,8 @@ Every check was verified against a two-run deterministic baseline captured from 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F unsafe_code
 cargo test --workspace --all-features --locked
-cargo check --workspace --exclude geos-oracle-runner --target wasm32-unknown-unknown --locked
+cargo check -p geos-rs --target wasm32-unknown-unknown --locked
+cargo package -p geos-rs --locked
 ```
 
 ## License

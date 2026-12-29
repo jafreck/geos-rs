@@ -13,7 +13,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 
-use geos_io::json::JsonValue;
+use geos_rs::io::json::JsonValue;
 
 use crate::dispatch::process_ndjson_line_to_json;
 use crate::protocol::{Response, ORACLE_PROTOCOL_VERSION};
@@ -310,8 +310,8 @@ mod tests {
     use std::fmt::Write as _;
     use std::io::Cursor;
 
-    use geos_io::json::parse_json;
-    use geos_io::{WKBWriter, WKTReader};
+    use geos_rs::io::json::parse_json;
+    use geos_rs::io::{WKBWriter, WKTReader};
 
     use super::*;
     use crate::dispatch::test_vectors::build_all_142_valid_requests;

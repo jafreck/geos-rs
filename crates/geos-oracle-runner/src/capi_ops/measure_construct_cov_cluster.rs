@@ -17,9 +17,9 @@
 //! `cluster_geometry_distance`, `cluster_envelope_intersects`,
 //! `cluster_envelope_distance`, `strtree_scenario`.
 
-use geos_core::{GeosError, GeosResult};
-use geos_geom::Geometry;
-use geos_io::json::{JsonObject, JsonValue};
+use geos_rs::core::{GeosError, GeosResult};
+use geos_rs::geom::Geometry;
+use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
     self, make_valid_method_from_i32, ClusterInfo, CoverageCleanParams, CoverageEdgeType,
     HausdorffDistanceResult, InputFormat, MakeValidMethod, MakeValidParams, OverlapMergeStrategy,
@@ -799,7 +799,7 @@ fn op_strtree_scenario(req: &Request) -> GeosResult<Response> {
 
 #[cfg(test)]
 mod tests {
-    use geos_io::json::JsonValue;
+    use geos_rs::io::json::JsonValue;
 
     use crate::capi_ops::try_dispatch;
     use crate::protocol::parse_request_line;

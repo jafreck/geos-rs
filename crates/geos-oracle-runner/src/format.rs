@@ -1,10 +1,10 @@
 //! Wire formatting, numeric encoding, canonical WKT serialization, and output validity
 //! checks for the `geos-oracle-v1` NDJSON protocol.
 
-use geos_geom::Geometry;
-use geos_io::json::{JsonNumber, JsonObject, JsonValue};
-use geos_io::WKTWriter;
-use geos_valid::IsValidOp;
+use geos_rs::geom::Geometry;
+use geos_rs::io::json::{JsonNumber, JsonObject, JsonValue};
+use geos_rs::io::WKTWriter;
+use geos_rs::valid::IsValidOp;
 
 use crate::protocol::{Request, Response};
 
@@ -182,9 +182,9 @@ pub fn geometry_response(req: &Request, geom: &Geometry) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use geos_core::CoordinateXY;
-    use geos_geom::GeometryFactory;
-    use geos_io::WKTReader;
+    use geos_rs::core::CoordinateXY;
+    use geos_rs::geom::GeometryFactory;
+    use geos_rs::io::WKTReader;
 
     use super::*;
     use crate::protocol::parse_request_line;

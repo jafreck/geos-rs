@@ -5,8 +5,8 @@
 //! predicate dispatch, `checkValidOutput` reporting, and `"NaN"`/`"Inf"`/`"-Inf"`/`0.0`
 //! floating-point encoding).
 
-use geos_geom::Geometry;
-use geos_io::json::{JsonObject, JsonValue};
+use geos_rs::geom::Geometry;
+use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
     self, BufferBuilder, BufferParameters, GeosError, GeosResult, JoinStyle, LineMerger,
     OverlayNGRobust,
@@ -646,8 +646,8 @@ fn op_areatest(req: &Request) -> GeosResult<Response> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use geos_io::json::JsonValue;
-    use geos_io::{WKBWriter, WKTReader};
+    use geos_rs::io::json::JsonValue;
+    use geos_rs::io::{WKBWriter, WKTReader};
 
     use super::*;
     use crate::protocol::parse_request_line;

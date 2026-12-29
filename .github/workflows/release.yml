@@ -24,7 +24,7 @@ env:
 
 jobs:
   release:
-    name: Verify, Publish Crates & Release
+    name: Verify, Publish geos-rs & Release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,9 +51,9 @@ jobs:
             DRY_RUN="false"
           fi
           VERSION="${TAG#v}"
-          WORKSPACE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "geos-rs") | .version')"
-          if [ "$VERSION" != "$WORKSPACE_VERSION" ]; then
-            echo "Tag version ($VERSION) does not match workspace version ($WORKSPACE_VERSION)" >&2
+          CRATE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "geos-rs") | .version')"
+          if [ "$VERSION" != "$CRATE_VERSION" ]; then
+            echo "Tag version ($VERSION) does not match geos-rs version ($CRATE_VERSION)" >&2
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -69,13 +69,18 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-features --locked
 
+      - name: Docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc -p geos-rs --no-deps --all-features --locked
+
       - name: wasm32 check
-        run: cargo check --workspace --exclude geos-oracle-runner --target wasm32-unknown-unknown --locked
+        run: cargo check -p geos-rs --target wasm32-unknown-unknown --locked
 
-      - name: Package check
-        run: cargo package --workspace --exclude geos-oracle-runner --no-verify --locked
+      - name: Verify crate package
+        run: cargo package -p geos-rs --locked
 
-      - name: Publish crates to crates.io in topological order
+      - name: Publish geos-rs to crates.io
         if: steps.version.outputs.dry_run != 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
@@ -87,52 +92,12 @@ jobs:
             echo "Missing CARGO_REGISTRY_TOKEN secret" >&2
             exit 1
           fi
-
-          CRATES=(
-            geos-core
-            geos-geom
-            geos-index
-            geos-io
-            geos-linearref
-            geos-planargraph
-            geos-algorithm
-            geos-noding
-            geos-polygonize
-            geos-relate
-            geos-simplify
-            geos-triangulate
-            geos-valid
-            geos-overlay
-            geos-buffer
-            geos-ops
-            geos-rs
-          )
-
-          wait_until_indexed() {
-            local crate="$1"
-            local version="$2"
-            for attempt in $(seq 1 30); do
-              local status
-              status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/${crate}/${version}")"
-              if [ "$status" = "200" ]; then
-                return 0
-              fi
-              sleep 5
-            done
-            echo "Timed out waiting for ${crate}@${version} to appear on crates.io" >&2
-            return 1
-          }
-
-          for crate in "${CRATES[@]}"; do
-            status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/${crate}/${RELEASE_VERSION}")"
-            if [ "$status" = "200" ]; then
-              echo "Skipping ${crate}@${RELEASE_VERSION} (already published)"
-              continue
-            fi
-            echo "Publishing ${crate}@${RELEASE_VERSION}..."
-            cargo publish -p "$crate" --locked
-            wait_until_indexed "$crate" "$RELEASE_VERSION"
-          done
+          status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/geos-rs/${RELEASE_VERSION}")"
+          if [ "$status" = "200" ]; then
+            echo "geos-rs@${RELEASE_VERSION} is already published on crates.io"
+          else
+            cargo publish -p geos-rs --locked
+          fi
 
       - name: Create GitHub Release
         if: steps.version.outputs.dry_run != 'true'

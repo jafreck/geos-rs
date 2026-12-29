@@ -7,8 +7,8 @@
 //! `equals_identical`, `distance_within`, `create_rectangle`, `geom_get_precision`,
 //! `curve_to_line`, `line_to_curve`, `orientation_index`, `segment_intersection`.
 
-use geos_core::{GeosError, GeosResult};
-use geos_io::json::{parse_json, JsonObject, JsonValue};
+use geos_rs::core::{GeosError, GeosResult};
+use geos_rs::io::json::{parse_json, JsonObject, JsonValue};
 use geos_rs::{
     self, byte_order_from_i32, wkb_flavor_from_i32, ByteOrder, CurveToLineParams,
     GeoJsonRoundtripOptions, InputFormat, LineToCurveParams, WkbFlavor, WkbRoundtripOptions,
@@ -322,7 +322,7 @@ fn op_distance_within(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let dist = req.require_param_f64("distance")?;
-    let res = geos_rs::distance::distance_within(&a, &b, dist)?;
+    let res = geos_rs::distance_within(&a, &b, dist)?;
     Ok(Response::bool(req.id.clone(), res))
 }
 
@@ -412,7 +412,7 @@ fn op_segment_intersection(req: &Request) -> GeosResult<Response> {
 
 #[cfg(test)]
 mod tests {
-    use geos_io::json::JsonValue;
+    use geos_rs::io::json::JsonValue;
 
     use crate::capi_ops::try_dispatch;
     use crate::protocol::parse_request_line;
