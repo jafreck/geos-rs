@@ -7,13 +7,13 @@
 //! `equals_identical`, `distance_within`, `create_rectangle`, `geom_get_precision`,
 //! `curve_to_line`, `line_to_curve`, `orientation_index`, `segment_intersection`.
 
-use geos_api::{
+use geos_core::{GeosError, GeosResult};
+use geos_io::json::{parse_json, JsonObject, JsonValue};
+use geos_rs::{
     self, byte_order_from_i32, wkb_flavor_from_i32, ByteOrder, CurveToLineParams,
     GeoJsonRoundtripOptions, InputFormat, LineToCurveParams, WkbFlavor, WkbRoundtripOptions,
     WktRoundtripOptions,
 };
-use geos_core::{GeosError, GeosResult};
-use geos_io::json::{parse_json, JsonObject, JsonValue};
 
 use crate::format::{encode_f64, encode_f64_array, geometry_response};
 use crate::protocol::{Request, Response};
@@ -163,7 +163,7 @@ fn op_wkb_roundtrip(req: &Request) -> GeosResult<Response> {
         req.parse_geom_a()?
     };
 
-    let res = geos_api::wkb_roundtrip_with_factory(&geom, factory, &opts)?;
+    let res = geos_rs::wkb_roundtrip_with_factory(&geom, factory, &opts)?;
 
     let mut obj = JsonObject::with_capacity(6);
     obj.insert("hexwkb", JsonValue::String(res.hexwkb));
@@ -186,7 +186,7 @@ fn op_geojson_roundtrip(req: &Request) -> GeosResult<Response> {
         force_ccw: false,
     };
 
-    let res = geos_api::geojson_roundtrip_with_factory(&geom, req.geometry_factory(), &opts)?;
+    let res = geos_rs::geojson_roundtrip_with_factory(&geom, req.geometry_factory(), &opts)?;
     let parsed_geojson = parse_json(&res.geojson)?;
 
     let mut obj = JsonObject::with_capacity(3);
@@ -202,7 +202,7 @@ fn op_geojson_roundtrip(req: &Request) -> GeosResult<Response> {
 fn op_geom_info(req: &Request) -> GeosResult<Response> {
     let geom = req.parse_geom_a()?;
     let srid_a = req.param_i32("sridA")?;
-    let info = geos_api::geom_info(&geom, srid_a);
+    let info = geos_rs::geom_info(&geom, srid_a);
 
     let mut obj = JsonObject::with_capacity(17);
     obj.insert("typeId", JsonValue::from(i64::from(info.type_id.as_i32())));
@@ -241,39 +241,39 @@ fn op_geom_info(req: &Request) -> GeosResult<Response> {
 
 fn op_envelope(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_api::envelope(&a);
+    let out = geos_rs::envelope(&a);
     Ok(geometry_response(req, &out))
 }
 
 fn op_normalize(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_api::normalized(&a);
+    let out = geos_rs::normalized(&a);
     Ok(geometry_response(req, &out))
 }
 
 fn op_reverse(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_api::reverse(&a);
+    let out = geos_rs::reverse(&a);
     Ok(geometry_response(req, &out))
 }
 
 fn op_orient_polygons(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let exterior_cw = req.param_bool_or("exteriorCw", false)?;
-    let out = geos_api::oriented_polygons(&a, exterior_cw)?;
+    let out = geos_rs::oriented_polygons(&a, exterior_cw)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_extract_unique_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_api::extract_unique_points(&a);
+    let out = geos_rs::extract_unique_points(&a);
     Ok(geometry_response(req, &out))
 }
 
 fn op_remove_repeated_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.param_f64_or("tolerance", 0.0)?;
-    let out = geos_api::remove_repeated_points(&a, tolerance)?;
+    let out = geos_rs::remove_repeated_points(&a, tolerance)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -283,7 +283,7 @@ fn op_transform_xy(req: &Request) -> GeosResult<Response> {
     let bx = req.param_f64_or("bx", 0.0)?;
     let cy = req.param_f64_or("cy", 1.0)?;
     let dy = req.param_f64_or("dy", 0.0)?;
-    let out = geos_api::transform_xy_affine(&a, ax, bx, cy, dy)?;
+    let out = geos_rs::transform_xy_affine(&a, ax, bx, cy, dy)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -295,7 +295,7 @@ fn op_transform_xyz(req: &Request) -> GeosResult<Response> {
     let dy = req.param_f64_or("dy", 0.0)?;
     let ez = req.param_f64_or("ez", 1.0)?;
     let fz = req.param_f64_or("fz", 0.0)?;
-    let out = geos_api::transform_xyz_affine(&a, ax, bx, cy, dy, ez, fz)?;
+    let out = geos_rs::transform_xyz_affine(&a, ax, bx, cy, dy, ez, fz)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -305,7 +305,7 @@ fn op_equals_exact(req: &Request) -> GeosResult<Response> {
     let tolerance = req.param_f64_or("tolerance", 0.0)?;
     Ok(Response::bool(
         req.id.clone(),
-        geos_api::equals_exact(&a, &b, tolerance),
+        geos_rs::equals_exact(&a, &b, tolerance),
     ))
 }
 
@@ -314,7 +314,7 @@ fn op_equals_identical(req: &Request) -> GeosResult<Response> {
     let b = req.parse_geom_b()?;
     Ok(Response::bool(
         req.id.clone(),
-        geos_api::equals_identical(&a, &b),
+        geos_rs::equals_identical(&a, &b),
     ))
 }
 
@@ -322,7 +322,7 @@ fn op_distance_within(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let dist = req.require_param_f64("distance")?;
-    let res = geos_api::distance::distance_within(&a, &b, dist)?;
+    let res = geos_rs::distance::distance_within(&a, &b, dist)?;
     Ok(Response::bool(req.id.clone(), res))
 }
 
@@ -332,17 +332,17 @@ fn op_create_rectangle(req: &Request) -> GeosResult<Response> {
     let xmax = req.require_param_f64("xmax")?;
     let ymax = req.require_param_f64("ymax")?;
     let out =
-        geos_api::create_rectangle_with_factory(xmin, ymin, xmax, ymax, &req.geometry_factory());
+        geos_rs::create_rectangle_with_factory(xmin, ymin, xmax, ymax, &req.geometry_factory());
     Ok(geometry_response(req, &out))
 }
 
 fn op_geom_get_precision(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let target = match req.param_f64("gridSize")? {
-        Some(grid_size) => geos_api::set_precision(&a, grid_size, 0)?,
+        Some(grid_size) => geos_rs::set_precision(&a, grid_size, 0)?,
         None => a,
     };
-    let prec = geos_api::geom_get_precision(&target);
+    let prec = geos_rs::geom_get_precision(&target);
     Ok(Response::number(req.id.clone(), prec))
 }
 
@@ -355,7 +355,7 @@ fn op_curve_to_line(req: &Request) -> GeosResult<Response> {
     if let Some(dev) = req.param_f64("maxDeviation")? {
         params.set_max_deviation(dev)?;
     }
-    let out = geos_api::curve_to_line(&a, &params)?;
+    let out = geos_rs::curve_to_line(&a, &params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -374,7 +374,7 @@ fn op_line_to_curve(req: &Request) -> GeosResult<Response> {
     {
         params.set_max_angle_difference_degrees(diff)?;
     }
-    let out = geos_api::line_to_curve(&a, &params)?;
+    let out = geos_rs::line_to_curve(&a, &params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -385,7 +385,7 @@ fn op_orientation_index(req: &Request) -> GeosResult<Response> {
     let by = req.require_param_f64("by")?;
     let px = req.require_param_f64("px")?;
     let py = req.require_param_f64("py")?;
-    let idx = geos_api::orientation_index(ax, ay, bx, by, px, py)?;
+    let idx = geos_rs::orientation_index(ax, ay, bx, by, px, py)?;
     Ok(Response::int(req.id.clone(), i64::from(idx)))
 }
 
@@ -400,7 +400,7 @@ fn op_segment_intersection(req: &Request) -> GeosResult<Response> {
     let by1 = req.require_param_f64("by1")?;
 
     let mut obj = JsonObject::with_capacity(3);
-    if let Some(pt) = geos_api::segment_intersection(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1) {
+    if let Some(pt) = geos_rs::segment_intersection(ax0, ay0, ax1, ay1, bx0, by0, bx1, by1) {
         obj.insert("intersects", JsonValue::Bool(true));
         obj.insert("x", encode_f64(pt.x));
         obj.insert("y", encode_f64(pt.y));

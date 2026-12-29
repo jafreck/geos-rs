@@ -1,7 +1,7 @@
 //! Speed-optimized clipping of geometries against an axis-aligned rectangle
 //! (`geos::operation::intersection`):
 //! - [`Rectangle`] & [`RectanglePosition`] (`Rectangle.h`, `Rectangle.cpp`)
-//! - [`RectangleIntersectionBuilder`] (`RectangleIntersectionBuilder.h`, `RectangleIntersectionBuilder.cpp`)
+//! - `RectangleIntersectionBuilder` (`RectangleIntersectionBuilder.h`, `RectangleIntersectionBuilder.cpp`)
 //! - [`RectangleIntersection`] (`RectangleIntersection.h`, `RectangleIntersection.cpp`)
 
 use std::collections::VecDeque;

@@ -12,28 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "geos-api"
-version = "3.15.1"
-dependencies = [
- "geos-algorithm",
- "geos-buffer",
- "geos-core",
- "geos-geom",
- "geos-index",
- "geos-io",
- "geos-linearref",
- "geos-noding",
- "geos-ops",
- "geos-overlay",
- "geos-planargraph",
- "geos-polygonize",
- "geos-relate",
- "geos-simplify",
- "geos-triangulate",
- "geos-valid",
-]
-
-[[package]]
 name = "geos-buffer"
 version = "3.15.1"
 dependencies = [
@@ -117,7 +95,6 @@ name = "geos-oracle-runner"
 version = "3.15.1"
 dependencies = [
  "geos-algorithm",
- "geos-api",
  "geos-buffer",
  "geos-core",
  "geos-geom",
@@ -130,6 +107,7 @@ dependencies = [
  "geos-planargraph",
  "geos-polygonize",
  "geos-relate",
+ "geos-rs",
  "geos-simplify",
  "geos-triangulate",
  "geos-valid",
@@ -177,6 +155,28 @@ dependencies = [
  "geos-geom",
  "geos-index",
  "geos-noding",
+]
+
+[[package]]
+name = "geos-rs"
+version = "3.15.1"
+dependencies = [
+ "geos-algorithm",
+ "geos-buffer",
+ "geos-core",
+ "geos-geom",
+ "geos-index",
+ "geos-io",
+ "geos-linearref",
+ "geos-noding",
+ "geos-ops",
+ "geos-overlay",
+ "geos-planargraph",
+ "geos-polygonize",
+ "geos-relate",
+ "geos-simplify",
+ "geos-triangulate",
+ "geos-valid",
 ]
 
 [[package]]

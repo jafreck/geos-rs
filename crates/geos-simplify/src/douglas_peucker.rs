@@ -160,7 +160,7 @@ impl<'a> DouglasPeuckerLineSimplifier<'a> {
 /// Simplifies a [`Geometry`] using the standard Douglas-Peucker algorithm
 /// (`geos::simplify::DouglasPeuckerSimplifier`).
 ///
-/// Higher layers (such as `geos-ops` / `geos-api`) may pass an [`AreaFixer`] callback via
+/// Higher layers (such as `geos-ops` / `geos-rs`) may pass an [`AreaFixer`] callback via
 /// [`Self::simplify_with_area_fixer`] or [`Self::get_result_geometry_with_area_fixer`] to
 /// repair self-intersecting simplified polygons via `IsValidOp` + `BufferOp::buffer(0.0)`,
 /// matching C++ `DPTransformer::createValidArea`.

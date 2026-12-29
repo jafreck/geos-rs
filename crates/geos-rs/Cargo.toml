@@ -1,10 +1,15 @@
 [package]
-name = "geos-api"
-description = "Idiomatic safe-Rust facade porting GEOS 3.15.1 C-API 1.21.2 with Result error handling."
+name = "geos-rs"
+description = "Zero-dependency, 100% safe-Rust port of GEOS 3.15.1 (C-API 1.21.2 / JTS 1.20.0)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 geos-algorithm.workspace = true

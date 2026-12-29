@@ -3,11 +3,11 @@
 
 use std::fmt;
 
-use geos_api::InputFormat;
 use geos_core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
 use geos_geom::{Geometry, GeometryFactory};
 use geos_io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
 use geos_io::{GeoJSONReader, WKBReader, WKTReader};
+use geos_rs::InputFormat;
 
 use crate::format::{encode_f64, encode_f64_array, sanitize_json_value};
 

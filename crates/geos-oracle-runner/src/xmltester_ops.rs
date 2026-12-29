@@ -5,12 +5,12 @@
 //! predicate dispatch, `checkValidOutput` reporting, and `"NaN"`/`"Inf"`/`"-Inf"`/`0.0`
 //! floating-point encoding).
 
-use geos_api::{
+use geos_geom::Geometry;
+use geos_io::json::{JsonObject, JsonValue};
+use geos_rs::{
     self, BufferBuilder, BufferParameters, GeosError, GeosResult, JoinStyle, LineMerger,
     OverlayNGRobust,
 };
-use geos_geom::Geometry;
-use geos_io::json::{JsonObject, JsonValue};
 
 use crate::format::{check_output_valid, encode_f64, geometry_response};
 use crate::protocol::{Request, Response};
@@ -184,22 +184,22 @@ fn op_relate(req: &Request) -> GeosResult<Response> {
     let b = req.parse_geom_b()?;
     let pattern = req.require_param_str("pattern")?;
     let matched = if req.prepared {
-        geos_api::prepare(&a)?.relate_pattern(&b, pattern)?
+        geos_rs::prepare(&a)?.relate_pattern(&b, pattern)?
     } else {
-        geos_api::relate_pattern(&a, &b, pattern)?
+        geos_rs::relate_pattern(&a, &b, pattern)?
     };
     Ok(Response::bool(req.id.clone(), matched))
 }
 
 fn op_isvalid(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let valid = geos_api::is_valid(&a)?;
+    let valid = geos_rs::is_valid(&a)?;
     Ok(Response::bool(req.id.clone(), valid))
 }
 
 fn op_issimple(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let simple = geos_api::is_simple(&a)?;
+    let simple = geos_rs::is_simple(&a)?;
     Ok(Response::bool(req.id.clone(), simple))
 }
 
@@ -207,7 +207,7 @@ fn op_predicate(req: &Request, kind: PredicateKind) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let value = if req.prepared {
-        let pg = geos_api::prepare(&a)?;
+        let pg = geos_rs::prepare(&a)?;
         match kind {
             PredicateKind::Intersects => pg.intersects(&b)?,
             PredicateKind::Contains => pg.contains(&b)?,
@@ -221,15 +221,15 @@ fn op_predicate(req: &Request, kind: PredicateKind) -> GeosResult<Response> {
         }
     } else {
         match kind {
-            PredicateKind::Intersects => geos_api::intersects(&a, &b)?,
-            PredicateKind::Contains => geos_api::contains(&a, &b)?,
-            PredicateKind::Overlaps => geos_api::overlaps(&a, &b)?,
-            PredicateKind::Within => geos_api::within(&a, &b)?,
-            PredicateKind::Touches => geos_api::touches(&a, &b)?,
-            PredicateKind::Crosses => geos_api::crosses(&a, &b)?,
-            PredicateKind::Disjoint => geos_api::disjoint(&a, &b)?,
-            PredicateKind::Covers => geos_api::covers(&a, &b)?,
-            PredicateKind::CoveredBy => geos_api::covered_by(&a, &b)?,
+            PredicateKind::Intersects => geos_rs::intersects(&a, &b)?,
+            PredicateKind::Contains => geos_rs::contains(&a, &b)?,
+            PredicateKind::Overlaps => geos_rs::overlaps(&a, &b)?,
+            PredicateKind::Within => geos_rs::within(&a, &b)?,
+            PredicateKind::Touches => geos_rs::touches(&a, &b)?,
+            PredicateKind::Crosses => geos_rs::crosses(&a, &b)?,
+            PredicateKind::Disjoint => geos_rs::disjoint(&a, &b)?,
+            PredicateKind::Covers => geos_rs::covers(&a, &b)?,
+            PredicateKind::CoveredBy => geos_rs::covered_by(&a, &b)?,
         }
     };
     Ok(Response::bool(req.id.clone(), value))
@@ -238,7 +238,7 @@ fn op_predicate(req: &Request, kind: PredicateKind) -> GeosResult<Response> {
 fn op_equalstopo(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let equal = geos_api::equals_topo(&a, &b)?;
+    let equal = geos_rs::equals_topo(&a, &b)?;
     Ok(Response::bool(req.id.clone(), equal))
 }
 
@@ -248,24 +248,21 @@ fn op_equalsexact(req: &Request) -> GeosResult<Response> {
     let tol = req.param_f64_or("tolerance", 0.0)?;
     Ok(Response::bool(
         req.id.clone(),
-        geos_api::equals_exact(&a, &b, tol),
+        geos_rs::equals_exact(&a, &b, tol),
     ))
 }
 
 fn op_equalsnorm(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    Ok(Response::bool(
-        req.id.clone(),
-        geos_api::equals_norm(&a, &b),
-    ))
+    Ok(Response::bool(req.id.clone(), geos_rs::equals_norm(&a, &b)))
 }
 
 fn op_iswithindistance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let dist = req.require_param_f64("distance")?;
-    let within = geos_api::distance_within(&a, &b, dist)?;
+    let within = geos_rs::distance_within(&a, &b, dist)?;
     Ok(Response::bool(req.id.clone(), within))
 }
 
@@ -276,15 +273,15 @@ fn op_iswithindistance(req: &Request) -> GeosResult<Response> {
 fn op_intersection(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let res = geos_api::intersection(&a, &b)?;
+    let res = geos_rs::intersection(&a, &b)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_union(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let res = match req.parse_geom_b_opt()? {
-        Some(b) => geos_api::union(&a, &b)?,
-        None => geos_api::unary_union(&a)?,
+        Some(b) => geos_rs::union(&a, &b)?,
+        None => geos_rs::unary_union(&a)?,
     };
     Ok(geometry_response(req, &res))
 }
@@ -292,14 +289,14 @@ fn op_union(req: &Request) -> GeosResult<Response> {
 fn op_difference(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let res = geos_api::difference(&a, &b)?;
+    let res = geos_rs::difference(&a, &b)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_symdifference(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let res = geos_api::sym_difference(&a, &b)?;
+    let res = geos_rs::sym_difference(&a, &b)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -307,7 +304,7 @@ fn op_intersection_sr(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let scale = req.param_f64_or("scale", 1.0)?;
-    let res = geos_api::intersection_sr(&a, &b, scale)?;
+    let res = geos_rs::intersection_sr(&a, &b, scale)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -315,8 +312,8 @@ fn op_union_sr(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let scale = req.param_f64_or("scale", 1.0)?;
     let res = match req.parse_geom_b_opt()? {
-        Some(b) => geos_api::union_sr(&a, &b, scale)?,
-        None => geos_api::unary_union_sr(&a, scale)?,
+        Some(b) => geos_rs::union_sr(&a, &b, scale)?,
+        None => geos_rs::unary_union_sr(&a, scale)?,
     };
     Ok(geometry_response(req, &res))
 }
@@ -325,7 +322,7 @@ fn op_difference_sr(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let scale = req.param_f64_or("scale", 1.0)?;
-    let res = geos_api::difference_sr(&a, &b, scale)?;
+    let res = geos_rs::difference_sr(&a, &b, scale)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -333,7 +330,7 @@ fn op_symdifference_sr(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let scale = req.param_f64_or("scale", 1.0)?;
-    let res = geos_api::sym_difference_sr(&a, &b, scale)?;
+    let res = geos_rs::sym_difference_sr(&a, &b, scale)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -344,31 +341,31 @@ fn op_symdifference_sr(req: &Request) -> GeosResult<Response> {
 fn op_densify(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let res = geos_api::densify(&a, tolerance)?;
+    let res = geos_rs::densify(&a, tolerance)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_getboundary(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::boundary(&a)?;
+    let res = geos_rs::boundary(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_getcentroid(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::get_centroid(&a)?;
+    let res = geos_rs::get_centroid(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_getinteriorpoint(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::interior_point(&a)?;
+    let res = geos_rs::interior_point(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_convexhull(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::convex_hull(&a)?;
+    let res = geos_rs::convex_hull(&a)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -386,7 +383,7 @@ fn op_buffer(req: &Request, mitred_join: bool) -> GeosResult<Response> {
     if let Some(qs) = req.param_i32("quadrantSegments")? {
         bp.set_quadrant_segments(qs);
     }
-    let res = geos_api::buffer_with_params(&a, &bp, dist)?;
+    let res = geos_rs::buffer_with_params(&a, &bp, dist)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -416,7 +413,7 @@ fn op_buffer_single_sided(req: &Request) -> GeosResult<Response> {
 
 fn op_polygonize(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::polygonize_geometry(&a)?;
+    let res = geos_rs::polygonize_geometry(&a)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -438,40 +435,40 @@ fn op_linemerge(req: &Request) -> GeosResult<Response> {
 
 fn op_line_dissolve(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::line_dissolve(&a);
+    let res = geos_rs::line_dissolve(&a);
     Ok(geometry_response(req, &res))
 }
 
 fn op_buildarea(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::build_area(&a)?;
+    let res = geos_rs::build_area(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_makevalid(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::make_valid(&a)?;
+    let res = geos_rs::make_valid(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_simplifydp(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let res = geos_api::simplify(&a, tolerance)?;
+    let res = geos_rs::simplify(&a, tolerance)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_simplifytp(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let res = geos_api::topology_preserve_simplify(&a, tolerance)?;
+    let res = geos_rs::topology_preserve_simplify(&a, tolerance)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_split(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let res = geos_api::split(&a, &b)?;
+    let res = geos_rs::split(&a, &b)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -482,31 +479,31 @@ fn op_split(req: &Request) -> GeosResult<Response> {
 fn op_distance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let dist = geos_api::distance(&a, &b)?;
+    let dist = geos_rs::distance(&a, &b)?;
     Ok(Response::number(req.id.clone(), dist))
 }
 
 fn op_minclearance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let dist = geos_api::minimum_clearance(&a)?;
+    let dist = geos_rs::minimum_clearance(&a)?;
     Ok(Response::number(req.id.clone(), dist))
 }
 
 fn op_minclearanceline(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let res = geos_api::minimum_clearance_line(&a)?;
+    let res = geos_rs::minimum_clearance_line(&a)?;
     Ok(geometry_response(req, &res))
 }
 
 fn op_unionlength(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let len = geos_api::unary_union_ng(&a)?.length();
+    let len = geos_rs::unary_union_ng(&a)?.length();
     Ok(Response::number(req.id.clone(), len))
 }
 
 fn op_unionarea(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let area = geos_api::unary_union_ng(&a)?.area();
+    let area = geos_rs::unary_union_ng(&a)?.area();
     Ok(Response::number(req.id.clone(), area))
 }
 
@@ -600,11 +597,11 @@ fn op_areatest(req: &Request) -> GeosResult<Response> {
     // Validate `toleratedDiff` if supplied by the caller.
     let _tolerated_diff = req.param_f64("toleratedDiff")?;
 
-    let g_i = geos_api::intersection(&a, &b)?;
-    let g_dab = geos_api::difference(&a, &b)?;
-    let g_dba = geos_api::difference(&b, &a)?;
-    let g_sd = geos_api::sym_difference(&a, &b)?;
-    let g_u = geos_api::union(&a, &b)?;
+    let g_i = geos_rs::intersection(&a, &b)?;
+    let g_dab = geos_rs::difference(&a, &b)?;
+    let g_dba = geos_rs::difference(&b, &a)?;
+    let g_sd = geos_rs::sym_difference(&a, &b)?;
+    let g_u = geos_rs::union(&a, &b)?;
 
     let area_a = a.area();
     let area_b = b.area();

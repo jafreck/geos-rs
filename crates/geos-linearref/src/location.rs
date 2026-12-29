@@ -54,7 +54,7 @@ impl LinearLocation {
     /// Creates a location on component `0` with the given `segment_index` and `segment_fraction`.
     ///
     /// Mirrors C++ `LinearLocation(size_t segmentIndex, double segmentFraction)` without calling
-    /// [`Self::normalize`].
+    /// `Self::normalize`.
     #[inline]
     pub const fn from_segment(segment_index: usize, segment_fraction: f64) -> Self {
         Self {

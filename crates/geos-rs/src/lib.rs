@@ -1,13 +1,31 @@
-//! Idiomatic, 100% safe-Rust facade porting GEOS 3.15.1 / C-API 1.21.2 with `Result` error
-//! handling, zero `extern "C"` exports, zero raw pointers, zero shared mutable global state, and
-//! full `wasm32` compatibility.
+//! Zero-dependency, 100% safe-Rust port of GEOS 3.15.1 (C-API 1.21.2 / JTS 1.20.0) with `Result`
+//! error handling, zero `extern "C"` exports, zero raw pointers, zero shared mutable global state,
+//! and full `wasm32` compatibility.
 //!
-//! This crate re-exports the complete safe-Rust C-API parity surface at the crate root alongside
-//! topic submodules (`context`, `io`, `geom_ops`, `predicates`, `overlay`, `buffer`, `distance`,
-//! `valid_simplify`, and `triangulate_coverage_cluster`) and provides the [`GeometryExt`]
-//! extension trait for ergonomic method-call workflows on [`Geometry`].
+//! This umbrella crate re-exports the complete safe-Rust C-API parity surface at the crate root
+//! alongside topic submodules (`context`, `io`, `geom_ops`, `predicates`, `overlay`, `buffer`,
+//! `distance`, `valid_simplify`, and `triangulate_coverage_cluster`), the [`GeometryExt`]
+//! extension trait for ergonomic method-call workflows on [`Geometry`], and the underlying
+//! modular crates (`geos_core`, `geos_geom`, `geos_io`, `geos_overlay`, etc.).
 
 #![forbid(unsafe_code)]
+
+pub use geos_algorithm;
+pub use geos_buffer;
+pub use geos_core;
+pub use geos_geom;
+pub use geos_index;
+pub use geos_io;
+pub use geos_linearref;
+pub use geos_noding;
+pub use geos_ops;
+pub use geos_overlay;
+pub use geos_planargraph;
+pub use geos_polygonize;
+pub use geos_relate;
+pub use geos_simplify;
+pub use geos_triangulate;
+pub use geos_valid;
 
 pub mod buffer;
 pub mod context;

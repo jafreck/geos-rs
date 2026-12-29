@@ -1,0 +1,149 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag (e.g. v3.15.1)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Validate and package without publishing to crates.io or creating a GitHub Release'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Verify, Publish Crates & Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            DRY_RUN="${{ inputs.dry_run }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            DRY_RUN="false"
+          fi
+          VERSION="${TAG#v}"
+          WORKSPACE_VERSION="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "geos-rs") | .version')"
+          if [ "$VERSION" != "$WORKSPACE_VERSION" ]; then
+            echo "Tag version ($VERSION) does not match workspace version ($WORKSPACE_VERSION)" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$DRY_RUN" >> "$GITHUB_OUTPUT"
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F unsafe_code
+
+      - name: Test
+        run: cargo test --workspace --all-features --locked
+
+      - name: wasm32 check
+        run: cargo check --workspace --exclude geos-oracle-runner --target wasm32-unknown-unknown --locked
+
+      - name: Package check
+        run: cargo package --workspace --exclude geos-oracle-runner --no-verify --locked
+
+      - name: Publish crates to crates.io in topological order
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "Missing CARGO_REGISTRY_TOKEN secret" >&2
+            exit 1
+          fi
+
+          CRATES=(
+            geos-core
+            geos-geom
+            geos-index
+            geos-io
+            geos-linearref
+            geos-planargraph
+            geos-algorithm
+            geos-noding
+            geos-polygonize
+            geos-relate
+            geos-simplify
+            geos-triangulate
+            geos-valid
+            geos-overlay
+            geos-buffer
+            geos-ops
+            geos-rs
+          )
+
+          wait_until_indexed() {
+            local crate="$1"
+            local version="$2"
+            for attempt in $(seq 1 30); do
+              local status
+              status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/${crate}/${version}")"
+              if [ "$status" = "200" ]; then
+                return 0
+              fi
+              sleep 5
+            done
+            echo "Timed out waiting for ${crate}@${version} to appear on crates.io" >&2
+            return 1
+          }
+
+          for crate in "${CRATES[@]}"; do
+            status="$(curl -s -o /dev/null -w '%{http_code}' -A 'geos-rs-release' "https://crates.io/api/v1/crates/${crate}/${RELEASE_VERSION}")"
+            if [ "$status" = "200" ]; then
+              echo "Skipping ${crate}@${RELEASE_VERSION} (already published)"
+              continue
+            fi
+            echo "Publishing ${crate}@${RELEASE_VERSION}..."
+            cargo publish -p "$crate" --locked
+            wait_until_indexed "$crate" "$RELEASE_VERSION"
+          done
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi

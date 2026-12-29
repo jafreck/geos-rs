@@ -17,7 +17,7 @@ members = [
     "crates/geos-overlay",
     "crates/geos-buffer",
     "crates/geos-ops",
-    "crates/geos-api",
+    "crates/geos-rs",
     "crates/geos-oracle-runner",
 ]
 
@@ -26,25 +26,30 @@ version = "3.15.1"
 edition = "2021"
 license = "LGPL-2.1-only"
 rust-version = "1.75"
+repository = "https://github.com/jafreck/geos-rs"
+homepage = "https://github.com/jafreck/geos-rs"
+readme = "README.md"
+keywords = ["geos", "geometry", "gis", "spatial", "wkt"]
+categories = ["science::geo", "algorithms", "wasm"]
 
 [workspace.dependencies]
-geos-core = { path = "crates/geos-core" }
-geos-geom = { path = "crates/geos-geom" }
-geos-io = { path = "crates/geos-io" }
-geos-index = { path = "crates/geos-index" }
-geos-planargraph = { path = "crates/geos-planargraph" }
-geos-linearref = { path = "crates/geos-linearref" }
-geos-algorithm = { path = "crates/geos-algorithm" }
-geos-noding = { path = "crates/geos-noding" }
-geos-relate = { path = "crates/geos-relate" }
-geos-valid = { path = "crates/geos-valid" }
-geos-polygonize = { path = "crates/geos-polygonize" }
-geos-simplify = { path = "crates/geos-simplify" }
-geos-triangulate = { path = "crates/geos-triangulate" }
-geos-overlay = { path = "crates/geos-overlay" }
-geos-buffer = { path = "crates/geos-buffer" }
-geos-ops = { path = "crates/geos-ops" }
-geos-api = { path = "crates/geos-api" }
+geos-core = { version = "3.15.1", path = "crates/geos-core" }
+geos-geom = { version = "3.15.1", path = "crates/geos-geom" }
+geos-io = { version = "3.15.1", path = "crates/geos-io" }
+geos-index = { version = "3.15.1", path = "crates/geos-index" }
+geos-planargraph = { version = "3.15.1", path = "crates/geos-planargraph" }
+geos-linearref = { version = "3.15.1", path = "crates/geos-linearref" }
+geos-algorithm = { version = "3.15.1", path = "crates/geos-algorithm" }
+geos-noding = { version = "3.15.1", path = "crates/geos-noding" }
+geos-relate = { version = "3.15.1", path = "crates/geos-relate" }
+geos-valid = { version = "3.15.1", path = "crates/geos-valid" }
+geos-polygonize = { version = "3.15.1", path = "crates/geos-polygonize" }
+geos-simplify = { version = "3.15.1", path = "crates/geos-simplify" }
+geos-triangulate = { version = "3.15.1", path = "crates/geos-triangulate" }
+geos-overlay = { version = "3.15.1", path = "crates/geos-overlay" }
+geos-buffer = { version = "3.15.1", path = "crates/geos-buffer" }
+geos-ops = { version = "3.15.1", path = "crates/geos-ops" }
+geos-rs = { version = "3.15.1", path = "crates/geos-rs" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
