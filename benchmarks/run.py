@@ -242,7 +242,7 @@ def compute_stats(rec: Dict[str, Any]) -> Dict[str, Any]:
 
 def check_parity(cpp: Dict[str, Any], rust: Dict[str, Any]) -> Tuple[bool, str, float]:
     notes: List[str] = []
-    for field in ("category", "ops_per_call", "iters_per_sample"):
+    for field in ("category", "iters_per_sample"):
         if cpp[field] != rust[field]:
             notes.append(f"{field} mismatch: cpp={cpp[field]} rust={rust[field]}")
     if len(cpp["samples_ns"]) != len(rust["samples_ns"]):
@@ -275,14 +275,18 @@ def merge_rounds(round_records: List[List[Dict[str, Any]]]) -> Dict[str, Dict[st
                 prev = merged[name]
                 if prev["iters_per_sample"] != rec["iters_per_sample"]:
                     raise RuntimeError(f"iters_per_sample mismatch across rounds for {name}")
-                if prev["checksum_i64"] != rec["checksum_i64"] or prev["checksum_u64"] != rec["checksum_u64"]:
+                if (
+                    prev["checksum_i64"] != rec["checksum_i64"]
+                    or prev["checksum_u64"] != rec["checksum_u64"]
+                    or prev["checksum_f64"] != rec["checksum_f64"]
+                ):
                     raise RuntimeError(f"Non-deterministic checksum across rounds for {name}")
                 prev["samples_ns"].extend(rec["samples_ns"])
     return merged
 
 
 def collect_env_info(
-    cxx: str,
+    cxx: Optional[str],
     profile: str,
     geos_src: Path,
     cpp_bin: Path,
@@ -298,23 +302,27 @@ def collect_env_info(
         else (platform.processor() or platform.machine())
     )
     geos_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=geos_src) if (geos_src / ".git").exists() else "unknown"
-    return {
+    info: Dict[str, Any] = {
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "profile": profile,
         "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
         "cpu": cpu,
         "logical_cpus": os.cpu_count(),
         "rustc": cmd_output(["rustc", "--version"]),
-        "cxx": cmd_output([cxx, "--version"]).splitlines()[0],
         "geos_cpp_version": cmd_output([str(cpp_bin), "--version"]),
         "geos_cpp_git_sha": geos_sha,
         "geos_rs_version": cmd_output([str(rust_bin), "--version"]),
         "geos_rs_git_sha": cmd_output(["git", "rev-parse", "HEAD"], cwd=REPO_DIR),
         "fixtures": fixture_status,
         "interleaved_rounds": rounds,
-        "cpp_build_cmd": cpp_cmd,
-        "rust_build_cmd": rust_cmd,
     }
+    if cxx:
+        info["cxx"] = cmd_output([cxx, "--version"]).splitlines()[0]
+    if cpp_cmd:
+        info["cpp_build_cmd"] = cpp_cmd
+    if rust_cmd:
+        info["rust_build_cmd"] = rust_cmd
+    return info
 
 
 def fmt_ms(v: float) -> str:
@@ -464,11 +472,12 @@ def main() -> None:
     cpp_bin = BENCH_DIR / ("build-max" if profile == "max" else "build") / f"cpp-bench{exe}"
     rust_bin = REPO_DIR / "target" / ("max" if profile == "max" else "release") / f"geos-rs-bench{exe}"
 
-    cxx = pick_cxx()
     fixture_status = ensure_fixtures(fixtures_dir)
 
+    cxx: Optional[str] = None
     cpp_cmd, rust_cmd = "", ""
     if not args.skip_build:
+        cxx = pick_cxx()
         if not geos_build.exists() or not args.geos_src.exists():
             raise FileNotFoundError(
                 f"Missing C++ GEOS 3.15.1 baseline for profile='{profile}' "
@@ -515,7 +524,6 @@ def main() -> None:
             {
                 "name": name,
                 "category": c["category"],
-                "meta": c["meta"],
                 "cpp_stats": c_stats,
                 "rust_stats": r_stats,
                 "rust_over_cpp_ratio": ratio,

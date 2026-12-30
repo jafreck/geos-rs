@@ -35,14 +35,12 @@ struct Workload {
     name: String,
     category: String,
     op: String,
-    ops_per_call: u64,
     iters: usize,
     threads: usize,
     param_f64: f64,
     param_i32: i32,
     count: usize,
     rect: [f64; 4],
-    meta: String,
 }
 
 #[inline]
@@ -150,10 +148,10 @@ fn load_spec(path: &Path) -> Vec<Workload> {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        assert_eq!(cols.len(), 11, "Malformed spec line: {line}");
+        assert_eq!(cols.len(), 9, "Malformed spec line: {line}");
         let mut rect = [0.0; 4];
-        if cols[9] != "-" {
-            for (k, part) in cols[9].split(',').enumerate() {
+        if cols[8] != "-" {
+            for (k, part) in cols[8].split(',').enumerate() {
                 rect[k] = part.parse().unwrap();
             }
         }
@@ -161,14 +159,12 @@ fn load_spec(path: &Path) -> Vec<Workload> {
             name: cols[0].to_owned(),
             category: cols[1].to_owned(),
             op: cols[2].to_owned(),
-            ops_per_call: cols[3].parse().unwrap(),
-            iters: cols[4].parse().unwrap(),
-            threads: cols[5].parse().unwrap(),
-            param_f64: cols[6].parse().unwrap(),
-            param_i32: cols[7].parse().unwrap(),
-            count: cols[8].parse().unwrap(),
+            iters: cols[3].parse().unwrap(),
+            threads: cols[4].parse().unwrap(),
+            param_f64: cols[5].parse().unwrap(),
+            param_i32: cols[6].parse().unwrap(),
+            count: cols[7].parse().unwrap(),
             rect,
-            meta: cols[10].to_owned(),
         });
     }
     out
@@ -711,7 +707,7 @@ fn run_mt<BeforeRound, WorkerBody, CollectCs>(
     collect_cs: CollectCs,
 ) -> (Vec<u64>, Checksum)
 where
-    BeforeRound: Fn(bool),
+    BeforeRound: Fn(),
     WorkerBody: Fn(usize, &mut dyn FnMut(&mut dyn FnMut(bool) -> u64)) + Sync,
     CollectCs: Fn() -> Checksum,
 {
@@ -720,15 +716,15 @@ where
     if n_threads == 1 {
         let mut cs = Checksum::default();
         worker_body(0, &mut |step| {
-            before_round(true);
+            before_round();
             black_box(step(true));
             cs = collect_cs();
             for _ in 0..warmup {
-                before_round(false);
+                before_round();
                 black_box(step(false));
             }
             for _ in 0..samples {
-                before_round(false);
+                before_round();
                 let t0 = Instant::now();
                 black_box(step(false));
                 times_ns.push(t0.elapsed().as_nanos() as u64);
@@ -761,21 +757,20 @@ where
             });
         }
 
-        let dispatch = |verify: bool| {
-            verify_flag.store(verify, Ordering::Relaxed);
-            before_round(verify);
+        verify_flag.store(true, Ordering::Relaxed);
+        before_round();
+        start_bar.wait();
+        end_bar.wait();
+        let cs = collect_cs();
+
+        verify_flag.store(false, Ordering::Relaxed);
+        for _ in 0..warmup {
+            before_round();
             start_bar.wait();
             end_bar.wait();
-        };
-
-        dispatch(true);
-        let cs = collect_cs();
-        for _ in 0..warmup {
-            dispatch(false);
         }
         for _ in 0..samples {
-            verify_flag.store(false, Ordering::Relaxed);
-            before_round(false);
+            before_round();
             let t0 = Instant::now();
             start_bar.wait();
             end_bar.wait();
@@ -803,7 +798,7 @@ fn run_mt_prepared_contains(
         n_threads,
         warmup,
         samples,
-        |_| {},
+        || {},
         |tid, drive| {
             let poly = parse_wkb(&st.dense_poly_wkb);
             let prep = prepare(&poly).unwrap();
@@ -860,7 +855,7 @@ fn run_mt_buffer_batch(
         wl.threads,
         warmup,
         samples,
-        |_| next_idx.store(0, Ordering::Relaxed),
+        || next_idx.store(0, Ordering::Relaxed),
         |_, drive| {
             let local_geoms = parse_wkb_list(&st.mt_buf_wkbs);
             drive(&mut |verify| {
@@ -902,8 +897,8 @@ fn emit_result(w: &Workload, iters: usize, samples_ns: &[u64], cs: Checksum) {
     let mut out = io::stdout().lock();
     write!(
         out,
-        "{{\"name\":\"{}\",\"category\":\"{}\",\"engine\":\"rust\",\"ops_per_call\":{},\"iters_per_sample\":{},\"samples_ns\":[",
-        w.name, w.category, w.ops_per_call, iters
+        "{{\"name\":\"{}\",\"category\":\"{}\",\"iters_per_sample\":{},\"samples_ns\":[",
+        w.name, w.category, iters
     )
     .unwrap();
     for (i, ns) in samples_ns.iter().enumerate() {
@@ -914,8 +909,8 @@ fn emit_result(w: &Workload, iters: usize, samples_ns: &[u64], cs: Checksum) {
     }
     writeln!(
         out,
-        "],\"checksum_i64\":{},\"checksum_u64\":{},\"checksum_f64\":{},\"meta\":\"{}\"}}",
-        cs.i64, cs.u64, cs.f64, w.meta
+        "],\"checksum_i64\":{},\"checksum_u64\":{},\"checksum_f64\":{}}}",
+        cs.i64, cs.u64, cs.f64
     )
     .unwrap();
     out.flush().unwrap();
@@ -979,7 +974,14 @@ fn main() {
         std::process::exit(2);
     };
 
-    let workloads = load_spec(&spec_path);
+    let workloads: Vec<Workload> = load_spec(&spec_path)
+        .into_iter()
+        .filter(|w| filter.is_empty() || w.name.contains(&filter))
+        .collect();
+    if workloads.is_empty() {
+        return;
+    }
+
     let owned = OwnedFixtures::load(&fixtures_dir);
     let prep_dense = prepare(&owned.dense_poly).unwrap();
     let _ = prep_dense.contains(&owned.warm_pt0).unwrap();
@@ -993,9 +995,6 @@ fn main() {
     };
 
     for w in &workloads {
-        if !filter.is_empty() && !w.name.contains(&filter) {
-            continue;
-        }
         let warmup = warmup_override.unwrap_or(if smoke { 1 } else { 3 });
         let samples = samples_override.unwrap_or(if smoke { 2 } else { 20 });
         let iters = if smoke { 1 } else { w.iters };

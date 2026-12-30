@@ -92,14 +92,12 @@ struct Workload {
     std::string name;
     std::string category;
     std::string op;
-    uint64_t ops_per_call = 1;
     int iters = 1;
     int threads = 1;
     double param_f64 = 0.0;
     int32_t param_i32 = 0;
     uint64_t count = 0;
     double rect[4] = {0.0, 0.0, 0.0, 0.0};
-    std::string meta;
 };
 
 struct WkbSpan {
@@ -223,7 +221,7 @@ std::vector<Workload> load_spec(const std::string& path) {
         std::stringstream ss(line);
         std::string cell;
         while (std::getline(ss, cell, '\t')) cols.push_back(cell);
-        if (cols.size() != 11) {
+        if (cols.size() != 9) {
             std::fprintf(stderr, "Malformed spec line (%zu cols): %s\n", cols.size(), line.c_str());
             std::exit(1);
         }
@@ -231,21 +229,19 @@ std::vector<Workload> load_spec(const std::string& path) {
         w.name = cols[0];
         w.category = cols[1];
         w.op = cols[2];
-        w.ops_per_call = std::stoull(cols[3]);
-        w.iters = std::stoi(cols[4]);
-        w.threads = std::stoi(cols[5]);
-        w.param_f64 = std::stod(cols[6]);
-        w.param_i32 = static_cast<int32_t>(std::stoi(cols[7]));
-        w.count = std::stoull(cols[8]);
-        if (cols[9] != "-") {
-            std::stringstream rs(cols[9]);
+        w.iters = std::stoi(cols[3]);
+        w.threads = std::stoi(cols[4]);
+        w.param_f64 = std::stod(cols[5]);
+        w.param_i32 = static_cast<int32_t>(std::stoi(cols[6]));
+        w.count = std::stoull(cols[7]);
+        if (cols[8] != "-") {
+            std::stringstream rs(cols[8]);
             for (int k = 0; k < 4; ++k) {
                 std::string num;
                 std::getline(rs, num, ',');
                 w.rect[k] = std::stod(num);
             }
         }
-        w.meta = cols[10];
         out.push_back(std::move(w));
     }
     return out;
@@ -693,18 +689,18 @@ std::pair<std::vector<uint64_t>, Checksum> run_mt(
 
     if (n_threads == 1) {
         auto worker = init_worker(0);
-        before_round(true);
+        before_round();
         uint64_t sink = run_worker(0, worker, true);
         do_not_optimize(sink);
         Checksum cs = collect_cs();
 
         for (int w = 0; w < warmup; ++w) {
-            before_round(false);
+            before_round();
             sink = run_worker(0, worker, false);
             do_not_optimize(sink);
         }
         for (int s = 0; s < samples; ++s) {
-            before_round(false);
+            before_round();
             auto t0 = Clock::now();
             sink = run_worker(0, worker, false);
             do_not_optimize(sink);
@@ -735,19 +731,20 @@ std::pair<std::vector<uint64_t>, Checksum> run_mt(
         });
     }
 
-    auto dispatch = [&](bool verify) {
-        verify_flag.store(verify, std::memory_order_relaxed);
-        before_round(verify);
+    verify_flag.store(true, std::memory_order_relaxed);
+    before_round();
+    start_bar.wait();
+    end_bar.wait();
+    Checksum cs = collect_cs();
+
+    verify_flag.store(false, std::memory_order_relaxed);
+    for (int w = 0; w < warmup; ++w) {
+        before_round();
         start_bar.wait();
         end_bar.wait();
-    };
-
-    dispatch(true);
-    Checksum cs = collect_cs();
-    for (int w = 0; w < warmup; ++w) dispatch(false);
+    }
     for (int s = 0; s < samples; ++s) {
-        verify_flag.store(false, std::memory_order_relaxed);
-        before_round(false);
+        before_round();
         auto t0 = Clock::now();
         start_bar.wait();
         end_bar.wait();
@@ -762,7 +759,7 @@ std::pair<std::vector<uint64_t>, Checksum> run_mt(
     return {times_ns, cs};
 }
 
-struct alignas(64) PrepSlot {
+struct PrepSlot {
     int64_t hits = 0;
     uint64_t weighted = 0;
 };
@@ -803,7 +800,7 @@ std::pair<std::vector<uint64_t>, Checksum> run_mt_prepared_contains(
             }
             return w;
         },
-        [](bool) {},
+        []() {},
         [&](int tid, PrepWorker& w, bool verify) -> uint64_t {
             int64_t hits = 0;
             uint64_t weighted = 0;
@@ -850,7 +847,7 @@ std::pair<std::vector<uint64_t>, Checksum> run_mt_buffer_batch(
             w.geoms = parse_wkb_list(*w.gf_ptr, st.mt_buf_wkbs);
             return w;
         },
-        [&](bool) { next_idx.store(0, std::memory_order_relaxed); },
+        [&]() { next_idx.store(0, std::memory_order_relaxed); },
         [&](int, BufWorker& w, bool verify) -> uint64_t {
             uint64_t sink = 0;
             while (true) {
@@ -884,8 +881,6 @@ void emit_result(
     std::ostringstream os;
     os << "{\"name\":\"" << w.name << "\""
        << ",\"category\":\"" << w.category << "\""
-       << ",\"engine\":\"cpp\""
-       << ",\"ops_per_call\":" << w.ops_per_call
        << ",\"iters_per_sample\":" << iters
        << ",\"samples_ns\":[";
     for (size_t i = 0; i < samples_ns.size(); ++i) {
@@ -894,8 +889,7 @@ void emit_result(
     }
     os << "],\"checksum_i64\":" << cs.i64
        << ",\"checksum_u64\":" << cs.u64
-       << ",\"checksum_f64\":" << std::setprecision(15) << cs.f64
-       << ",\"meta\":\"" << w.meta << "\"}\n";
+       << ",\"checksum_f64\":" << std::setprecision(15) << cs.f64 << "}\n";
     std::cout << os.str() << std::flush;
 }
 
@@ -934,11 +928,18 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    auto workloads = load_spec(spec_path);
+    auto all_workloads = load_spec(spec_path);
+    std::vector<Workload> workloads;
+    for (auto& w : all_workloads) {
+        if (filter.empty() || w.name.find(filter) != std::string::npos) {
+            workloads.push_back(std::move(w));
+        }
+    }
+    if (workloads.empty()) return 0;
+
     State st(fixtures_dir);
 
     for (const auto& w : workloads) {
-        if (!filter.empty() && w.name.find(filter) == std::string::npos) continue;
         int warmup = warmup_override >= 0 ? warmup_override : (smoke ? 1 : 3);
         int samples = samples_override >= 0 ? samples_override : (smoke ? 2 : 20);
         int iters = smoke ? 1 : w.iters;
