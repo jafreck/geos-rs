@@ -94,4 +94,4 @@ python3 benchmarks/run.py          # full 4-round suite
 
 ## License
 
-Licensed under the **GNU Lesser General Public License v2.1 only** (`LGPL-2.1-only`), matching upstream GEOS. See [LICENSE](LICENSE) for the full text.
+Licensed under the **GNU Lesser General Public License v2.1 only** (`LGPL-2.1-only`), matching upstream GEOS. See [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for upstream GEOS, JTS, and Ryu copyright attributions.

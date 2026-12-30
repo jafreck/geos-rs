@@ -1,7 +1,8 @@
 //! Zero-allocation, pure safe-Rust Ryu `d2s` formatter for WKT coordinates.
 //!
 //! Ports GEOS 3.15.1's `geos_d2sfixed_buffered_n` and `geos_d2sexp_buffered_n`
-//! (derived from Ulf Adams's Ryu, Apache-2.0 / Boost-1.0) so `WKTWriter` formats
+//! (derived from Ulf Adams's Ryu, Copyright 2018 Ulf Adams, incorporated under
+//! the Boost Software License 1.0 — see `NOTICE`) so `WKTWriter` formats
 //! trimmed coordinates directly into a stack buffer with zero heap allocations.
 
 use super::ryu_tables::{
