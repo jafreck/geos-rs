@@ -650,37 +650,65 @@ impl<'a> DistanceOp<'a> {
             return;
         }
 
-        for i in 0..(npts0 - 1) {
-            let p00 = coord0.get_xy(i);
-            let p01 = coord0.get_xy(i + 1);
-            let seg_env0 = Envelope::from_coords(&p00, &p01);
+        let stride0 = coord0.stride();
+        let stride1 = coord1.stride();
+        let slice0 = coord0.as_slice();
+        let slice1 = coord1.as_slice();
+        let mut min_dist_sq = self.min_distance * self.min_distance;
 
-            if seg_env0.distance_squared(line_env1) > self.min_distance * self.min_distance {
-                continue;
+        let e1_minx = line_env1.min_x();
+        let e1_maxx = line_env1.max_x();
+        let e1_miny = line_env1.min_y();
+        let e1_maxy = line_env1.max_y();
+
+        let mut chunks0 = slice0.chunks_exact(stride0);
+        let f0 = chunks0.next().unwrap();
+        let mut p00 = CoordinateXY::new(f0[0], f0[1]);
+
+        for (i, c0) in chunks0.enumerate() {
+            let p01 = CoordinateXY::new(c0[0], c0[1]);
+            let p0_minx = p00.x.min(p01.x);
+            let p0_maxx = p00.x.max(p01.x);
+            let p0_miny = p00.y.min(p01.y);
+            let p0_maxy = p00.y.max(p01.y);
+
+            let dx_line = 0.0_f64.max((p0_minx - e1_maxx).max(e1_minx - p0_maxx));
+            let dy_line = 0.0_f64.max((p0_miny - e1_maxy).max(e1_miny - p0_maxy));
+
+            if dx_line * dx_line + dy_line * dy_line <= min_dist_sq {
+                let mut chunks1 = slice1.chunks_exact(stride1);
+                let f1 = chunks1.next().unwrap();
+                let mut p10 = CoordinateXY::new(f1[0], f1[1]);
+
+                for (j, c1) in chunks1.enumerate() {
+                    let p11 = CoordinateXY::new(c1[0], c1[1]);
+                    let p1_minx = p10.x.min(p11.x);
+                    let p1_maxx = p10.x.max(p11.x);
+                    let p1_miny = p10.y.min(p11.y);
+                    let p1_maxy = p10.y.max(p11.y);
+
+                    let dx = 0.0_f64.max((p0_minx - p1_maxx).max(p1_minx - p0_maxx));
+                    let dy = 0.0_f64.max((p0_miny - p1_maxy).max(p1_miny - p0_maxy));
+
+                    if dx * dx + dy * dy <= min_dist_sq {
+                        let dist = Distance::segment_to_segment(&p00, &p01, &p10, &p11);
+                        if dist < self.min_distance {
+                            self.min_distance = dist;
+                            min_dist_sq = dist * dist;
+                            let closest_pt = LineSegment::closest_points_of(&p00, &p01, &p10, &p11);
+                            *loc_geom = Some([
+                                GeometryLocation::new(line0_ref, i, closest_pt[0]),
+                                GeometryLocation::new(line1_ref, j, closest_pt[1]),
+                            ]);
+                        }
+                        if self.min_distance <= self.terminate_distance {
+                            return;
+                        }
+                    }
+                    p10 = p11;
+                }
             }
-
-            for j in 0..(npts1 - 1) {
-                let p10 = coord1.get_xy(j);
-                let p11 = coord1.get_xy(j + 1);
-                let seg_env1 = Envelope::from_coords(&p10, &p11);
-
-                if seg_env0.distance_squared(&seg_env1) > self.min_distance * self.min_distance {
-                    continue;
-                }
-
-                let dist = Distance::segment_to_segment(&p00, &p01, &p10, &p11);
-                if dist < self.min_distance {
-                    self.min_distance = dist;
-                    let closest_pt = LineSegment::closest_points_of(&p00, &p01, &p10, &p11);
-                    *loc_geom = Some([
-                        GeometryLocation::new(line0_ref, i, closest_pt[0]),
-                        GeometryLocation::new(line1_ref, j, closest_pt[1]),
-                    ]);
-                }
-                if self.min_distance <= self.terminate_distance {
-                    return;
-                }
-            }
+            p00 = p01;
         }
     }
 
