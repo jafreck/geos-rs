@@ -129,44 +129,44 @@ Every check was verified against a two-run deterministic baseline captured from 
 
 ## Performance Benchmarks
 
-Three-way native in-process benchmarks ([`benchmarks/`](benchmarks/README.md)) compare `geos-rs` (`#![forbid(unsafe_code)]`, zero deps) against pinned C++ GEOS 3.15.1 across **47 workloads in 11 categories** and **3 interleaved rounds** (21 pooled samples/workload) on an Apple M2 Max (12 cores, 64 GiB RAM, macOS arm64, `rustc 1.100.1`, `Apple clang 21.0.0`), measuring both the **direct C++ API** (`libgeos`) and the **C-API** (`libgeos_c` 1.21.2) under two symmetric build profiles:
+A single unified native harness ([`benchmarks/`](benchmarks/README.md), `geos-bench --engine cpp|rust`) compares `geos-rs` (`#![forbid(unsafe_code)]`, zero deps) directly against pinned C++ GEOS 3.15.1 (`libgeos` native C++ API) across **47 workloads in 11 categories** and **4 symmetric interleaved rounds** (20 pooled samples/workload) on an Apple M2 Max (12 cores, 64 GiB RAM, macOS arm64, `rustc 1.100.1`, `Apple clang 21.0.0`) under two build profiles:
 
-- **`default`:** Cargo `--release` (`opt-level=3`, `lto=false`, `codegen-units=16`) vs upstream CMake Release (`-O3 -DNDEBUG`, shared `libgeos`/`libgeos_c`, upstream `-ffp-contract=off`).
-- **`max`:** Cargo `--profile max` (`opt-level=3`, `lto=fat`, `codegen-units=1`, `panic=abort`, `-C target-cpu=native`) vs static C++ GEOS (`-DBUILD_SHARED_LIBS=OFF`, `-O3 -DNDEBUG -flto -mcpu=native`, upstream `-ffp-contract=off`).
+- **`default`:** Cargo `--release` (`opt-level=3`, `lto=false`, `codegen-units=16`) vs upstream CMake Release (`-O3 -DNDEBUG`, shared `libgeos`, upstream `-ffp-contract=off`).
+- **`max`:** Cargo `--profile max` (`opt-level=3`, `lto="fat"`, `codegen-units=1`, `panic="abort"`, `-C target-cpu=native`) vs static C++ GEOS (`-DBUILD_SHARED_LIBS=OFF`, `-O3 -DNDEBUG -flto -mcpu=native`, upstream `-ffp-contract=off`).
 
-All **47/47 3-way parity checks pass** in both profiles (exact integer/WKB/WKT FNV-1a/DE-9IM hash parity; max `f64` relative error `3.33e-15`).
+All **47/47 parity checks pass** in both profiles (exact integer, WKB/WKT FNV-1a, DE-9IM, and mixed validity bitmask parity; max `f64` relative error `0.00e+00` to 15 significant digits).
 
-**Scope Breakdown (Geometric Mean, `Rust / C++ Native`; `< 1.00×` = Rust faster):**
+**Scope Breakdown (Geometric Mean, `Rust / C++`; `< 1.00×` = Rust faster):**
 
-| Scope | Workloads | `default` (`Rust / Native`) | `max` (`Rust / Native`) | `max` (`Rust / C-API`) |
-| --- | ---: | ---: | ---: | ---: |
-| **Core Computational Geometry (single-threaded)** | 33 | `0.96×` (**1.04× faster**) | `0.99×` (**1.01× faster**) | `0.98×` (**1.02× faster**) |
-| I/O (WKT/WKB parse & write) | 8 | `0.69×` (**1.44× faster**) | `0.75×` (**1.33× faster**) | `0.75×` (**1.34× faster**) |
-| Multithreaded (1/4/8T) | 6 | `1.04×` (`1.04× slower`) | `1.06×` (`1.06× slower`) | `1.06×` (`1.06× slower`) |
-| **All Workloads Combined** | **47** | **`0.92×` (1.09× faster)** | **`0.95×` (1.05× faster)** | **`0.95×` (1.06× faster)** |
+| Scope | Workloads | `default` (`Rust / C++`) | `max` (`Rust / C++`) |
+| --- | ---: | ---: | ---: |
+| **Core Computational Geometry (single-threaded)** | 33 | `0.95×` (**1.05× faster**) | `0.98×` (**1.02× faster**) |
+| I/O (WKT/WKB parse & write) | 8 | `0.69×` (**1.45× faster**) | `0.75×` (**1.33× faster**) |
+| Multithreaded (1/4/8T) | 6 | `1.02×` (`1.02× slower`) | `1.07×` (`1.07× slower`) |
+| **All Workloads Combined** | **47** | **`0.91×` (1.10× faster)** | **`0.95×` (1.05× faster)** |
 
-**Category Breakdown (`max` profile, Rust vs C++ Native):**
+**Category Breakdown (`max` and `default` profiles, Rust vs C++ `libgeos`):**
 
-| Category | Workloads | `max` (`Rust / Native`) | `default` (`Rust / Native`) | Highlights (`max` profile, vs C++ Native) |
+| Category | Workloads | `max` (`Rust / C++`) | `default` (`Rust / C++`) | Highlights (`max` profile) |
 | --- | ---: | ---: | ---: | --- |
-| I/O | 8 | `0.75×` (**1.33× faster**) | `0.69×` | WKB write **5.52–6.36× faster** (`0.038` vs `0.243 ms`), WKT/WKB parse **1.10–1.52× faster**; WKT write **3.19–3.40× slower** (`4.11` vs `1.21 ms`) |
-| Predicates | 8 | `1.04×` (`1.04× slower`) | `1.00×` | Prepared poly-poly batch **1.55× faster**, unprepared **1.14× faster**, DE-9IM parity (`0.99×`); prepared point-in-poly `1.08–1.18× slower`; prepare build `1.87× slower` |
-| OverlayNG | 4 | `1.02×` (`1.02× slower`) | `1.03×` | `unary_union` **1.04× faster** (`9.19` vs `9.57 ms`), `clip_by_rect` **1.07× faster**; `intersection` & `difference` `1.09–1.13× slower` |
-| Buffer (`BufferOp`) | 3 | `0.97×` (**1.03× faster**) | `0.89×` | Dense linestring (`0.99×`) and poly pos (`1.00×`) at parity; poly neg **1.08× faster** (`0.396` vs `0.430 ms`) |
-| Distance | 3 | `1.37×` (`1.37× slower`) | `1.48×` | `distance` `1.17× slower`, `distance_indexed` `1.75× slower` (`0.063` vs `0.036 ms`), Hausdorff `1.26× slower` |
-| Simplify | 2 | `0.94×` (**1.06× faster**) | `0.91×` | Douglas-Peucker **1.32× faster** (`0.319` vs `0.421 ms`); topology-preserving `1.17× slower` |
-| Construction | 3 | `0.85×` (**1.18× faster**) | `0.80×` | `polygonize` (400 faces) **1.45× faster** (`0.489` vs `0.709 ms`), `convex_hull` **1.07× faster**, `concave_hull` **1.06× faster** |
-| Triangulation | 4 | `0.79×` (**1.26× faster**) | `0.73×` | Delaunay 2k/10k **1.17–1.20× faster**, Voronoi 2k/10k **1.27–1.42× faster** |
-| Spatial Index (`STRtree`) | 3 | `1.06×` (`1.06× slower`) | `1.05×` | 50k build **1.24× faster** (`4.45` vs `5.51 ms`), 50k range join `1.07× slower`, 10k nearest-neighbor `1.35× slower` |
-| Validation | 3 | `0.91×` (**1.10× faster**) | `0.89×` | Complex valid poly parity (`1.00×`), mixed 50/50 valid-invalid batch **1.19× faster**, `make_valid` **1.12× faster** (`415` vs `463 ms`) |
-| Multithreaded (1/4/8T) | 6 | `1.06×` (`1.06× slower`) | `1.04×` | Buffer batch **1.02–1.05× faster** (`5.40×` @ 8T); prepared contains `1.15–1.17× slower` (`5.84×` @ 8T) |
+| I/O | 8 | `0.75×` (**1.33× faster**) | `0.69×` | WKB write **5.44–6.15× faster** (`0.040` vs `0.244 ms`), WKT/WKB parse **1.10–1.54× faster**; WKT write **3.16–3.40× slower** (`4.13` vs `1.21 ms`) |
+| Predicates | 8 | `1.03×` (`1.03× slower`) | `0.99×` | Prepared poly-poly batch **1.59× faster**, unprepared **1.15× faster**, DE-9IM **1.03× faster**; prepared point-in-poly `1.09–1.16× slower`; prepare build `1.92× slower` |
+| OverlayNG | 4 | `1.03×` (`1.03× slower`) | `1.04×` | `unary_union` **1.04× faster** (`9.16` vs `9.56 ms`), `clip_by_rect` **1.06× faster**; `intersection` & `difference` `1.10–1.14× slower` |
+| Buffer (`BufferOp`) | 3 | `0.97×` (**1.03× faster**) | `0.88×` | Dense linestring (`0.98×`) and poly pos (`1.00×`) at parity; poly neg **1.07× faster** (`0.395` vs `0.424 ms`) |
+| Distance | 3 | `1.39×` (`1.39× slower`) | `1.47×` | `distance` `1.18× slower`, `distance_indexed` `1.82× slower` (`0.063` vs `0.035 ms`), Hausdorff `1.25× slower` |
+| Simplify | 2 | `0.93×` (**1.07× faster**) | `0.90×` | Douglas-Peucker **1.28× faster** (`0.321` vs `0.411 ms`); topology-preserving `1.11× slower` |
+| Construction | 3 | `0.85×` (**1.17× faster**) | `0.79×` | `polygonize` (400 faces) **1.44× faster** (`0.491` vs `0.705 ms`), `convex_hull` **1.07× faster**, `concave_hull` **1.06× faster** |
+| Triangulation | 4 | `0.78×` (**1.29× faster**) | `0.73×` | Delaunay 2k/10k **1.20–1.22× faster**, Voronoi 2k/10k **1.31–1.45× faster** |
+| Spatial Index (`STRtree`) | 3 | `1.04×` (`1.04× slower`) | `1.02×` | 50k build **1.24× faster** (`4.42` vs `5.50 ms`), 50k range join `1.06× slower`, 10k nearest-neighbor `1.32× slower` |
+| Validation | 3 | `0.89×` (**1.12× faster**) | `0.89×` | Complex valid poly **1.05× faster** (`0.522` vs `0.548 ms`), mixed 50/50 valid-invalid batch **1.21× faster**, `make_valid` **1.11× faster** (`417` vs `464 ms`) |
+| Multithreaded (1/4/8T) | 6 | `1.07×` (`1.07× slower`) | `1.02×` | Buffer batch **1.00–1.04× faster** (`5.13×` @ 8T); prepared contains `1.16–1.19× slower` (`6.12×` @ 8T) |
 
 Reproduce locally:
 
 ```sh
-python3 benchmarks/run.py --smoke                 # fast 3-way parity verification
-python3 benchmarks/run.py                         # full 3-round suite (default release)
-python3 benchmarks/run.py --profile max           # full 3-round suite (static LTO + native CPU)
+python3 benchmarks/run.py --smoke                 # fast parity verification
+python3 benchmarks/run.py                         # full 4-round suite (default release)
+python3 benchmarks/run.py --profile max           # full 4-round suite (static LTO + native CPU)
 ```
 
 ## Development

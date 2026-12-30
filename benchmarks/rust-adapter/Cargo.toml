@@ -1,10 +1,13 @@
 [package]
-name = "geos-rs-bench"
+name = "geos-rs-bench-adapter"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [workspace]
+
+[lib]
+crate-type = ["staticlib"]
 
 [dependencies]
 geos-rs = { path = "../.." }
