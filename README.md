@@ -97,7 +97,7 @@ This repository was generated end-to-end by **[Rewrite Almost Anything (RAA)](ht
 | Migration plan & execution | 18 units, 70 tasks, 22 Git checkpoints |
 | Agent calls | 108 calls (1 finalization repair to pass all 19 differential suites) |
 | End-to-end duration | 8h 37m 54s |
-| Rust unit tests | 991 passed (951 library + 40 runner) |
+| Rust unit tests | 993 passed (953 library + 40 runner) |
 | Differential oracle | **19/19 suites passed (12,305/12,305 checks)** |
 
 ### Differential Oracle Results (`--release`)
@@ -140,26 +140,26 @@ All **47/47 parity checks pass** in both profiles (exact integer, WKB/WKT FNV-1a
 
 | Scope | Workloads | `default` (`Rust / C++`) | `max` (`Rust / C++`) |
 | --- | ---: | ---: | ---: |
-| **Core Computational Geometry (single-threaded)** | 33 | `0.95×` (**1.05× faster**) | `0.98×` (**1.02× faster**) |
-| I/O (WKT/WKB parse & write) | 8 | `0.69×` (**1.45× faster**) | `0.75×` (**1.33× faster**) |
-| Multithreaded (1/4/8T) | 6 | `1.02×` (`1.02× slower`) | `1.07×` (`1.07× slower`) |
-| **All Workloads Combined** | **47** | **`0.91×` (1.10× faster)** | **`0.95×` (1.05× faster)** |
+| **Core Computational Geometry (single-threaded)** | 33 | `0.81×` (**1.23× faster**) | `0.88×` (**1.13× faster**) |
+| I/O (WKT/WKB parse & write) | 8 | `0.49×` (**2.05× faster**) | `0.54×` (**1.84× faster**) |
+| Multithreaded (1/4/8T) | 6 | `0.88×` (**1.13× faster**) | `0.93×` (**1.07× faster**) |
+| **All Workloads Combined** | **47** | **`0.75×` (1.33× faster)** | **`0.82×` (1.22× faster)** |
 
-**Category Breakdown (`max` and `default` profiles, Rust vs C++ `libgeos`):**
+**Category Breakdown (`max` and `default` profiles, Rust vs C++ `libgeos`; Rust wins all 11/11 categories in both profiles):**
 
 | Category | Workloads | `max` (`Rust / C++`) | `default` (`Rust / C++`) | Highlights (`max` profile) |
 | --- | ---: | ---: | ---: | --- |
-| I/O | 8 | `0.75×` (**1.33× faster**) | `0.69×` | WKB write **5.44–6.15× faster** (`0.040` vs `0.244 ms`), WKT/WKB parse **1.10–1.54× faster**; WKT write **3.16–3.40× slower** (`4.13` vs `1.21 ms`) |
-| Predicates | 8 | `1.03×` (`1.03× slower`) | `0.99×` | Prepared poly-poly batch **1.59× faster**, unprepared **1.15× faster**, DE-9IM **1.03× faster**; prepared point-in-poly `1.09–1.16× slower`; prepare build `1.92× slower` |
-| OverlayNG | 4 | `1.03×` (`1.03× slower`) | `1.04×` | `unary_union` **1.04× faster** (`9.16` vs `9.56 ms`), `clip_by_rect` **1.06× faster**; `intersection` & `difference` `1.10–1.14× slower` |
-| Buffer (`BufferOp`) | 3 | `0.97×` (**1.03× faster**) | `0.88×` | Dense linestring (`0.98×`) and poly pos (`1.00×`) at parity; poly neg **1.07× faster** (`0.395` vs `0.424 ms`) |
-| Distance | 3 | `1.39×` (`1.39× slower`) | `1.47×` | `distance` `1.18× slower`, `distance_indexed` `1.82× slower` (`0.063` vs `0.035 ms`), Hausdorff `1.25× slower` |
-| Simplify | 2 | `0.93×` (**1.07× faster**) | `0.90×` | Douglas-Peucker **1.28× faster** (`0.321` vs `0.411 ms`); topology-preserving `1.11× slower` |
-| Construction | 3 | `0.85×` (**1.17× faster**) | `0.79×` | `polygonize` (400 faces) **1.44× faster** (`0.491` vs `0.705 ms`), `convex_hull` **1.07× faster**, `concave_hull` **1.06× faster** |
-| Triangulation | 4 | `0.78×` (**1.29× faster**) | `0.73×` | Delaunay 2k/10k **1.20–1.22× faster**, Voronoi 2k/10k **1.31–1.45× faster** |
-| Spatial Index (`STRtree`) | 3 | `1.04×` (`1.04× slower`) | `1.02×` | 50k build **1.24× faster** (`4.42` vs `5.50 ms`), 50k range join `1.06× slower`, 10k nearest-neighbor `1.32× slower` |
-| Validation | 3 | `0.89×` (**1.12× faster**) | `0.89×` | Complex valid poly **1.05× faster** (`0.522` vs `0.548 ms`), mixed 50/50 valid-invalid batch **1.21× faster**, `make_valid` **1.11× faster** (`417` vs `464 ms`) |
-| Multithreaded (1/4/8T) | 6 | `1.07×` (`1.07× slower`) | `1.02×` | Buffer batch **1.00–1.04× faster** (`5.13×` @ 8T); prepared contains `1.16–1.19× slower` (`6.12×` @ 8T) |
+| I/O | 8 | `0.54×` (**1.84× faster**) | `0.49×` | WKB write **5.40–6.40× faster** (`0.038` vs `0.246 ms`), WKT parse **1.45–1.53× faster**, WKT write **1.10–1.11× faster** (`1.097` vs `1.212 ms`) |
+| Predicates | 8 | `0.90×` (**1.11× faster**) | `0.83×` | Prepared poly-poly batch **1.66× faster**, `contains_xy` **1.20× faster**, prepared `contains`/`intersects` **1.06× faster**, unprepared **1.11–1.12× faster**; prepare build `1.29× slower` |
+| OverlayNG | 4 | `0.97×` (**1.03× faster**) | `0.93×` | `unary_union` **1.07× faster** (`9.07` vs `9.71 ms`), `clip_by_rect` **1.05× faster**, `difference` **1.04× faster**; `intersection` `1.04× slower` |
+| Buffer (`BufferOp`) | 3 | `0.84×` (**1.19× faster**) | `0.78×` | Dense linestring **1.11× faster** (`2.18` vs `2.42 ms`), poly pos **1.23× faster**, poly neg **1.23× faster** (`0.352` vs `0.431 ms`) |
+| Distance | 3 | `0.89×` (**1.13× faster**) | `0.90×` | Hausdorff **1.42× faster** (`7.08` vs `10.07 ms`), `distance` **1.20× faster** (`0.168` vs `0.202 ms`); `distance_indexed` `1.20× slower` (`0.042` vs `0.035 ms`) |
+| Simplify | 2 | `0.92×` (**1.09× faster**) | `0.86×` | Douglas-Peucker **1.31× faster** (`0.316` vs `0.416 ms`); topology-preserving `1.11× slower` |
+| Construction | 3 | `0.84×` (**1.19× faster**) | `0.71×` | `polygonize` (400 faces) **1.41× faster** (`0.506` vs `0.713 ms`), `convex_hull` **1.15× faster**, `concave_hull` **1.03× faster** |
+| Triangulation | 4 | `0.83×` (**1.21× faster**) | `0.74×` | Delaunay 2k/10k **1.07–1.14× faster**, Voronoi 2k/10k **1.25–1.40× faster** |
+| Spatial Index (`STRtree`) | 3 | `0.80×` (**1.25× faster**) | `0.76×` | 50k build **1.47× faster** (`3.87` vs `5.67 ms`), 10k nearest-neighbor **1.44× faster** (`12.77` vs `18.45 ms`); 50k range join `1.08× slower` |
+| Validation | 3 | `0.94×` (**1.06× faster**) | `0.82×` | Mixed 50/50 valid-invalid batch **1.23× faster**, complex valid poly at parity (`1.00×`), `make_valid` at parity (`1.03×`, `0.75×` in `default`) |
+| Multithreaded (1/4/8T) | 6 | `0.93×` (**1.07× faster**) | `0.88×` | Prepared contains **1.37× faster** @ 4T (`4.55×` scaling) and parity @ 8T (`5.14×`); buffer batch **1.08–1.10× faster** @ 1–4T |
 
 Reproduce locally:
 
