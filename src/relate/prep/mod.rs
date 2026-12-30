@@ -12,10 +12,15 @@ pub mod line_string;
 pub mod point;
 pub mod polygon;
 
-use crate::core::util::ensure_no_curved_types;
-use crate::core::{CoordinateSequence, GeosResult, IntersectionMatrix};
-use crate::geom::{Geometry, GeometryRef, GeometryTypeId};
+use std::ops::Deref;
 
+use crate::core::util::ensure_no_curved_types;
+use crate::core::{CoordinateSequence, CoordinateXY, GeosResult, IntersectionMatrix};
+use crate::geom::{
+    AsGeometryRef, ComponentCoordinateExtracter, Geometry, GeometryRef, GeometryTypeId,
+};
+
+use basic::BasicPreparedCaches;
 pub use basic::BasicPreparedGeometry;
 pub use line_string::{
     PreparedLineString, PreparedLineStringDistance, PreparedLineStringIntersects,
@@ -27,6 +32,38 @@ pub use polygon::{
     PreparedPolygonContainsProperly, PreparedPolygonCovers, PreparedPolygonDistance,
     PreparedPolygonIntersects, PreparedPolygonPredicate,
 };
+
+use line_string::PreparedLineStringCaches;
+use polygon::PreparedPolygonCaches;
+
+/// Internal cache slot allowing borrowed [`PreparedGeometry`] to store caches inline with
+/// zero extra allocations while [`OwnedPreparedGeometry`] lends its own caches by reference.
+#[derive(Debug)]
+pub(crate) enum CacheSlot<'a, T> {
+    Inline(T),
+    Borrowed(&'a T),
+}
+
+impl<T> Deref for CacheSlot<'_, T> {
+    type Target = T;
+
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Inline(v) => v,
+            Self::Borrowed(v) => v,
+        }
+    }
+}
+
+impl<T: Clone> Clone for CacheSlot<'_, T> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Inline(v) => Self::Inline(v.clone()),
+            Self::Borrowed(v) => Self::Borrowed(v),
+        }
+    }
+}
 
 // ============================================================================
 // PreparedGeometryOps trait
@@ -243,10 +280,49 @@ impl<'a> PreparedGeometry<'a> {
         }
     }
 
+    /// Promotes this borrowed prepared geometry into an [`OwnedPreparedGeometry`],
+    /// cloning the base geometry and preserving any already-initialized spatial indexes
+    /// (including cached `RelateNG` indexes).
+    #[must_use]
+    pub fn to_owned_prepared(&self) -> OwnedPreparedGeometry {
+        let geom = self.geometry().to_owned_geometry();
+        let (representative_pts, base_caches, kind) = match self {
+            Self::Point(p) => (
+                p.representative_points().to_vec(),
+                p.as_basic().clone_caches(),
+                OwnedPreparedKind::Point,
+            ),
+            Self::LineString(l) => (
+                l.representative_points().to_vec(),
+                l.as_basic().clone_caches(),
+                OwnedPreparedKind::LineString(l.clone_caches()),
+            ),
+            Self::Polygon(p) => (
+                p.representative_points().to_vec(),
+                p.as_basic().clone_caches(),
+                OwnedPreparedKind::Polygon {
+                    is_rectangle: p.is_rectangle(),
+                    caches: p.clone_caches(),
+                },
+            ),
+            Self::Basic(b) => (
+                b.representative_points().to_vec(),
+                b.clone_caches(),
+                OwnedPreparedKind::Basic,
+            ),
+        };
+        OwnedPreparedGeometry {
+            geom,
+            representative_pts,
+            base_caches,
+            kind,
+        }
+    }
+
     /// Tests `contains(self, g)`.
     #[inline]
-    pub fn contains(&self, g: &Geometry) -> GeosResult<bool> {
-        self.contains_ref(g.as_ref())
+    pub fn contains(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.contains_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains`].
@@ -263,8 +339,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `containsProperly(self, g)`.
     #[inline]
-    pub fn contains_properly(&self, g: &Geometry) -> GeosResult<bool> {
-        self.contains_properly_ref(g.as_ref())
+    pub fn contains_properly(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.contains_properly_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains_properly`].
@@ -275,8 +351,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `coveredBy(self, g)`.
     #[inline]
-    pub fn covered_by(&self, g: &Geometry) -> GeosResult<bool> {
-        self.covered_by_ref(g.as_ref())
+    pub fn covered_by(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.covered_by_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::covered_by`].
@@ -287,8 +363,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `covers(self, g)`.
     #[inline]
-    pub fn covers(&self, g: &Geometry) -> GeosResult<bool> {
-        self.covers_ref(g.as_ref())
+    pub fn covers(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.covers_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::covers`].
@@ -299,8 +375,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `crosses(self, g)`.
     #[inline]
-    pub fn crosses(&self, g: &Geometry) -> GeosResult<bool> {
-        self.crosses_ref(g.as_ref())
+    pub fn crosses(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.crosses_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::crosses`].
@@ -311,8 +387,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `disjoint(self, g)`.
     #[inline]
-    pub fn disjoint(&self, g: &Geometry) -> GeosResult<bool> {
-        self.disjoint_ref(g.as_ref())
+    pub fn disjoint(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.disjoint_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::disjoint`].
@@ -323,8 +399,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `intersects(self, g)`.
     #[inline]
-    pub fn intersects(&self, g: &Geometry) -> GeosResult<bool> {
-        self.intersects_ref(g.as_ref())
+    pub fn intersects(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.intersects_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::intersects`].
@@ -341,8 +417,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `overlaps(self, g)`.
     #[inline]
-    pub fn overlaps(&self, g: &Geometry) -> GeosResult<bool> {
-        self.overlaps_ref(g.as_ref())
+    pub fn overlaps(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.overlaps_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::overlaps`].
@@ -353,8 +429,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `touches(self, g)`.
     #[inline]
-    pub fn touches(&self, g: &Geometry) -> GeosResult<bool> {
-        self.touches_ref(g.as_ref())
+    pub fn touches(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.touches_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::touches`].
@@ -365,8 +441,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests `within(self, g)`.
     #[inline]
-    pub fn within(&self, g: &Geometry) -> GeosResult<bool> {
-        self.within_ref(g.as_ref())
+    pub fn within(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
+        self.within_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::within`].
@@ -377,8 +453,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Computes the full DE-9IM [`IntersectionMatrix`] against `g`.
     #[inline]
-    pub fn relate(&self, g: &Geometry) -> GeosResult<IntersectionMatrix> {
-        self.relate_ref(g.as_ref())
+    pub fn relate(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<IntersectionMatrix> {
+        self.relate_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::relate`].
@@ -389,8 +465,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests whether the DE-9IM matrix against `g` matches `pat`.
     #[inline]
-    pub fn relate_pattern(&self, g: &Geometry, pat: &str) -> GeosResult<bool> {
-        self.relate_pattern_ref(g.as_ref(), pat)
+    pub fn relate_pattern(&self, g: &(impl AsGeometryRef + ?Sized), pat: &str) -> GeosResult<bool> {
+        self.relate_pattern_ref(g.as_geometry_ref(), pat)
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::relate_pattern`].
@@ -401,8 +477,11 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Computes the nearest pair of points between this geometry and `g`.
     #[inline]
-    pub fn nearest_points(&self, g: &Geometry) -> GeosResult<Option<CoordinateSequence>> {
-        self.nearest_points_ref(g.as_ref())
+    pub fn nearest_points(
+        &self,
+        g: &(impl AsGeometryRef + ?Sized),
+    ) -> GeosResult<Option<CoordinateSequence>> {
+        self.nearest_points_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::nearest_points`].
@@ -413,8 +492,8 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Computes the minimum Euclidean distance between this geometry and `g`.
     #[inline]
-    pub fn distance(&self, g: &Geometry) -> GeosResult<f64> {
-        self.distance_ref(g.as_ref())
+    pub fn distance(&self, g: &(impl AsGeometryRef + ?Sized)) -> GeosResult<f64> {
+        self.distance_ref(g.as_geometry_ref())
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::distance`].
@@ -425,8 +504,12 @@ impl<'a> PreparedGeometry<'a> {
 
     /// Tests whether this geometry lies within `dist` of `g`.
     #[inline]
-    pub fn is_within_distance(&self, g: &Geometry, dist: f64) -> GeosResult<bool> {
-        self.is_within_distance_ref(g.as_ref(), dist)
+    pub fn is_within_distance(
+        &self,
+        g: &(impl AsGeometryRef + ?Sized),
+        dist: f64,
+    ) -> GeosResult<bool> {
+        self.is_within_distance_ref(g.as_geometry_ref(), dist)
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::is_within_distance`].
@@ -434,6 +517,229 @@ impl<'a> PreparedGeometry<'a> {
     pub fn is_within_distance_ref(&self, g: GeometryRef<'_>, dist: f64) -> GeosResult<bool> {
         dispatch_prep!(self, is_within_distance_ref, g, dist)
     }
+}
+
+// ============================================================================
+// OwnedPreparedGeometry ('static, Send + Sync)
+// ============================================================================
+
+#[derive(Debug, Clone)]
+enum OwnedPreparedKind {
+    Point,
+    LineString(PreparedLineStringCaches),
+    Polygon {
+        is_rectangle: bool,
+        caches: PreparedPolygonCaches,
+    },
+    Basic,
+}
+
+/// Owned, `'static`, thread-safe (`Send + Sync`) counterpart to [`PreparedGeometry`].
+///
+/// Stores the base [`Geometry`] alongside its lazily built spatial indexes so prepared
+/// geometries can be stored directly in structs, caches, `HashMap`s, or [`crate::StrTree`]
+/// without lifetime parameters.
+#[derive(Debug, Clone)]
+pub struct OwnedPreparedGeometry {
+    geom: Geometry,
+    representative_pts: Vec<CoordinateXY>,
+    base_caches: BasicPreparedCaches,
+    kind: OwnedPreparedKind,
+}
+
+impl OwnedPreparedGeometry {
+    /// Consumes `geom` and builds an [`OwnedPreparedGeometry`].
+    ///
+    /// Returns [`crate::core::GeosError::UnsupportedOperation`] if `geom` contains curved
+    /// geometry types.
+    pub fn new(geom: Geometry) -> GeosResult<Self> {
+        ensure_no_curved_types(geom.has_curved_types())?;
+        let representative_pts = ComponentCoordinateExtracter::extract(geom.as_ref());
+        let kind = match geom.geometry_type_id() {
+            GeometryTypeId::Point | GeometryTypeId::MultiPoint => OwnedPreparedKind::Point,
+            GeometryTypeId::LinearRing
+            | GeometryTypeId::LineString
+            | GeometryTypeId::MultiLineString => {
+                OwnedPreparedKind::LineString(PreparedLineStringCaches::default())
+            }
+            GeometryTypeId::Polygon | GeometryTypeId::MultiPolygon => OwnedPreparedKind::Polygon {
+                is_rectangle: geom.is_rectangle(),
+                caches: PreparedPolygonCaches::default(),
+            },
+            _ => OwnedPreparedKind::Basic,
+        };
+        Ok(Self {
+            geom,
+            representative_pts,
+            base_caches: BasicPreparedCaches::default(),
+            kind,
+        })
+    }
+
+    /// Returns a zero-allocation [`PreparedGeometry`] view backed by `self`'s geometry and
+    /// persistent spatial indexes (including cached `RelateNG` indexes).
+    #[inline]
+    #[must_use]
+    pub fn as_prepared(&self) -> PreparedGeometry<'_> {
+        let geom_ref = self.geom.as_ref();
+        match &self.kind {
+            OwnedPreparedKind::Point => {
+                PreparedGeometry::Point(PreparedPoint::from_ref_with_cache(
+                    geom_ref,
+                    &self.representative_pts,
+                    &self.base_caches,
+                ))
+            }
+            OwnedPreparedKind::LineString(caches) => {
+                PreparedGeometry::LineString(PreparedLineString::from_ref_with_cache(
+                    geom_ref,
+                    &self.representative_pts,
+                    &self.base_caches,
+                    caches,
+                ))
+            }
+            OwnedPreparedKind::Polygon {
+                is_rectangle,
+                caches,
+            } => PreparedGeometry::Polygon(PreparedPolygon::from_ref_with_cache(
+                geom_ref,
+                *is_rectangle,
+                &self.representative_pts,
+                &self.base_caches,
+                caches,
+            )),
+            OwnedPreparedKind::Basic => {
+                PreparedGeometry::Basic(BasicPreparedGeometry::from_ref_with_cache(
+                    geom_ref,
+                    &self.representative_pts,
+                    &self.base_caches,
+                ))
+            }
+        }
+    }
+
+    /// Returns a reference to the owned base [`Geometry`].
+    #[inline]
+    #[must_use]
+    pub const fn geometry(&self) -> &Geometry {
+        &self.geom
+    }
+
+    /// Consumes this prepared geometry and returns the underlying [`Geometry`].
+    #[inline]
+    #[must_use]
+    pub fn into_geometry(self) -> Geometry {
+        self.geom
+    }
+
+    /// Fast path testing `contains(self, Point(x, y))`.
+    #[inline]
+    pub fn contains_xy(&self, x: f64, y: f64) -> GeosResult<bool> {
+        self.as_prepared().contains_xy(x, y)
+    }
+
+    /// Fast path testing `intersects(self, Point(x, y))`.
+    #[inline]
+    pub fn intersects_xy(&self, x: f64, y: f64) -> GeosResult<bool> {
+        self.as_prepared().intersects_xy(x, y)
+    }
+
+    /// Tests whether the DE-9IM matrix against `g` matches `pat`.
+    #[inline]
+    pub fn relate_pattern(&self, g: &(impl AsGeometryRef + ?Sized), pat: &str) -> GeosResult<bool> {
+        self.as_prepared().relate_pattern(g, pat)
+    }
+
+    /// Tests whether this geometry lies within `dist` of `g`.
+    #[inline]
+    pub fn is_within_distance(
+        &self,
+        g: &(impl AsGeometryRef + ?Sized),
+        dist: f64,
+    ) -> GeosResult<bool> {
+        self.as_prepared().is_within_distance(g, dist)
+    }
+}
+
+macro_rules! impl_owned_prepared_unary_geom_ops {
+    ($( $(#[$meta:meta])* $method:ident -> $ret:ty; )*) => {
+        impl OwnedPreparedGeometry {
+            $(
+                $(#[$meta])*
+                #[inline]
+                pub fn $method(&self, g: &(impl AsGeometryRef + ?Sized)) -> $ret {
+                    self.as_prepared().$method(g)
+                }
+            )*
+        }
+    };
+}
+
+impl_owned_prepared_unary_geom_ops! {
+    /// Tests `contains(self, g)`.
+    contains -> GeosResult<bool>;
+    /// Tests `containsProperly(self, g)`.
+    contains_properly -> GeosResult<bool>;
+    /// Tests `coveredBy(self, g)`.
+    covered_by -> GeosResult<bool>;
+    /// Tests `covers(self, g)`.
+    covers -> GeosResult<bool>;
+    /// Tests `crosses(self, g)`.
+    crosses -> GeosResult<bool>;
+    /// Tests `disjoint(self, g)`.
+    disjoint -> GeosResult<bool>;
+    /// Tests `intersects(self, g)`.
+    intersects -> GeosResult<bool>;
+    /// Tests `overlaps(self, g)`.
+    overlaps -> GeosResult<bool>;
+    /// Tests `touches(self, g)`.
+    touches -> GeosResult<bool>;
+    /// Tests `within(self, g)`.
+    within -> GeosResult<bool>;
+    /// Computes the full DE-9IM [`IntersectionMatrix`] against `g`.
+    relate -> GeosResult<IntersectionMatrix>;
+    /// Computes the nearest pair of points between this geometry and `g`.
+    nearest_points -> GeosResult<Option<CoordinateSequence>>;
+    /// Computes the minimum Euclidean distance between this geometry and `g`.
+    distance -> GeosResult<f64>;
+}
+
+macro_rules! impl_owned_prepared_ops_trait {
+    ($( $method:ident ( $( $arg:ident : $ty:ty ),* ) -> $ret:ty; )*) => {
+        impl PreparedGeometryOps for OwnedPreparedGeometry {
+            #[inline]
+            fn geometry(&self) -> GeometryRef<'_> {
+                self.geom.as_ref()
+            }
+
+            $(
+                #[inline]
+                fn $method(&self, $($arg: $ty),*) -> $ret {
+                    self.as_prepared().$method($($arg),*)
+                }
+            )*
+        }
+    };
+}
+
+impl_owned_prepared_ops_trait! {
+    contains_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    contains_xy(x: f64, y: f64) -> GeosResult<bool>;
+    contains_properly_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    covered_by_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    covers_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    crosses_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    disjoint_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    intersects_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    intersects_xy(x: f64, y: f64) -> GeosResult<bool>;
+    overlaps_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    touches_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    within_ref(g: GeometryRef<'_>) -> GeosResult<bool>;
+    relate_ref(g: GeometryRef<'_>) -> GeosResult<IntersectionMatrix>;
+    relate_pattern_ref(g: GeometryRef<'_>, pat: &str) -> GeosResult<bool>;
+    nearest_points_ref(g: GeometryRef<'_>) -> GeosResult<Option<CoordinateSequence>>;
+    distance_ref(g: GeometryRef<'_>) -> GeosResult<f64>;
+    is_within_distance_ref(g: GeometryRef<'_>, dist: f64) -> GeosResult<bool>;
 }
 
 impl PreparedGeometryOps for PreparedGeometry<'_> {
@@ -1282,5 +1588,131 @@ mod tests {
         assert_eq!(check_ops(&prep_mls, &rect), (true, 0.0));
         assert_eq!(check_ops(&prep_poly, &pt55), (true, 0.0));
         assert_eq!(check_ops(&prep_enum, &pt55), (true, 0.0));
+    }
+
+    #[test]
+    fn owned_prepared_all_kinds_caches_promotion_clone_and_concurrency() {
+        let gf = GeometryFactory::new();
+
+        // 1. Non-rectangular L-shaped polygon (exercises PreparedPolygonCaches + RelateNG cache)
+        let l_poly: Geometry = gf
+            .create_polygon_shell(
+                gf.create_linear_ring(CoordinateSequence::from_xy(&[
+                    CoordinateXY::new(0.0, 0.0),
+                    CoordinateXY::new(10.0, 0.0),
+                    CoordinateXY::new(10.0, 4.0),
+                    CoordinateXY::new(4.0, 4.0),
+                    CoordinateXY::new(4.0, 10.0),
+                    CoordinateXY::new(0.0, 10.0),
+                    CoordinateXY::new(0.0, 0.0),
+                ]))
+                .unwrap(),
+            )
+            .unwrap()
+            .into();
+        let inside_pt: Geometry = gf.create_point_xy(CoordinateXY::new(2.0, 2.0)).into();
+        let notch_pt: Geometry = gf.create_point_xy(CoordinateXY::new(8.0, 8.0)).into();
+        let edge_pt: Geometry = gf.create_point_xy(CoordinateXY::new(10.0, 2.0)).into();
+
+        let owned_poly = OwnedPreparedGeometry::new(l_poly.clone()).unwrap();
+        assert!(!owned_poly.base_caches.is_relate_ng_initialized());
+        // Polygon caches: first + second point query transitions Simple -> Indexed locator
+        assert!(owned_poly.contains(&inside_pt).unwrap());
+        assert!(!owned_poly.contains(&notch_pt).unwrap());
+        assert!(owned_poly.disjoint(&notch_pt).unwrap());
+        assert!(!owned_poly.disjoint(&inside_pt).unwrap());
+        // RelateNG fallback predicate initializes & persists base_caches
+        assert!(owned_poly.touches(&edge_pt).unwrap());
+        assert!(owned_poly.base_caches.is_relate_ng_initialized());
+        assert_eq!(
+            owned_poly.relate(&inside_pt).unwrap().to_string(),
+            "0F2FF1FF2"
+        );
+        assert!(owned_poly.base_caches.is_relate_ng_initialized());
+
+        // 2. LineString (exercises PreparedLineStringCaches + RelateNG cache)
+        let line: Geometry = gf
+            .create_line_string(CoordinateSequence::from_xy(&[
+                CoordinateXY::new(0.0, 0.0),
+                CoordinateXY::new(10.0, 0.0),
+            ]))
+            .unwrap()
+            .into();
+        let cross_line: Geometry = gf
+            .create_line_string(CoordinateSequence::from_xy(&[
+                CoordinateXY::new(5.0, -5.0),
+                CoordinateXY::new(5.0, 5.0),
+            ]))
+            .unwrap()
+            .into();
+        let owned_line = OwnedPreparedGeometry::new(line.clone()).unwrap();
+        assert!(owned_line.intersects(&cross_line).unwrap());
+        assert!(!owned_line.disjoint(&cross_line).unwrap());
+        assert!(owned_line.crosses(&cross_line).unwrap());
+        assert!(owned_line.base_caches.is_relate_ng_initialized());
+        assert!((owned_line.distance(&notch_pt).unwrap() - 8.0).abs() < 1e-12);
+
+        // 3. Point (exercises PreparedPoint + RelateNG cache)
+        let owned_pt = OwnedPreparedGeometry::new(inside_pt.clone()).unwrap();
+        assert!(owned_pt.intersects(&l_poly).unwrap());
+        assert!(!owned_pt.disjoint(&l_poly).unwrap());
+        assert!(owned_pt.within(&l_poly).unwrap());
+        assert!(owned_pt.base_caches.is_relate_ng_initialized());
+
+        // 4. Basic / GeometryCollection (exercises BasicPreparedGeometry + RelateNG cache)
+        let gc: Geometry = gf
+            .create_geometry_collection(vec![l_poly.clone(), cross_line.clone()])
+            .into();
+        let owned_gc = OwnedPreparedGeometry::new(gc.clone()).unwrap();
+        assert!(owned_gc.intersects(&inside_pt).unwrap());
+        assert!(owned_gc.base_caches.is_relate_ng_initialized());
+        assert!(owned_gc.contains(&inside_pt).unwrap());
+        assert!(owned_gc.disjoint(&notch_pt).unwrap());
+
+        // 5. Promotion from borrowed PreparedGeometry preserves already-initialized RelateNG cache
+        let borrowed = PreparedGeometry::prepare(&gc).unwrap();
+        assert!(borrowed.intersects(&inside_pt).unwrap());
+        let promoted = borrowed.to_owned_prepared();
+        assert!(promoted.base_caches.is_relate_ng_initialized());
+        assert!(promoted.contains(&inside_pt).unwrap());
+
+        // 6. Clone preserves caches, PreparedGeometryOps trait dispatch works, curved rejected
+        let cloned = owned_poly.clone();
+        assert!(cloned.base_caches.is_relate_ng_initialized());
+        fn ops_check<P: PreparedGeometryOps>(p: &P, q: &Geometry) -> bool {
+            p.contains(q).unwrap()
+        }
+        assert!(ops_check(&cloned, &inside_pt));
+        let arc: Geometry = gf
+            .create_circular_string(CoordinateSequence::from_xy(&[
+                CoordinateXY::new(0.0, 0.0),
+                CoordinateXY::new(1.0, 1.0),
+                CoordinateXY::new(2.0, 0.0),
+            ]))
+            .unwrap()
+            .into();
+        assert!(OwnedPreparedGeometry::new(arc).is_err());
+
+        // 7. Concurrent shared queries across threads
+        std::thread::scope(|s| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| {
+                    let p = &owned_poly;
+                    let q1 = &inside_pt;
+                    let q2 = &edge_pt;
+                    let q3 = &notch_pt;
+                    s.spawn(move || {
+                        for _ in 0..20 {
+                            assert!(p.contains(q1).unwrap());
+                            assert!(p.touches(q2).unwrap());
+                            assert!(p.disjoint(q3).unwrap());
+                        }
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
+            }
+        });
     }
 }

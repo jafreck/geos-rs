@@ -5,7 +5,7 @@ use crate::core::util::ensure_no_curved_types;
 use crate::core::{CoordinateSequence, CoordinateXY, GeosResult, IntersectionMatrix};
 use crate::geom::{Geometry, GeometryRef};
 
-use crate::relate::prep::basic::BasicPreparedGeometry;
+use crate::relate::prep::basic::{BasicPreparedCaches, BasicPreparedGeometry};
 use crate::relate::prep::PreparedGeometryOps;
 
 /// A prepared version of `Point` or `MultiPoint` geometries
@@ -33,6 +33,16 @@ impl<'a> PreparedPoint<'a> {
         Ok(Self {
             base: BasicPreparedGeometry::from_ref(geom),
         })
+    }
+
+    pub(crate) fn from_ref_with_cache(
+        geom: GeometryRef<'a>,
+        representative_pts: &'a [CoordinateXY],
+        base_caches: &'a BasicPreparedCaches,
+    ) -> Self {
+        Self {
+            base: BasicPreparedGeometry::from_ref_with_cache(geom, representative_pts, base_caches),
+        }
     }
 
     /// Returns the underlying [`BasicPreparedGeometry`].
@@ -163,7 +173,7 @@ impl<'a> PreparedPoint<'a> {
     /// Tests `disjoint(self, g)` for a borrowed [`GeometryRef`].
     #[inline]
     pub fn disjoint_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        self.base.disjoint_ref(g)
+        Ok(!self.intersects_ref(g)?)
     }
 
     /// Tests `overlaps(self, g)`.

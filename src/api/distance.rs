@@ -333,7 +333,7 @@ pub fn project_normalized_with_context(
 ///
 /// Negative distances measure backward from the end of `line`; out-of-range distances clamp
 /// to endpoints. Preserves the input's Z/M flags and SRID.
-pub fn interpolate(line: &Geometry, d: f64) -> GeosResult<Geometry> {
+pub(crate) fn interpolate_point(line: &Geometry, d: f64) -> GeosResult<crate::geom::Point> {
     let lil = LengthIndexedLine::new(line);
     let coord = lil.extract_point(d)?;
     let factory = line.factory();
@@ -347,7 +347,19 @@ pub fn interpolate(line: &Geometry, d: f64) -> GeosResult<Geometry> {
     };
 
     point.set_srid(line.srid());
-    Ok(Geometry::Point(point))
+    Ok(point)
+}
+
+pub(crate) fn interpolate_normalized_point(
+    line: &Geometry,
+    fraction: f64,
+) -> GeosResult<crate::geom::Point> {
+    let length = line.length();
+    interpolate_point(line, fraction * length)
+}
+
+pub fn interpolate(line: &Geometry, d: f64) -> GeosResult<Geometry> {
+    Ok(Geometry::Point(interpolate_point(line, d)?))
 }
 
 /// Context-aware variant of [`interpolate`] (`GEOSInterpolate_r`).

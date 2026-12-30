@@ -2,20 +2,19 @@
 //! error handling, zero `extern "C"` exports, zero raw pointers, zero shared mutable global state,
 //! and full `wasm32` compatibility.
 //!
-//! This crate re-exports the complete safe-Rust C-API parity surface at the crate root
-//! alongside the [`GeometryExt`] extension trait for ergonomic method-call workflows on
-//! [`Geometry`], topic facade submodules under [`api`] (`api::context`, `api::io`,
-//! `api::geom_ops`, `api::predicates`, `api::overlay`, `api::buffer`, `api::distance`,
-//! `api::valid_simplify`, and `api::triangulate_coverage_cluster`), and the internal
-//! subsystem modules ([`core`], [`geom`], [`io`], [`overlay`], etc.).
+//! All high-level GEOS operations are available directly as inherent methods on [`Geometry`],
+//! backed by topic facade submodules under [`api`] (`api::context`, `api::io`, `api::geom_ops`,
+//! `api::predicates`, `api::overlay`, `api::buffer`, `api::distance`, `api::valid_simplify`,
+//! and `api::triangulate_coverage_cluster`), and the underlying subsystem modules ([`core`],
+//! [`geom`], [`io`], [`overlay`], etc.).
 //!
 //! # Quickstart
 //!
 //! ```rust
-//! use geos_rs::{geom_from_wkt, GeometryExt};
+//! use geos_rs::Geometry;
 //!
-//! let a = geom_from_wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")?;
-//! let b = geom_from_wkt("POLYGON ((5 5, 15 5, 15 15, 5 15, 5 5))")?;
+//! let a: Geometry = "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))".parse()?;
+//! let b = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
 //!
 //! let intersection = a.intersection(&b)?;
 //! let buffered = intersection.buffer(1.0, 8)?;
@@ -23,7 +22,7 @@
 //!
 //! assert!(prepared.intersects(&b)?);
 //! assert!((intersection.area() - 25.0).abs() < 1e-12);
-//! assert!(!buffered.to_wkt().is_empty());
+//! assert!(!buffered.to_string().is_empty());
 //! # Ok::<(), geos_rs::GeosError>(())
 //! ```
 
@@ -54,10 +53,10 @@ pub use crate::core::{
     LineToCurveParams, PrecisionModel, PrecisionModelType,
 };
 pub use crate::geom::{
-    CircularString, CompoundCurve, Curve, CurvePolygon, CurveRef, Geometry, GeometryCollection,
-    GeometryFactory, GeometryRef, GeometryTypeId, LineString, LinearRing, MultiCurve,
-    MultiLineString, MultiPoint, MultiPolygon, MultiSurface, Point, Polygon, SimpleCurve,
-    SimpleCurveRef, Surface, SurfaceRef,
+    AsGeometryRef, CircularString, CompoundCurve, Curve, CurvePolygon, CurveRef, Geometry,
+    GeometryCollection, GeometryFactory, GeometryIter, GeometryRef, GeometryTypeId, LineString,
+    LinearRing, MultiCurve, MultiLineString, MultiPoint, MultiPolygon, MultiSurface, Point,
+    Polygon, SimpleCurve, SimpleCurveRef, Surface, SurfaceRef,
 };
 pub use crate::index::TemplateSTRtree;
 pub use api::buffer::{
@@ -157,9 +156,9 @@ pub use api::predicates::{
     relate_boundary_node_rule_code, relate_boundary_node_rule_string,
     relate_boundary_node_rule_with_context, relate_pattern, relate_pattern_match,
     relate_pattern_with_context, relate_pattern_with_rule, relate_string, relate_with_context,
-    touches, touches_with_context, within, within_with_context, PreparedGeometry,
-    PreparedGeometryFactory, PreparedGeometryOps, PreparedRelateNG, RelateNG, RelateOp,
-    RelatePredicate, TopologyPredicate, GEOSRELATE_BNR_ENDPOINT, GEOSRELATE_BNR_MOD2,
+    touches, touches_with_context, within, within_with_context, OwnedPreparedGeometry,
+    PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps, PreparedRelateNG, RelateNG,
+    RelateOp, RelatePredicate, TopologyPredicate, GEOSRELATE_BNR_ENDPOINT, GEOSRELATE_BNR_MOD2,
     GEOSRELATE_BNR_MONOVALENT_ENDPOINT, GEOSRELATE_BNR_MULTIVALENT_ENDPOINT, GEOSRELATE_BNR_OGC,
 };
 pub use api::triangulate_coverage_cluster::{
@@ -178,8 +177,9 @@ pub use api::triangulate_coverage_cluster::{
     CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidationResult, CoverageValidator,
     DBSCANClusterFinder, DelaunayTriangulationBuilder, EnvelopeDistanceClusterFinder,
     EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
-    GeometryIntersectsClusterFinder, OverlapMergeStrategy, StrTree, VoronoiDiagramBuilder,
-    VoronoiOptions, CLUSTER_NONE, GEOS_VORONOI_ONLY_EDGES, GEOS_VORONOI_PRESERVE_ORDER,
+    GeometryIntersectsClusterFinder, OverlapMergeStrategy, StrTree, StrTreeIter,
+    VoronoiDiagramBuilder, VoronoiOptions, CLUSTER_NONE, GEOS_VORONOI_ONLY_EDGES,
+    GEOS_VORONOI_PRESERVE_ORDER,
 };
 pub use api::valid_simplify::{
     concave_hull, concave_hull_by_length, concave_hull_by_length_with_context,
@@ -273,1155 +273,17 @@ pub fn point_on_surface_with_context(ctx: &GeosContext, g: &Geometry) -> GeosRes
     Ok(pt)
 }
 
-// ============================================================================
-// High-Level GeometryExt Convenience Trait
-// ============================================================================
-
-mod sealed {
-    pub trait Sealed {}
-    impl Sealed for crate::geom::Geometry {}
-}
-
-/// High-level safe-Rust extension methods on [`Geometry`] exposing the full GEOS 3.15.1
-/// operation suite (serialization, spatial predicates, prepared geometry, overlay, buffer,
-/// distance, linear referencing, validation, repair, simplification, hulls, enclosing
-/// shapes, triangulation, polygonal coverage, and spatial clustering).
-///
-/// Pure layer-1 properties (`envelope`, `boundary`, `area`, `length`, `normalize`,
-/// `normalized`, `reverse`, `equals_exact`, `equals_identical`, `srid`, `is_empty`, etc.)
-/// are inherent methods on [`Geometry`] itself.
-pub trait GeometryExt: sealed::Sealed {
-    // -- Serialization & inspection ------------------------------------------
-
-    /// Serializes this geometry to WKT with default GEOS 3.15.1 formatting.
-    fn to_wkt(&self) -> String;
-
-    /// Serializes this geometry to canonical WKT (`rounding_precision=16`, `trim=true`, `output_dim=4`).
-    fn to_canonical_wkt(&self) -> String;
-
-    /// Serializes this geometry to binary WKB bytes.
-    fn to_wkb(&self) -> GeosResult<Vec<u8>>;
-
-    /// Serializes this geometry to uppercase HEXWKB.
-    fn to_hex_wkb(&self) -> GeosResult<String>;
-
-    /// Serializes this geometry to compact RFC 7946 GeoJSON.
-    fn to_geojson(&self) -> GeosResult<String>;
-
-    /// Serializes this geometry to GeoJSON with indentation (`indent < 0` for compact).
-    fn to_geojson_formatted(&self, indent: i32) -> GeosResult<String>;
-
-    // -- Spatial predicates & DE-9IM -----------------------------------------
-
-    /// Tests whether `self` and `other` are disjoint (`RelateNG`).
-    fn disjoint(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` touches `other` (`RelateNG`).
-    fn touches(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` intersects `other` (`RelateNG`).
-    fn intersects(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` crosses `other` (`RelateNG`).
-    fn crosses(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` is within `other` (`RelateNG`).
-    fn within(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` contains `other` (`RelateNG`).
-    fn contains(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` overlaps `other` (`RelateNG`).
-    fn overlaps(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` covers `other` (`RelateNG`).
-    fn covers(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` is covered by `other` (`RelateNG`).
-    fn covered_by(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether `self` and `other` are topologically equal (`RelateNG`).
-    fn equals_topo(&self, other: &Geometry) -> GeosResult<bool>;
-
-    /// Tests whether normalized copies of `self` and `other` are exactly equal.
-    fn equals_norm(&self, other: &Geometry) -> bool;
-
-    /// Computes the DE-9IM [`IntersectionMatrix`] under the default Mod-2 rule.
-    fn relate(&self, other: &Geometry) -> GeosResult<IntersectionMatrix>;
-
-    /// Computes the 9-character DE-9IM matrix string under the default Mod-2 rule.
-    fn relate_string(&self, other: &Geometry) -> GeosResult<String>;
-
-    /// Tests whether the DE-9IM matrix for `(self, other)` matches `im_pattern`.
-    fn relate_pattern(&self, other: &Geometry, im_pattern: &str) -> GeosResult<bool>;
-
-    /// Computes the DE-9IM [`IntersectionMatrix`] under an explicit [`BoundaryNodeRule`].
-    fn relate_with_rule(
-        &self,
-        other: &Geometry,
-        rule: BoundaryNodeRule,
-    ) -> GeosResult<IntersectionMatrix>;
-
-    /// Builds a [`PreparedGeometry`] borrowing `self` for fast repeated spatial queries.
-    fn prepare(&self) -> GeosResult<PreparedGeometry<'_>>;
-
-    // -- Overlay, union, precision, snap, node, clip, grid, linear, polygonize
-
-    /// Computes the set-theoretic intersection `self ∩ other`.
-    fn intersection(&self, other: &Geometry) -> GeosResult<Geometry>;
-
-    /// Computes the intersection `self ∩ other` at fixed precision `grid_size`.
-    fn intersection_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry>;
-
-    /// Computes the set-theoretic union `self ∪ other`.
-    fn union(&self, other: &Geometry) -> GeosResult<Geometry>;
-
-    /// Computes the union `self ∪ other` at fixed precision `grid_size`.
-    fn union_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry>;
-
-    /// Computes the unary union of all components of `self`.
-    fn unary_union(&self) -> GeosResult<Geometry>;
-
-    /// Computes the unary union of `self` at fixed precision `grid_size`.
-    fn unary_union_prec(&self, grid_size: f64) -> GeosResult<Geometry>;
-
-    /// Computes the set-theoretic difference `self \ other`.
-    fn difference(&self, other: &Geometry) -> GeosResult<Geometry>;
-
-    /// Computes the difference `self \ other` at fixed precision `grid_size`.
-    fn difference_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry>;
-
-    /// Computes the symmetric difference `(self \ other) ∪ (other \ self)`.
-    fn sym_difference(&self, other: &Geometry) -> GeosResult<Geometry>;
-
-    /// Computes the symmetric difference at fixed precision `grid_size`.
-    fn sym_difference_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry>;
-
-    /// Computes the cascaded union of a `MultiPolygon`.
-    fn union_cascaded(&self) -> GeosResult<Geometry>;
-
-    /// Computes the union of disjoint connected subsets of `self`.
-    fn disjoint_subset_union(&self) -> GeosResult<Geometry>;
-
-    /// Reduces coordinates of `self` to precision `grid_size` using `GEOS_PREC_*` `flags`.
-    fn set_precision(&self, grid_size: f64, flags: u32) -> GeosResult<Geometry>;
-
-    /// Snaps vertices and segments of `self` to `reference` within `tolerance`.
-    fn snap(&self, reference: &Geometry, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Fully nodes all linear and curved components of `self`.
-    fn node(&self) -> GeosResult<Geometry>;
-
-    /// Clips `self` by the axis-aligned rectangle `[xmin, xmax] x [ymin, ymax]`.
-    fn clip_by_rect(&self, xmin: f64, ymin: f64, xmax: f64, ymax: f64) -> GeosResult<Geometry>;
-
-    /// Subdivides polygonal `self` across an `nx` by `ny` grid over `[xmin, xmax] x [ymin, ymax]`.
-    #[allow(clippy::too_many_arguments)]
-    fn subdivide_by_grid(
-        &self,
-        xmin: f64,
-        ymin: f64,
-        xmax: f64,
-        ymax: f64,
-        nx: usize,
-        ny: usize,
-        include_exterior: bool,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes the `ny` x `nx` cell intersection fraction matrix over `[xmin, xmax] x [ymin, ymax]`.
-    fn grid_intersection_fractions(
-        &self,
-        xmin: f64,
-        ymin: f64,
-        xmax: f64,
-        ymax: f64,
-        nx: usize,
-        ny: usize,
-    ) -> GeosResult<Matrix<f32>>;
-
-    /// Finds shared lineal paths between `self` and `other`.
-    fn shared_paths(&self, other: &Geometry) -> GeosResult<Geometry>;
-
-    /// Merges connected linear/curved components ignoring direction.
-    fn line_merge(&self) -> GeosResult<Geometry>;
-
-    /// Merges connected linear/curved components preserving direction.
-    fn line_merge_directed(&self) -> GeosResult<Geometry>;
-
-    /// Dissolves linear components into maximal non-duplicate `LineString`s.
-    fn line_dissolve(&self) -> Geometry;
-
-    /// Splits `self` with `blade`.
-    fn split(&self, blade: &Geometry) -> GeosResult<Geometry>;
-
-    /// Polygonizes the linework of `self` into a `GeometryCollection` of surfaces.
-    fn polygonize(&self) -> GeosResult<Geometry>;
-
-    /// Polygonizes the linework of `self` into a single valid polygonal geometry.
-    fn polygonize_valid(&self) -> GeosResult<Geometry>;
-
-    /// Performs full polygonization returning polygons, cuts, dangles, and invalid rings.
-    fn polygonize_full(&self) -> GeosResult<PolygonizeFullResult>;
-
-    /// Builds an areal geometry from nested linework using even-odd nesting semantics.
-    fn build_area(&self) -> GeosResult<Geometry>;
-
-    // -- Buffer & offset curve -----------------------------------------------
-
-    /// Computes the buffer of `self` at `width` with `quadrant_segments`.
-    fn buffer(&self, width: f64, quadrant_segments: i32) -> GeosResult<Geometry>;
-
-    /// Computes the buffer of `self` at `width` using default parameters.
-    fn buffer_default(&self, width: f64) -> GeosResult<Geometry>;
-
-    /// Computes the buffer of `self` with explicit end-cap, join, and mitre-limit styling.
-    fn buffer_with_style(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        end_cap_style: EndCapStyle,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes the buffer of `self` with explicit [`BufferParameters`].
-    fn buffer_with_params(&self, params: &BufferParameters, width: f64) -> GeosResult<Geometry>;
-
-    /// Computes a legacy single-sided line buffer via `BufferBuilder::buffer_line_single_sided`.
-    fn single_sided_buffer(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-        left_side: bool,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes an offset curve at signed distance `width` (`+` left, `-` right).
-    fn offset_curve(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-    ) -> GeosResult<Geometry>;
-
-    // -- Distance, Hausdorff, Fréchet, linear referencing --------------------
-
-    /// Computes the minimum Euclidean distance between `self` and `other`.
-    fn distance(&self, other: &Geometry) -> GeosResult<f64>;
-
-    /// Tests whether `self` and `other` lie within Euclidean distance `<= dist`.
-    fn distance_within(&self, other: &Geometry, dist: f64) -> GeosResult<bool>;
-
-    /// Computes the branch-and-bound indexed facet distance between `self` and `other`.
-    fn distance_indexed(&self, other: &Geometry) -> GeosResult<f64>;
-
-    /// Computes the nearest pair of points `[p_on_self, p_on_other]`, or `None` if empty.
-    fn nearest_points(&self, other: &Geometry) -> GeosResult<Option<CoordinateSequence>>;
-
-    /// Computes the discrete Hausdorff distance between `self` and `other`.
-    fn hausdorff_distance(&self, other: &Geometry) -> GeosResult<f64>;
-
-    /// Computes the densified discrete Hausdorff distance between `self` and `other`.
-    fn hausdorff_distance_densify(&self, other: &Geometry, densify_frac: f64) -> GeosResult<f64>;
-
-    /// Computes the discrete Hausdorff distance and witness points between `self` and `other`.
-    fn hausdorff_distance_with_points(
-        &self,
-        other: &Geometry,
-    ) -> GeosResult<HausdorffDistanceResult>;
-
-    /// Computes the discrete Fréchet distance between `self` and `other`.
-    fn frechet_distance(&self, other: &Geometry) -> GeosResult<f64>;
-
-    /// Computes the densified discrete Fréchet distance between `self` and `other`.
-    fn frechet_distance_densify(&self, other: &Geometry, densify_frac: f64) -> GeosResult<f64>;
-
-    /// Projects a non-empty `Point` onto linear `self`, returning distance from start.
-    fn project(&self, point: &Geometry) -> GeosResult<f64>;
-
-    /// Projects a non-empty `Point` onto linear `self`, returning normalized fraction in `[0, 1]`.
-    fn project_normalized(&self, point: &Geometry) -> GeosResult<f64>;
-
-    /// Interpolates a `Point` along linear `self` at distance `d`.
-    fn interpolate(&self, d: f64) -> GeosResult<Geometry>;
-
-    /// Interpolates a `Point` along linear `self` at normalized `fraction`.
-    fn interpolate_normalized(&self, fraction: f64) -> GeosResult<Geometry>;
-
-    /// Extracts the sub-line of `self` between normalized fractions `[start_fraction, end_fraction]`.
-    fn line_substring(&self, start_fraction: f64, end_fraction: f64) -> GeosResult<Geometry>;
-
-    // -- Centroid, interior point, orientation, transforms, curves -----------
-
-    /// Computes the centroid `Point` of `self`.
-    fn centroid(&self) -> GeosResult<Geometry>;
-
-    /// Computes a point guaranteed to lie on the surface / interior of `self`.
-    fn point_on_surface(&self) -> GeosResult<Geometry>;
-
-    /// Alias for [`Self::point_on_surface`] (`Geometry::getInteriorPoint`).
-    fn interior_point(&self) -> GeosResult<Geometry>;
-
-    /// Returns a copy of `self` with polygon rings oriented (`exterior_cw = false` => CCW shell / CW holes).
-    fn oriented_polygons(&self, exterior_cw: bool) -> GeosResult<Geometry>;
-
-    /// Extracts all unique vertex coordinates as a `MultiPoint`.
-    fn extract_unique_points(&self) -> Geometry;
-
-    /// Removes consecutive repeated points within `tolerance`.
-    fn remove_repeated_points(&self, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Densifies segments so no segment exceeds `tolerance` in length.
-    fn densify(&self, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Converts curved components of `self` to linearized segments using `params`.
-    fn curve_to_line(&self, params: &CurveToLineParams) -> GeosResult<Geometry>;
-
-    /// Fits circular arcs to linear segments of `self` using `params`.
-    fn line_to_curve(&self, params: &LineToCurveParams) -> GeosResult<Geometry>;
-
-    /// Transforms every `(x, y)` coordinate in-place using `callback`, returning a new [`Geometry`].
-    fn transform_xy<F>(&self, callback: F) -> GeosResult<Geometry>
-    where
-        F: FnMut(&mut f64, &mut f64) -> GeosResult<()>;
-
-    /// Transforms every `(x, y, z)` coordinate in-place using `callback`, returning a new [`Geometry`].
-    fn transform_xyz<F>(&self, callback: F) -> GeosResult<Geometry>
-    where
-        F: FnMut(&mut f64, &mut f64, &mut f64) -> GeosResult<()>;
-
-    /// Computes the Hilbert curve index of `self` within `extent` at recursion `level`.
-    fn hilbert_code(&self, extent: &Geometry, level: u32) -> GeosResult<u32>;
-
-    // -- Validity, simplicity, MakeValid, simplification, hulls, enclosing ---
-
-    /// Tests whether `self` is topologically valid under OGC SFS rules.
-    fn is_valid(&self) -> GeosResult<bool>;
-
-    /// Returns `"Valid Geometry"` or `"<reason>[<x> <y>]"`.
-    fn is_valid_reason(&self) -> GeosResult<String>;
-
-    /// Returns structured validity diagnostics ([`ValidDetail`]).
-    fn is_valid_detail(
-        &self,
-        allow_self_touching_ring_forming_hole: bool,
-    ) -> GeosResult<ValidDetail>;
-
-    /// Tests whether `self` is simple under OGC SFS rules.
-    fn is_simple(&self) -> GeosResult<bool>;
-
-    /// Returns structured simplicity diagnostics ([`SimpleDetail`]).
-    fn is_simple_detail(&self, find_all_locations: bool) -> GeosResult<SimpleDetail>;
-
-    /// Repairs invalid geometry using the default linework `MakeValid` algorithm.
-    fn make_valid(&self) -> GeosResult<Geometry>;
-
-    /// Repairs invalid geometry using explicit [`MakeValidParams`].
-    fn make_valid_with_params(&self, params: MakeValidParams) -> GeosResult<Geometry>;
-
-    /// Simplifies `self` using Douglas-Peucker with `tolerance`.
-    fn simplify(&self, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Simplifies `self` while preserving topology with `tolerance`.
-    fn topology_preserve_simplify(&self, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Computes an outer or inner topology-preserving simplified polygonal hull by vertex ratio.
-    fn polygon_hull_simplify(
-        &self,
-        is_outer: bool,
-        vertex_num_fraction: f64,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes an outer or inner simplified polygonal hull using [`PolygonHullParameterMode`].
-    fn polygon_hull_simplify_mode(
-        &self,
-        is_outer: bool,
-        mode: PolygonHullParameterMode,
-        parameter: f64,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes the convex hull of `self`.
-    fn convex_hull(&self) -> GeosResult<Geometry>;
-
-    /// Computes the concave hull of `self` by edge length `ratio`.
-    fn concave_hull(&self, ratio: f64, allow_holes: bool) -> GeosResult<Geometry>;
-
-    /// Computes the concave hull of `self` by maximum edge `length`.
-    fn concave_hull_by_length(&self, length: f64, allow_holes: bool) -> GeosResult<Geometry>;
-
-    /// Computes the concave hull of a polygonal collection.
-    fn concave_hull_of_polygons(
-        &self,
-        length_ratio: f64,
-        is_tight: bool,
-        is_holes_allowed: bool,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes the minimum-area enclosing rotated rectangle of `self`.
-    fn minimum_rotated_rectangle(&self) -> GeosResult<Geometry>;
-
-    /// Computes the minimum bounding circle, center, and radius of `self`.
-    fn minimum_bounding_circle(&self) -> GeosResult<MinimumBoundingCircleResult>;
-
-    /// Computes the minimum width (minimum diameter) `LineString` of `self`.
-    fn minimum_width(&self) -> GeosResult<Geometry>;
-
-    /// Computes the radius `LineString` of the Maximum Inscribed Circle within `tolerance`.
-    fn maximum_inscribed_circle(&self, tolerance: f64) -> GeosResult<Geometry>;
-
-    /// Computes the radius `LineString` of the Largest Empty Circle within `tolerance`.
-    fn largest_empty_circle(
-        &self,
-        boundary: Option<&Geometry>,
-        tolerance: f64,
-    ) -> GeosResult<Geometry>;
-
-    /// Computes the Minimum Clearance distance of `self`.
-    fn minimum_clearance(&self) -> GeosResult<f64>;
-
-    /// Computes the 2-point Minimum Clearance `LineString` of `self`.
-    fn minimum_clearance_line(&self) -> GeosResult<Geometry>;
-
-    // -- Triangulation, coverage, clustering ---------------------------------
-
-    /// Computes the Delaunay triangulation of all vertices in `self`.
-    fn delaunay_triangulation(&self, tolerance: f64, only_edges: bool) -> GeosResult<Geometry>;
-
-    /// Computes the Constrained Delaunay Triangulation (CDT) of polygonal `self`.
-    fn constrained_delaunay_triangulation(&self) -> GeosResult<Geometry>;
-
-    /// Computes the Voronoi diagram of all vertices in `self`.
-    fn voronoi_diagram(
-        &self,
-        env: Option<&Geometry>,
-        tolerance: f64,
-        only_edges: bool,
-        preserve_order: bool,
-    ) -> GeosResult<Geometry>;
-
-    /// Validates a polygonal coverage collection with `gap_width`.
-    fn coverage_is_valid(&self, gap_width: f64) -> GeosResult<CoverageValidationResult>;
-
-    /// Performs fast union of a valid polygonal coverage.
-    fn coverage_union(&self) -> GeosResult<Geometry>;
-
-    /// Simplifies a polygonal coverage using topology-preserving Visvalingam-Whyatt.
-    fn coverage_simplify_vw(&self, tolerance: f64, preserve_boundary: bool)
-        -> GeosResult<Geometry>;
-
-    /// Extracts edges of a polygonal coverage according to [`CoverageEdgeType`].
-    fn coverage_edges(&self, edge_type: CoverageEdgeType) -> GeosResult<Geometry>;
-
-    /// Cleans a polygonal coverage using default [`CoverageCleanParams`].
-    fn coverage_clean(&self) -> GeosResult<Geometry>;
-
-    /// Cleans a polygonal coverage using explicit [`CoverageCleanParams`].
-    fn coverage_clean_with_params(&self, params: &CoverageCleanParams) -> GeosResult<Geometry>;
-
-    /// Clusters sub-geometries using DBSCAN (`eps`, `min_points`).
-    fn cluster_dbscan(&self, eps: f64, min_points: usize) -> GeosResult<ClusterInfo>;
-
-    /// Clusters sub-geometries whose geometries intersect.
-    fn cluster_geometry_intersects(&self) -> GeosResult<ClusterInfo>;
-
-    /// Clusters sub-geometries within Euclidean geometry distance `<= distance`.
-    fn cluster_geometry_distance(&self, distance: f64) -> GeosResult<ClusterInfo>;
-
-    /// Clusters sub-geometries whose bounding envelopes intersect.
-    fn cluster_envelope_intersects(&self) -> GeosResult<ClusterInfo>;
-
-    /// Clusters sub-geometries whose bounding envelopes lie within `<= distance`.
-    fn cluster_envelope_distance(&self, distance: f64) -> GeosResult<ClusterInfo>;
-}
-
-impl GeometryExt for Geometry {
-    #[inline]
-    fn to_wkt(&self) -> String {
-        geom_to_wkt(self)
-    }
-
-    #[inline]
-    fn to_canonical_wkt(&self) -> String {
-        write_canonical_wkt(self)
-    }
-
-    #[inline]
-    fn to_wkb(&self) -> GeosResult<Vec<u8>> {
-        geom_to_wkb(self)
-    }
-
-    #[inline]
-    fn to_hex_wkb(&self) -> GeosResult<String> {
-        geom_to_hex_wkb(self)
-    }
-
-    #[inline]
-    fn to_geojson(&self) -> GeosResult<String> {
-        geom_to_geojson(self)
-    }
-
-    #[inline]
-    fn to_geojson_formatted(&self, indent: i32) -> GeosResult<String> {
-        geom_to_geojson_formatted(self, indent)
-    }
-
-    #[inline]
-    fn disjoint(&self, other: &Geometry) -> GeosResult<bool> {
-        disjoint(self, other)
-    }
-
-    #[inline]
-    fn touches(&self, other: &Geometry) -> GeosResult<bool> {
-        touches(self, other)
-    }
-
-    #[inline]
-    fn intersects(&self, other: &Geometry) -> GeosResult<bool> {
-        intersects(self, other)
-    }
-
-    #[inline]
-    fn crosses(&self, other: &Geometry) -> GeosResult<bool> {
-        crosses(self, other)
-    }
-
-    #[inline]
-    fn within(&self, other: &Geometry) -> GeosResult<bool> {
-        within(self, other)
-    }
-
-    #[inline]
-    fn contains(&self, other: &Geometry) -> GeosResult<bool> {
-        contains(self, other)
-    }
-
-    #[inline]
-    fn overlaps(&self, other: &Geometry) -> GeosResult<bool> {
-        overlaps(self, other)
-    }
-
-    #[inline]
-    fn covers(&self, other: &Geometry) -> GeosResult<bool> {
-        covers(self, other)
-    }
-
-    #[inline]
-    fn covered_by(&self, other: &Geometry) -> GeosResult<bool> {
-        covered_by(self, other)
-    }
-
-    #[inline]
-    fn equals_topo(&self, other: &Geometry) -> GeosResult<bool> {
-        equals_topo(self, other)
-    }
-
-    #[inline]
-    fn equals_norm(&self, other: &Geometry) -> bool {
-        equals_norm(self, other)
-    }
-
-    #[inline]
-    fn relate(&self, other: &Geometry) -> GeosResult<IntersectionMatrix> {
-        relate(self, other)
-    }
-
-    #[inline]
-    fn relate_string(&self, other: &Geometry) -> GeosResult<String> {
-        relate_string(self, other)
-    }
-
-    #[inline]
-    fn relate_pattern(&self, other: &Geometry, im_pattern: &str) -> GeosResult<bool> {
-        relate_pattern(self, other, im_pattern)
-    }
-
-    #[inline]
-    fn relate_with_rule(
-        &self,
-        other: &Geometry,
-        rule: BoundaryNodeRule,
-    ) -> GeosResult<IntersectionMatrix> {
-        relate_boundary_node_rule(self, other, rule)
-    }
-
-    #[inline]
-    fn prepare(&self) -> GeosResult<PreparedGeometry<'_>> {
-        prepare(self)
-    }
-
-    #[inline]
-    fn intersection(&self, other: &Geometry) -> GeosResult<Geometry> {
-        intersection(self, other)
-    }
-
-    #[inline]
-    fn intersection_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-        intersection_prec(self, other, grid_size)
-    }
-
-    #[inline]
-    fn union(&self, other: &Geometry) -> GeosResult<Geometry> {
-        union(self, other)
-    }
-
-    #[inline]
-    fn union_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-        union_prec(self, other, grid_size)
-    }
-
-    #[inline]
-    fn unary_union(&self) -> GeosResult<Geometry> {
-        unary_union(self)
-    }
-
-    #[inline]
-    fn unary_union_prec(&self, grid_size: f64) -> GeosResult<Geometry> {
-        unary_union_prec(self, grid_size)
-    }
-
-    #[inline]
-    fn difference(&self, other: &Geometry) -> GeosResult<Geometry> {
-        difference(self, other)
-    }
-
-    #[inline]
-    fn difference_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-        difference_prec(self, other, grid_size)
-    }
-
-    #[inline]
-    fn sym_difference(&self, other: &Geometry) -> GeosResult<Geometry> {
-        sym_difference(self, other)
-    }
-
-    #[inline]
-    fn sym_difference_prec(&self, other: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-        sym_difference_prec(self, other, grid_size)
-    }
-
-    #[inline]
-    fn union_cascaded(&self) -> GeosResult<Geometry> {
-        union_cascaded(self)
-    }
-
-    #[inline]
-    fn disjoint_subset_union(&self) -> GeosResult<Geometry> {
-        disjoint_subset_union(self)
-    }
-
-    #[inline]
-    fn set_precision(&self, grid_size: f64, flags: u32) -> GeosResult<Geometry> {
-        set_precision(self, grid_size, flags)
-    }
-
-    #[inline]
-    fn snap(&self, reference: &Geometry, tolerance: f64) -> GeosResult<Geometry> {
-        snap(self, reference, tolerance)
-    }
-
-    #[inline]
-    fn node(&self) -> GeosResult<Geometry> {
-        node(self)
-    }
-
-    #[inline]
-    fn clip_by_rect(&self, xmin: f64, ymin: f64, xmax: f64, ymax: f64) -> GeosResult<Geometry> {
-        clip_by_rect(self, xmin, ymin, xmax, ymax)
-    }
-
-    #[inline]
-    fn subdivide_by_grid(
-        &self,
-        xmin: f64,
-        ymin: f64,
-        xmax: f64,
-        ymax: f64,
-        nx: usize,
-        ny: usize,
-        include_exterior: bool,
-    ) -> GeosResult<Geometry> {
-        subdivide_by_grid(self, xmin, ymin, xmax, ymax, nx, ny, include_exterior)
-    }
-
-    #[inline]
-    fn grid_intersection_fractions(
-        &self,
-        xmin: f64,
-        ymin: f64,
-        xmax: f64,
-        ymax: f64,
-        nx: usize,
-        ny: usize,
-    ) -> GeosResult<Matrix<f32>> {
-        grid_intersection_fractions(self, xmin, ymin, xmax, ymax, nx, ny)
-    }
-
-    #[inline]
-    fn shared_paths(&self, other: &Geometry) -> GeosResult<Geometry> {
-        shared_paths(self, other)
-    }
-
-    #[inline]
-    fn line_merge(&self) -> GeosResult<Geometry> {
-        line_merge(self)
-    }
-
-    #[inline]
-    fn line_merge_directed(&self) -> GeosResult<Geometry> {
-        line_merge_directed(self)
-    }
-
-    #[inline]
-    fn line_dissolve(&self) -> Geometry {
-        line_dissolve(self)
-    }
-
-    #[inline]
-    fn split(&self, blade: &Geometry) -> GeosResult<Geometry> {
-        split(self, blade)
-    }
-
-    #[inline]
-    fn polygonize(&self) -> GeosResult<Geometry> {
-        polygonize_geometry(self)
-    }
-
-    #[inline]
-    fn polygonize_valid(&self) -> GeosResult<Geometry> {
-        polygonize_valid_geometry(self)
-    }
-
-    #[inline]
-    fn polygonize_full(&self) -> GeosResult<PolygonizeFullResult> {
-        polygonize_full(self)
-    }
-
-    #[inline]
-    fn build_area(&self) -> GeosResult<Geometry> {
-        build_area(self)
-    }
-
-    #[inline]
-    fn buffer(&self, width: f64, quadrant_segments: i32) -> GeosResult<Geometry> {
-        buffer(self, width, quadrant_segments)
-    }
-
-    #[inline]
-    fn buffer_default(&self, width: f64) -> GeosResult<Geometry> {
-        buffer_default(self, width)
-    }
-
-    #[inline]
-    fn buffer_with_style(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        end_cap_style: EndCapStyle,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-    ) -> GeosResult<Geometry> {
-        buffer_with_style(
-            self,
-            width,
-            quad_segs,
-            end_cap_style,
-            join_style,
-            mitre_limit,
-        )
-    }
-
-    #[inline]
-    fn buffer_with_params(&self, params: &BufferParameters, width: f64) -> GeosResult<Geometry> {
-        buffer_with_params(self, params, width)
-    }
-
-    #[inline]
-    fn single_sided_buffer(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-        left_side: bool,
-    ) -> GeosResult<Geometry> {
-        single_sided_buffer(self, width, quad_segs, join_style, mitre_limit, left_side)
-    }
-
-    #[inline]
-    fn offset_curve(
-        &self,
-        width: f64,
-        quad_segs: i32,
-        join_style: JoinStyle,
-        mitre_limit: f64,
-    ) -> GeosResult<Geometry> {
-        offset_curve(self, width, quad_segs, join_style, mitre_limit)
-    }
-
-    #[inline]
-    fn distance(&self, other: &Geometry) -> GeosResult<f64> {
-        distance(self, other)
-    }
-
-    #[inline]
-    fn distance_within(&self, other: &Geometry, dist: f64) -> GeosResult<bool> {
-        distance_within(self, other, dist)
-    }
-
-    #[inline]
-    fn distance_indexed(&self, other: &Geometry) -> GeosResult<f64> {
-        distance_indexed(self, other)
-    }
-
-    #[inline]
-    fn nearest_points(&self, other: &Geometry) -> GeosResult<Option<CoordinateSequence>> {
-        nearest_points(self, other)
-    }
-
-    #[inline]
-    fn hausdorff_distance(&self, other: &Geometry) -> GeosResult<f64> {
-        hausdorff_distance(self, other)
-    }
-
-    #[inline]
-    fn hausdorff_distance_densify(&self, other: &Geometry, densify_frac: f64) -> GeosResult<f64> {
-        hausdorff_distance_densify(self, other, densify_frac)
-    }
-
-    #[inline]
-    fn hausdorff_distance_with_points(
-        &self,
-        other: &Geometry,
-    ) -> GeosResult<HausdorffDistanceResult> {
-        hausdorff_distance_with_points(self, other)
-    }
-
-    #[inline]
-    fn frechet_distance(&self, other: &Geometry) -> GeosResult<f64> {
-        frechet_distance(self, other)
-    }
-
-    #[inline]
-    fn frechet_distance_densify(&self, other: &Geometry, densify_frac: f64) -> GeosResult<f64> {
-        frechet_distance_densify(self, other, densify_frac)
-    }
-
-    #[inline]
-    fn project(&self, point: &Geometry) -> GeosResult<f64> {
-        project(self, point)
-    }
-
-    #[inline]
-    fn project_normalized(&self, point: &Geometry) -> GeosResult<f64> {
-        project_normalized(self, point)
-    }
-
-    #[inline]
-    fn interpolate(&self, d: f64) -> GeosResult<Geometry> {
-        interpolate(self, d)
-    }
-
-    #[inline]
-    fn interpolate_normalized(&self, fraction: f64) -> GeosResult<Geometry> {
-        interpolate_normalized(self, fraction)
-    }
-
-    #[inline]
-    fn line_substring(&self, start_fraction: f64, end_fraction: f64) -> GeosResult<Geometry> {
-        line_substring(self, start_fraction, end_fraction)
-    }
-
-    #[inline]
-    fn centroid(&self) -> GeosResult<Geometry> {
-        get_centroid(self)
-    }
-
-    #[inline]
-    fn point_on_surface(&self) -> GeosResult<Geometry> {
-        point_on_surface(self)
-    }
-
-    #[inline]
-    fn interior_point(&self) -> GeosResult<Geometry> {
-        interior_point(self)
-    }
-
-    #[inline]
-    fn oriented_polygons(&self, exterior_cw: bool) -> GeosResult<Geometry> {
-        oriented_polygons(self, exterior_cw)
-    }
-
-    #[inline]
-    fn extract_unique_points(&self) -> Geometry {
-        extract_unique_points(self)
-    }
-
-    #[inline]
-    fn remove_repeated_points(&self, tolerance: f64) -> GeosResult<Geometry> {
-        remove_repeated_points(self, tolerance)
-    }
-
-    #[inline]
-    fn densify(&self, tolerance: f64) -> GeosResult<Geometry> {
-        densify(self, tolerance)
-    }
-
-    #[inline]
-    fn curve_to_line(&self, params: &CurveToLineParams) -> GeosResult<Geometry> {
-        curve_to_line(self, params)
-    }
-
-    #[inline]
-    fn line_to_curve(&self, params: &LineToCurveParams) -> GeosResult<Geometry> {
-        line_to_curve(self, params)
-    }
-
-    #[inline]
-    fn transform_xy<F>(&self, callback: F) -> GeosResult<Geometry>
-    where
-        F: FnMut(&mut f64, &mut f64) -> GeosResult<()>,
-    {
-        transform_xy(self, callback)
-    }
-
-    #[inline]
-    fn transform_xyz<F>(&self, callback: F) -> GeosResult<Geometry>
-    where
-        F: FnMut(&mut f64, &mut f64, &mut f64) -> GeosResult<()>,
-    {
-        transform_xyz(self, callback)
-    }
-
-    #[inline]
-    fn hilbert_code(&self, extent: &Geometry, level: u32) -> GeosResult<u32> {
-        hilbert_code(self, extent, level)
-    }
-
-    #[inline]
-    fn is_valid(&self) -> GeosResult<bool> {
-        is_valid(self)
-    }
-
-    #[inline]
-    fn is_valid_reason(&self) -> GeosResult<String> {
-        is_valid_reason(self)
-    }
-
-    #[inline]
-    fn is_valid_detail(
-        &self,
-        allow_self_touching_ring_forming_hole: bool,
-    ) -> GeosResult<ValidDetail> {
-        is_valid_detail(self, allow_self_touching_ring_forming_hole)
-    }
-
-    #[inline]
-    fn is_simple(&self) -> GeosResult<bool> {
-        is_simple(self)
-    }
-
-    #[inline]
-    fn is_simple_detail(&self, find_all_locations: bool) -> GeosResult<SimpleDetail> {
-        is_simple_detail(self, find_all_locations)
-    }
-
-    #[inline]
-    fn make_valid(&self) -> GeosResult<Geometry> {
-        make_valid(self)
-    }
-
-    #[inline]
-    fn make_valid_with_params(&self, params: MakeValidParams) -> GeosResult<Geometry> {
-        make_valid_with_params(self, params)
-    }
-
-    #[inline]
-    fn simplify(&self, tolerance: f64) -> GeosResult<Geometry> {
-        simplify(self, tolerance)
-    }
-
-    #[inline]
-    fn topology_preserve_simplify(&self, tolerance: f64) -> GeosResult<Geometry> {
-        topology_preserve_simplify(self, tolerance)
-    }
-
-    #[inline]
-    fn polygon_hull_simplify(
-        &self,
-        is_outer: bool,
-        vertex_num_fraction: f64,
-    ) -> GeosResult<Geometry> {
-        polygon_hull_simplify(self, is_outer, vertex_num_fraction)
-    }
-
-    #[inline]
-    fn polygon_hull_simplify_mode(
-        &self,
-        is_outer: bool,
-        mode: PolygonHullParameterMode,
-        parameter: f64,
-    ) -> GeosResult<Geometry> {
-        polygon_hull_simplify_mode(self, is_outer, mode, parameter)
-    }
-
-    #[inline]
-    fn convex_hull(&self) -> GeosResult<Geometry> {
-        convex_hull(self)
-    }
-
-    #[inline]
-    fn concave_hull(&self, ratio: f64, allow_holes: bool) -> GeosResult<Geometry> {
-        concave_hull(self, ratio, allow_holes)
-    }
-
-    #[inline]
-    fn concave_hull_by_length(&self, length: f64, allow_holes: bool) -> GeosResult<Geometry> {
-        concave_hull_by_length(self, length, allow_holes)
-    }
-
-    #[inline]
-    fn concave_hull_of_polygons(
-        &self,
-        length_ratio: f64,
-        is_tight: bool,
-        is_holes_allowed: bool,
-    ) -> GeosResult<Geometry> {
-        concave_hull_of_polygons(self, length_ratio, is_tight, is_holes_allowed)
-    }
-
-    #[inline]
-    fn minimum_rotated_rectangle(&self) -> GeosResult<Geometry> {
-        minimum_rotated_rectangle(self)
-    }
-
-    #[inline]
-    fn minimum_bounding_circle(&self) -> GeosResult<MinimumBoundingCircleResult> {
-        minimum_bounding_circle(self)
-    }
-
-    #[inline]
-    fn minimum_width(&self) -> GeosResult<Geometry> {
-        minimum_width(self)
-    }
-
-    #[inline]
-    fn maximum_inscribed_circle(&self, tolerance: f64) -> GeosResult<Geometry> {
-        maximum_inscribed_circle(self, tolerance)
-    }
-
-    #[inline]
-    fn largest_empty_circle(
-        &self,
-        boundary: Option<&Geometry>,
-        tolerance: f64,
-    ) -> GeosResult<Geometry> {
-        largest_empty_circle(self, boundary, tolerance)
-    }
-
-    #[inline]
-    fn minimum_clearance(&self) -> GeosResult<f64> {
-        minimum_clearance(self)
-    }
-
-    #[inline]
-    fn minimum_clearance_line(&self) -> GeosResult<Geometry> {
-        minimum_clearance_line(self)
-    }
-
-    #[inline]
-    fn delaunay_triangulation(&self, tolerance: f64, only_edges: bool) -> GeosResult<Geometry> {
-        delaunay_triangulation(self, tolerance, only_edges)
-    }
-
-    #[inline]
-    fn constrained_delaunay_triangulation(&self) -> GeosResult<Geometry> {
-        constrained_delaunay_triangulation(self)
-    }
-
-    #[inline]
-    fn voronoi_diagram(
-        &self,
-        env: Option<&Geometry>,
-        tolerance: f64,
-        only_edges: bool,
-        preserve_order: bool,
-    ) -> GeosResult<Geometry> {
-        voronoi_diagram(self, env, tolerance, only_edges, preserve_order)
-    }
-
-    #[inline]
-    fn coverage_is_valid(&self, gap_width: f64) -> GeosResult<CoverageValidationResult> {
-        coverage_is_valid(self, gap_width)
-    }
-
-    #[inline]
-    fn coverage_union(&self) -> GeosResult<Geometry> {
-        coverage_union(self)
-    }
-
-    #[inline]
-    fn coverage_simplify_vw(
-        &self,
-        tolerance: f64,
-        preserve_boundary: bool,
-    ) -> GeosResult<Geometry> {
-        coverage_simplify_vw(self, tolerance, preserve_boundary)
-    }
-
-    #[inline]
-    fn coverage_edges(&self, edge_type: CoverageEdgeType) -> GeosResult<Geometry> {
-        coverage_edges(self, edge_type)
-    }
-
-    #[inline]
-    fn coverage_clean(&self) -> GeosResult<Geometry> {
-        coverage_clean(self)
-    }
-
-    #[inline]
-    fn coverage_clean_with_params(&self, params: &CoverageCleanParams) -> GeosResult<Geometry> {
-        coverage_clean_with_params(self, params)
-    }
-
-    #[inline]
-    fn cluster_dbscan(&self, eps: f64, min_points: usize) -> GeosResult<ClusterInfo> {
-        cluster_dbscan(self, eps, min_points)
-    }
-
-    #[inline]
-    fn cluster_geometry_intersects(&self) -> GeosResult<ClusterInfo> {
-        cluster_geometry_intersects(self)
-    }
-
-    #[inline]
-    fn cluster_geometry_distance(&self, distance: f64) -> GeosResult<ClusterInfo> {
-        cluster_geometry_distance(self, distance)
-    }
-
-    #[inline]
-    fn cluster_envelope_intersects(&self) -> GeosResult<ClusterInfo> {
-        cluster_envelope_intersects(self)
-    }
-
-    #[inline]
-    fn cluster_envelope_distance(&self, distance: f64) -> GeosResult<ClusterInfo> {
-        cluster_envelope_distance(self, distance)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn wkt(s: &str) -> Geometry {
-        geom_from_wkt(s).unwrap()
+        Geometry::from_wkt(s).unwrap()
     }
 
     fn wkt_srid(s: &str, srid: i32) -> Geometry {
         let mut g = wkt(s);
-        set_srid(&mut g, srid);
+        g.set_srid(srid);
         g
     }
 
@@ -1443,17 +305,18 @@ mod tests {
         assert_eq!(bnd_mod2.num_points(), 2);
         assert_eq!(bnd_ep.num_points(), 3);
 
-        // Centroid & interior point on polygon with centered hole
+        // Centroid & interior point return concrete Point preserving SRID
         let donut = wkt_srid(
             "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2))",
             4326,
         );
-        let c = donut.centroid().unwrap();
+        let c: Point = donut.centroid().unwrap();
         assert_eq!(c.srid(), 4326);
         assert_eq!(c.coordinate(), Some(CoordinateXY::new(5.0, 5.0)));
 
-        let ip = donut.point_on_surface().unwrap();
+        let ip: Point = donut.point_on_surface().unwrap();
         assert_eq!(ip.srid(), 4326);
+        // Zero-copy AsGeometryRef accepts concrete &Point directly
         assert!(donut.contains(&ip).unwrap());
         assert!(ip.equals_identical(&donut.interior_point().unwrap()));
 
@@ -1485,24 +348,120 @@ mod tests {
     }
 
     #[test]
-    fn geometry_ext_io_predicates_prepared_and_overlay_workflow() {
+    fn ergonomic_traits_iterators_as_geometry_ref_and_owned_prepared() {
+        fn assert_send_sync<T: Send + Sync + 'static>() {}
+        assert_send_sync::<OwnedPreparedGeometry>();
+
+        // Display & FromStr (Geometry, GeometryRef, and concrete geometry types)
+        let parsed: Geometry = "POINT (3 4)".parse().unwrap();
+        assert_eq!(parsed.to_string(), "POINT (3 4)");
+        assert_eq!(parsed.as_ref().to_string(), "POINT (3 4)");
+
+        // TryFrom & into_* downcasts
+        let pt: Point = parsed.clone().try_into().unwrap();
+        assert_eq!(pt.to_string(), "POINT (3 4)");
+        assert_eq!(pt.x().unwrap(), 3.0);
+        assert!(Polygon::try_from(parsed.clone()).is_err());
+        let recovered = parsed.into_polygon().unwrap_err();
+        assert!(recovered.into_point().is_ok());
+
+        // Associated constructors (2D/XYZ/XYM/XYZM, rectangle, empty)
+        let p_xyzm = Geometry::point_xyzm(1.0, 2.0, 3.0, 4.0);
+        assert!(p_xyzm.has_z() && p_xyzm.has_m());
+        let p_xym = Geometry::point_xym(1.0, 2.0, 5.0);
+        assert!(!p_xym.has_z() && p_xym.has_m());
+        let empty_z = Geometry::empty_with_zm(GeometryTypeId::Point, true, false);
+        assert!(empty_z.is_empty() && empty_z.has_z());
+
+        // Sub-geometry iterator (including empty atomic vs empty collection edge cases)
+        let mp = wkt("MULTIPOINT ((0 0), (5 5), (10 10))");
+        let refs: Vec<_> = mp.geometries().collect();
+        assert_eq!(refs.len(), 3);
+        let rev_first = mp.geometries().next_back().unwrap();
+        assert_eq!(rev_first.coordinate(), Some(CoordinateXY::new(10.0, 10.0)));
+        assert_eq!(Geometry::empty(GeometryTypeId::Point).geometries().len(), 1);
+        assert_eq!(
+            Geometry::empty(GeometryTypeId::MultiPoint)
+                .geometries()
+                .len(),
+            0
+        );
+
+        // IntoIterator on concrete collections & CompoundCurve
+        let mp_concrete: MultiPoint = mp.clone().try_into().unwrap();
+        assert_eq!((&mp_concrete).into_iter().count(), 3);
+        assert_eq!(mp_concrete.into_iter().count(), 3);
+        let cc: CompoundCurve = wkt("COMPOUNDCURVE ((0 0, 2 0), CIRCULARSTRING (2 0, 3 1, 4 0))")
+            .try_into()
+            .unwrap();
+        assert_eq!((&cc).into_iter().count(), 2);
+        assert_eq!(cc.into_iter().count(), 2);
+
+        // Zero-copy AsGeometryRef with &GeometryRef, &Point, &&Geometry, equals_identical/cmp_geom
+        let rect = Geometry::rectangle(0.0, 0.0, 8.0, 8.0);
+        assert!(rect.contains(&mp.geometry_n(1).unwrap()).unwrap());
+        assert!(!rect.contains(&rev_first).unwrap());
+        assert!(rect.contains(&pt).unwrap());
+        let rect_ref: &Geometry = &rect;
+        assert!(rect.contains(&rect_ref).unwrap());
+        assert!(Geometry::point(3.0, 4.0).equals_identical(&pt));
+        assert_eq!(
+            Geometry::point(3.0, 4.0).cmp_geom(&pt),
+            std::cmp::Ordering::Equal
+        );
+        assert_eq!(rect.centroid().unwrap().to_string(), "POINT (4 4)");
+
+        // OwnedPreparedGeometry stored in a Vec (no lifetime parameter)
+        let owned_pg = rect.clone().into_prepared().unwrap();
+        let store: Vec<OwnedPreparedGeometry> = vec![owned_pg];
+        assert!(store[0].contains(&pt).unwrap());
+        assert!(store[0].contains(&mp.geometry_n(1).unwrap()).unwrap());
+        assert!(store[0].contains_xy(4.0, 4.0).unwrap());
+        assert!(!store[0].contains_xy(9.0, 9.0).unwrap());
+        assert_eq!(store[0].geometry().area(), 64.0);
+
+        // Borrowed PreparedGeometry promoted to OwnedPreparedGeometry
+        let borrowed = rect.prepare().unwrap();
+        assert!(borrowed.contains(&pt).unwrap());
+        let promoted = borrowed.to_owned_prepared();
+        assert!(promoted.contains(&pt).unwrap());
+
+        // ClusterInfo IntoIterator & StrTree::iter / &StrTree IntoIterator
+        let cluster_pts = wkt("MULTIPOINT ((0 0), (0.5 0), (10 10), (10.5 10))");
+        let clusters = cluster_pts.cluster_dbscan(1.0, 2).unwrap();
+        let borrowed_groups: Vec<&[usize]> = (&clusters).into_iter().collect();
+        assert_eq!(borrowed_groups.len(), 2);
+        let owned_groups: Vec<Vec<usize>> = clusters.into_iter().collect();
+        assert_eq!(owned_groups.len(), 2);
+
+        let mut tree = StrTree::new();
+        tree.insert(&pt, 42usize).unwrap();
+        tree.build();
+        assert_eq!(tree.iter().copied().collect::<Vec<_>>(), vec![42]);
+        assert_eq!((&tree).into_iter().copied().collect::<Vec<_>>(), vec![42]);
+    }
+
+    #[test]
+    fn geometry_io_predicates_prepared_and_overlay_workflow() {
         assert_eq!(crate_version(), env!("CARGO_PKG_VERSION"));
         assert_eq!(geos_version(), "3.15.1-CAPI-1.21.2");
         assert_eq!(geos_jts_port(), "1.20.0");
 
-        let a = create_rectangle(0.0, 0.0, 10.0, 10.0);
-        let b = create_rectangle(5.0, 5.0, 15.0, 15.0);
+        let a = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
+        let b = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
 
-        // IO roundtrips via GeometryExt
+        // IO roundtrips
         let hex = a.to_hex_wkb().unwrap();
-        let from_hex = geom_from_hex_wkb(&hex).unwrap();
+        let from_hex = Geometry::from_hex_wkb(&hex).unwrap();
         assert!(a.equals_identical(&from_hex));
 
         let wkb = a.to_wkb().unwrap();
-        assert!(a.equals_identical(&geom_from_wkb(&wkb).unwrap()));
+        assert!(a.equals_identical(&Geometry::from_wkb(&wkb).unwrap()));
 
         let gj = a.to_geojson().unwrap();
-        assert!(a.equals_topo(&geom_from_geojson(&gj).unwrap()).unwrap());
+        assert!(a
+            .equals_topo(&Geometry::from_geojson(&gj).unwrap())
+            .unwrap());
         let gj_pretty = a.to_geojson_formatted(2).unwrap();
         assert!(gj_pretty.contains('\n'));
         assert!(a.to_canonical_wkt().starts_with("POLYGON"));
@@ -1522,7 +481,7 @@ mod tests {
         assert_eq!(a.relate_string(&b).unwrap(), "212101212");
         assert!(relate_pattern_match(&a.relate(&b).unwrap().to_string(), "T********").unwrap());
 
-        // PreparedGeometry via GeometryExt
+        // PreparedGeometry
         let pg = a.prepare().unwrap();
         assert!(pg.intersects(&b).unwrap());
         assert!(pg.overlaps(&b).unwrap());
@@ -1615,7 +574,7 @@ mod tests {
     }
 
     #[test]
-    fn geometry_ext_buffer_distance_valid_simplify_hulls_triangulate_coverage_cluster() {
+    fn geometry_buffer_distance_valid_simplify_hulls_triangulate_coverage_cluster() {
         let line = wkt("LINESTRING (0 0, 10 0, 10 10)");
 
         // Buffer & OffsetCurve
@@ -1666,21 +625,20 @@ mod tests {
 
         assert!((line.project(&pt).unwrap() - 5.0).abs() < 1e-12);
         assert!((line.project_normalized(&pt).unwrap() - 0.25).abs() < 1e-12);
-        assert_eq!(
-            line.interpolate(15.0).unwrap().coordinate(),
-            Some(CoordinateXY::new(10.0, 5.0))
-        );
+        let interp_pt: Point = line.interpolate(15.0).unwrap();
+        assert_eq!(interp_pt.coordinate(), Some(CoordinateXY::new(10.0, 5.0)));
         assert_eq!(
             line.interpolate_normalized(0.5).unwrap().coordinate(),
             Some(CoordinateXY::new(10.0, 0.0))
         );
         assert!((line.line_substring(0.25, 0.75).unwrap().length() - 10.0).abs() < 1e-12);
 
-        // Orientation, unique/repeated points, densify, transforms, curves, Hilbert/Morton
-        let sq = create_rectangle(0.0, 0.0, 10.0, 10.0);
+        // Orientation, unique/repeated points, densify, transforms, curves, Hilbert
+        let sq = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
         let oriented = sq.oriented_polygons(false).unwrap();
         assert!(oriented.equals_norm(&sq));
-        assert_eq!(sq.extract_unique_points().num_points(), 4);
+        let uniq: MultiPoint = sq.extract_unique_points();
+        assert_eq!(uniq.num_points(), 4);
         assert_eq!(
             wkt("LINESTRING (0 0, 0 0, 10 0)")
                 .remove_repeated_points(0.0)
@@ -1775,11 +733,16 @@ mod tests {
         assert!((sq.minimum_rotated_rectangle().unwrap().area() - 100.0).abs() < 1e-8);
         let mbc = sq.minimum_bounding_circle().unwrap();
         assert!((mbc.radius - 50.0_f64.sqrt()).abs() < 1e-6);
-        assert!((sq.minimum_width().unwrap().length() - 10.0).abs() < 1e-8);
-        assert!((sq.maximum_inscribed_circle(0.01).unwrap().length() - 5.0).abs() < 0.05);
-        assert!(pts.largest_empty_circle(Some(&sq), 0.05).unwrap().length() > 2.0);
+        assert_eq!(mbc.center.coordinate(), Some(CoordinateXY::new(5.0, 5.0)));
+        let mw: LineString = sq.minimum_width().unwrap();
+        assert!((mw.length() - 10.0).abs() < 1e-8);
+        let mic: LineString = sq.maximum_inscribed_circle(0.01).unwrap();
+        assert!((mic.length() - 5.0).abs() < 0.05);
+        let lec: LineString = pts.largest_empty_circle(Some(&sq), 0.05).unwrap();
+        assert!(lec.length() > 2.0);
         assert!((sq.minimum_clearance().unwrap() - 10.0).abs() < 1e-8);
-        assert!((sq.minimum_clearance_line().unwrap().length() - 10.0).abs() < 1e-8);
+        let mc_line: LineString = sq.minimum_clearance_line().unwrap();
+        assert!((mc_line.length() - 10.0).abs() < 1e-8);
 
         // Triangulation, coverage, clustering, STRtree
         let del = pts.delaunay_triangulation(0.0, false).unwrap();
@@ -1863,9 +826,9 @@ mod tests {
     #[test]
     fn error_handling_and_multithreaded_determinism_across_4_threads() {
         // Malformed inputs return clean Err values without panicking
-        assert!(geom_from_wkt("NOT_WKT (1 2)").is_err());
-        assert!(geom_from_hex_wkb("ZZZZ").is_err());
-        assert!(geom_from_geojson("{not json").is_err());
+        assert!(Geometry::from_wkt("NOT_WKT (1 2)").is_err());
+        assert!(Geometry::from_hex_wkb("ZZZZ").is_err());
+        assert!(Geometry::from_geojson("{not json").is_err());
         assert!(relate_pattern_match("INVALID", "T********").is_err());
 
         let poly_a = wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))");
@@ -1883,7 +846,7 @@ mod tests {
                 .unwrap()
                 .normalized()
                 .to_canonical_wkt();
-            let cent_wkt = poly_a.centroid().unwrap().to_canonical_wkt();
+            let cent_wkt = Geometry::from(poly_a.centroid().unwrap()).to_canonical_wkt();
             let vor_wkt = pts
                 .voronoi_diagram(Some(&poly_a), 0.0, false, false)
                 .unwrap()

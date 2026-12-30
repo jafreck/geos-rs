@@ -10,7 +10,7 @@
 
 use crate::buffer::BufferOp;
 use crate::core::{CoordinateXY, Dimension, GeosError, GeosResult};
-use crate::geom::Geometry;
+use crate::geom::{Geometry, Point};
 
 pub use crate::algorithm::{
     ConvexHull, ExactMaxInscribedCircle, LargestEmptyCircle, MaximumInscribedCircle,
@@ -114,8 +114,8 @@ pub struct SimpleDetail {
 pub struct MinimumBoundingCircleResult {
     /// Radius of the minimum bounding circle (`0.0` for empty or single-point input).
     pub radius: f64,
-    /// Center `Point` geometry (`POINT EMPTY` for empty input).
-    pub center: Geometry,
+    /// Center [`Point`] geometry (`POINT EMPTY` for empty input).
+    pub center: Point,
     /// Circle geometry (`Polygon`, `Point` when radius is 0, or `POLYGON EMPTY` when empty).
     pub circle: Geometry,
 }
@@ -629,8 +629,8 @@ pub fn minimum_bounding_circle(geom: &Geometry) -> GeosResult<MinimumBoundingCir
     let radius = mbc.get_radius()?;
     let factory = geom.factory();
     let center = match mbc.get_centre()? {
-        Some(c) => Geometry::Point(factory.create_point_xy(c)),
-        None => Geometry::Point(factory.create_empty_point(false, false)),
+        Some(c) => factory.create_point_xy(c),
+        None => factory.create_empty_point(false, false),
     };
     circle.set_srid(geom.srid());
     Ok(MinimumBoundingCircleResult {

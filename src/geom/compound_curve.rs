@@ -618,6 +618,26 @@ impl GeometryTypeName for CompoundCurve {
     const NAME: &'static str = COMPOUND_CURVE_TYPE_NAME;
 }
 
+impl IntoIterator for CompoundCurve {
+    type Item = SimpleCurve;
+    type IntoIter = std::vec::IntoIter<SimpleCurve>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.curves.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a CompoundCurve {
+    type Item = &'a SimpleCurve;
+    type IntoIter = std::slice::Iter<'a, SimpleCurve>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.curves.iter()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

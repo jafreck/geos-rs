@@ -10,8 +10,14 @@ use crate::core::{CoordinateSequence, CoordinateXY, Dimension, GeosResult, Inter
 use crate::geom::{ComponentCoordinateExtracter, Geometry, GeometryRef};
 use crate::noding::{FastSegmentSetIntersectionFinder, SegmentStringUtil};
 
-use crate::relate::prep::basic::BasicPreparedGeometry;
-use crate::relate::prep::PreparedGeometryOps;
+use crate::relate::prep::basic::{BasicPreparedCaches, BasicPreparedGeometry};
+use crate::relate::prep::{CacheSlot, PreparedGeometryOps};
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PreparedLineStringCaches {
+    seg_int_finder: OnceLock<FastSegmentSetIntersectionFinder>,
+    indexed_distance: OnceLock<IndexedFacetDistance>,
+}
 
 // ============================================================================
 // PreparedLineString
@@ -26,8 +32,7 @@ use crate::relate::prep::PreparedGeometryOps;
 #[derive(Debug, Clone)]
 pub struct PreparedLineString<'a> {
     base: BasicPreparedGeometry<'a>,
-    seg_int_finder: OnceLock<FastSegmentSetIntersectionFinder>,
-    indexed_distance: OnceLock<IndexedFacetDistance>,
+    caches: CacheSlot<'a, PreparedLineStringCaches>,
 }
 
 impl<'a> PreparedLineString<'a> {
@@ -44,9 +49,24 @@ impl<'a> PreparedLineString<'a> {
         ensure_no_curved_types(geom.has_curved_types())?;
         Ok(Self {
             base: BasicPreparedGeometry::from_ref(geom),
-            seg_int_finder: OnceLock::new(),
-            indexed_distance: OnceLock::new(),
+            caches: CacheSlot::Inline(PreparedLineStringCaches::default()),
         })
+    }
+
+    pub(crate) fn from_ref_with_cache(
+        geom: GeometryRef<'a>,
+        representative_pts: &'a [CoordinateXY],
+        base_caches: &'a BasicPreparedCaches,
+        caches: &'a PreparedLineStringCaches,
+    ) -> Self {
+        Self {
+            base: BasicPreparedGeometry::from_ref_with_cache(geom, representative_pts, base_caches),
+            caches: CacheSlot::Borrowed(caches),
+        }
+    }
+
+    pub(crate) fn clone_caches(&self) -> PreparedLineStringCaches {
+        (*self.caches).clone()
     }
 
     /// Returns the underlying [`BasicPreparedGeometry`].
@@ -76,7 +96,7 @@ impl<'a> PreparedLineString<'a> {
     /// Returns the lazily built [`FastSegmentSetIntersectionFinder`] indexing all
     /// segments of this lineal geometry (`getIntersectionFinder`).
     pub fn intersection_finder(&self) -> &FastSegmentSetIntersectionFinder {
-        self.seg_int_finder.get_or_init(|| {
+        self.caches.seg_int_finder.get_or_init(|| {
             let seg_strings = SegmentStringUtil::extract_segment_strings(self.base.geometry());
             FastSegmentSetIntersectionFinder::from_owned(seg_strings)
         })
@@ -85,11 +105,11 @@ impl<'a> PreparedLineString<'a> {
     /// Returns the lazily built [`IndexedFacetDistance`] tree indexing all facets of
     /// this lineal geometry (`getIndexedFacetDistance`).
     pub fn indexed_facet_distance(&self) -> GeosResult<&IndexedFacetDistance> {
-        if let Some(idf) = self.indexed_distance.get() {
+        if let Some(idf) = self.caches.indexed_distance.get() {
             return Ok(idf);
         }
         let built = IndexedFacetDistance::from_ref(self.base.geometry())?;
-        Ok(self.indexed_distance.get_or_init(|| built))
+        Ok(self.caches.indexed_distance.get_or_init(|| built))
     }
 
     /// Tests whether this lineal geometry intersects `g` (`PreparedLineString::intersects`).
@@ -233,7 +253,7 @@ impl<'a> PreparedLineString<'a> {
     /// Tests `disjoint(self, g)` for a borrowed [`GeometryRef`].
     #[inline]
     pub fn disjoint_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        self.base.disjoint_ref(g)
+        Ok(!self.intersects_ref(g)?)
     }
 
     /// Tests `overlaps(self, g)`.

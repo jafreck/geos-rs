@@ -1098,6 +1098,27 @@ pub struct TemplateSTRtreeItems<'a, T, B: BoundsTraits = EnvelopeTraits> {
     pos: usize,
 }
 
+impl<T, B: BoundsTraits> Clone for TemplateSTRtreeItems<'_, T, B> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self {
+            slice: self.slice,
+            pos: self.pos,
+        }
+    }
+}
+
+impl<T, B: BoundsTraits> std::fmt::Debug for TemplateSTRtreeItems<'_, T, B> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TemplateSTRtreeItems")
+            .field(
+                "remaining_nodes",
+                &self.slice.len().saturating_sub(self.pos),
+            )
+            .finish()
+    }
+}
+
 impl<'a, T, B: BoundsTraits> Iterator for TemplateSTRtreeItems<'a, T, B> {
     type Item = &'a T;
 

@@ -6,6 +6,7 @@ pub mod buffer;
 pub mod context;
 pub mod distance;
 pub mod geom_ops;
+mod geometry_methods;
 pub mod io;
 pub mod overlay;
 pub mod predicates;

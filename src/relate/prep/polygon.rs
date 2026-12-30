@@ -21,8 +21,27 @@ use crate::noding::{
     FastSegmentSetIntersectionFinder, SegmentIntersectionDetector, SegmentStringUtil,
 };
 
-use crate::relate::prep::basic::BasicPreparedGeometry;
-use crate::relate::prep::PreparedGeometryOps;
+use crate::relate::prep::basic::{BasicPreparedCaches, BasicPreparedGeometry};
+use crate::relate::prep::{CacheSlot, PreparedGeometryOps};
+
+#[derive(Debug, Default)]
+pub(crate) struct PreparedPolygonCaches {
+    seg_int_finder: OnceLock<FastSegmentSetIntersectionFinder>,
+    simple_locator_used: AtomicBool,
+    indexed_pt_locator: OnceLock<IndexedPointInAreaLocator>,
+    indexed_distance: OnceLock<IndexedFacetDistance>,
+}
+
+impl Clone for PreparedPolygonCaches {
+    fn clone(&self) -> Self {
+        Self {
+            seg_int_finder: self.seg_int_finder.clone(),
+            simple_locator_used: AtomicBool::new(self.simple_locator_used.load(Ordering::Acquire)),
+            indexed_pt_locator: self.indexed_pt_locator.clone(),
+            indexed_distance: self.indexed_distance.clone(),
+        }
+    }
+}
 
 // ============================================================================
 // PolygonPointLocator (first-use simple, subsequent-use indexed)
@@ -68,27 +87,11 @@ impl PointOnGeometryLocator for PolygonPointLocator<'_> {
 /// - indexed branch-and-bound facet distance ([`IndexedFacetDistance`]);
 /// - prepared [`crate::relate::relateng::engine::RelateNG`] fallback when boundary topology
 ///   must be resolved completely.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PreparedPolygon<'a> {
     base: BasicPreparedGeometry<'a>,
     is_rectangle: bool,
-    seg_int_finder: OnceLock<FastSegmentSetIntersectionFinder>,
-    simple_locator_used: AtomicBool,
-    indexed_pt_locator: OnceLock<IndexedPointInAreaLocator>,
-    indexed_distance: OnceLock<IndexedFacetDistance>,
-}
-
-impl Clone for PreparedPolygon<'_> {
-    fn clone(&self) -> Self {
-        Self {
-            base: self.base.clone(),
-            is_rectangle: self.is_rectangle,
-            seg_int_finder: self.seg_int_finder.clone(),
-            simple_locator_used: AtomicBool::new(self.simple_locator_used.load(Ordering::Acquire)),
-            indexed_pt_locator: self.indexed_pt_locator.clone(),
-            indexed_distance: self.indexed_distance.clone(),
-        }
-    }
+    caches: CacheSlot<'a, PreparedPolygonCaches>,
 }
 
 impl<'a> PreparedPolygon<'a> {
@@ -107,11 +110,26 @@ impl<'a> PreparedPolygon<'a> {
         Ok(Self {
             base: BasicPreparedGeometry::from_ref(geom),
             is_rectangle,
-            seg_int_finder: OnceLock::new(),
-            simple_locator_used: AtomicBool::new(false),
-            indexed_pt_locator: OnceLock::new(),
-            indexed_distance: OnceLock::new(),
+            caches: CacheSlot::Inline(PreparedPolygonCaches::default()),
         })
+    }
+
+    pub(crate) fn from_ref_with_cache(
+        geom: GeometryRef<'a>,
+        is_rectangle: bool,
+        representative_pts: &'a [CoordinateXY],
+        base_caches: &'a BasicPreparedCaches,
+        caches: &'a PreparedPolygonCaches,
+    ) -> Self {
+        Self {
+            base: BasicPreparedGeometry::from_ref_with_cache(geom, representative_pts, base_caches),
+            is_rectangle,
+            caches: CacheSlot::Borrowed(caches),
+        }
+    }
+
+    pub(crate) fn clone_caches(&self) -> PreparedPolygonCaches {
+        (*self.caches).clone()
     }
 
     /// Returns the underlying [`BasicPreparedGeometry`].
@@ -141,7 +159,7 @@ impl<'a> PreparedPolygon<'a> {
     /// Returns the lazily built [`FastSegmentSetIntersectionFinder`] indexing all
     /// ring segments of this polygonal geometry (`getIntersectionFinder`).
     pub fn intersection_finder(&self) -> &FastSegmentSetIntersectionFinder {
-        self.seg_int_finder.get_or_init(|| {
+        self.caches.seg_int_finder.get_or_init(|| {
             let seg_strings = SegmentStringUtil::extract_segment_strings(self.base.geometry());
             FastSegmentSetIntersectionFinder::from_owned(seg_strings)
         })
@@ -153,17 +171,17 @@ impl<'a> PreparedPolygon<'a> {
     /// [`IndexedPointInAreaLocator`] on the second and all subsequent calls, matching
     /// GEOS `PreparedPolygon::getPointLocator`.
     pub fn point_locator(&self) -> GeosResult<PolygonPointLocator<'_>> {
-        if let Some(indexed) = self.indexed_pt_locator.get() {
+        if let Some(indexed) = self.caches.indexed_pt_locator.get() {
             return Ok(PolygonPointLocator::Indexed(indexed));
         }
-        if !self.simple_locator_used.swap(true, Ordering::AcqRel) {
+        if !self.caches.simple_locator_used.swap(true, Ordering::AcqRel) {
             return Ok(PolygonPointLocator::Simple(
                 SimplePointInAreaLocator::from_ref(self.base.geometry()),
             ));
         }
         let built = IndexedPointInAreaLocator::from_ref(self.base.geometry())?;
         Ok(PolygonPointLocator::Indexed(
-            self.indexed_pt_locator.get_or_init(|| built),
+            self.caches.indexed_pt_locator.get_or_init(|| built),
         ))
     }
 
@@ -175,7 +193,7 @@ impl<'a> PreparedPolygon<'a> {
 
     #[inline]
     fn locate_xy_unchecked_env(&self, x: f64, y: f64) -> GeosResult<Location> {
-        if let Some(indexed) = self.indexed_pt_locator.get() {
+        if let Some(indexed) = self.caches.indexed_pt_locator.get() {
             return Ok(indexed.locate_xy_unchecked_env(x, y));
         }
         Ok(self.point_locator()?.locate(&CoordinateXY::new(x, y)))
@@ -184,11 +202,11 @@ impl<'a> PreparedPolygon<'a> {
     /// Returns the lazily built [`IndexedFacetDistance`] tree indexing all ring facets
     /// of this polygonal geometry (`getIndexedFacetDistance`).
     pub fn indexed_facet_distance(&self) -> GeosResult<&IndexedFacetDistance> {
-        if let Some(idf) = self.indexed_distance.get() {
+        if let Some(idf) = self.caches.indexed_distance.get() {
             return Ok(idf);
         }
         let built = IndexedFacetDistance::from_ref(self.base.geometry())?;
-        Ok(self.indexed_distance.get_or_init(|| built))
+        Ok(self.caches.indexed_distance.get_or_init(|| built))
     }
 
     /// Tests whether this polygon contains `g` (`PreparedPolygon::contains`).
@@ -414,7 +432,7 @@ impl<'a> PreparedPolygon<'a> {
     /// Tests `disjoint(self, g)` for a borrowed [`GeometryRef`].
     #[inline]
     pub fn disjoint_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        self.base.disjoint_ref(g)
+        Ok(!self.intersects_ref(g)?)
     }
 
     /// Tests `overlaps(self, g)`.
