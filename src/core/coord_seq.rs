@@ -1462,9 +1462,9 @@ impl CoordinateSequence {
         Some(min_idx)
     }
 
-    /// Returns the index of the minimum coordinate, or [`NO_COORD_INDEX`] if empty.
+    /// Returns the index of the minimum coordinate, or `NO_COORD_INDEX` (`usize::MAX`) if empty.
     #[inline]
-    pub fn min_coordinate_index_or_sentinel(&self) -> usize {
+    pub(crate) fn min_coordinate_index_or_sentinel(&self) -> usize {
         self.min_coordinate_index().unwrap_or(NO_COORD_INDEX)
     }
 
@@ -1483,9 +1483,9 @@ impl CoordinateSequence {
         (0..self.len()).find(|&i| coord.equals_2d(&self.get_xy(i)))
     }
 
-    /// Returns the first index whose coordinate is 2D-equal to `coord`, or [`NO_COORD_INDEX`].
+    /// Returns the first index whose coordinate is 2D-equal to `coord`, or `NO_COORD_INDEX`.
     #[inline]
-    pub fn index_of_or_sentinel(&self, coord: &impl Coord) -> usize {
+    pub(crate) fn index_of_or_sentinel(&self, coord: &impl Coord) -> usize {
         self.index_of(coord).unwrap_or(NO_COORD_INDEX)
     }
 
@@ -1594,6 +1594,13 @@ impl CoordinateSequence {
             }
         }
         1
+    }
+
+    /// Returns `true` if this closed ring sequence is oriented counter-clockwise (CCW).
+    #[inline]
+    #[must_use]
+    pub fn is_ccw(&self) -> bool {
+        crate::core::Orientation::is_ccw(self)
     }
 
     /// Reverses coordinate order in place (`CoordinateSequence::reverse`).
@@ -1770,9 +1777,9 @@ impl CoordinateSequence {
         }
     }
 
-    /// Applies a read-only [`CoordinateFilter`], dispatching on `self.coordinate_type()`
+    /// Applies a read-only `CoordinateFilter`, dispatching on `self.coordinate_type()`
     /// and respecting `filter.is_done()`.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         match self.coordinate_type() {
             CoordinateType::XY => {
                 for c in self.iter_xy() {
@@ -1809,12 +1816,12 @@ impl CoordinateSequence {
         }
     }
 
-    /// Applies a read-write [`CoordinateMutator`], dispatching on `self.coordinate_type()`
+    /// Applies a read-write `CoordinateMutator`, dispatching on `self.coordinate_type()`
     /// and respecting `filter.is_done()`.
     ///
     /// For Z-bearing sequences (`XYZ`, `XYZM`), resets `has_dim` so `has_z()` re-checks
     /// whether Z values remain present (matching GEOS trac #435).
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         let n = self.len();
         match self.coordinate_type() {
             CoordinateType::XY => {
@@ -1864,8 +1871,8 @@ impl CoordinateSequence {
         }
     }
 
-    /// Applies a read-only [`CoordinateSequenceFilter`] to every index of `self`.
-    pub fn apply_seq_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    /// Applies a read-only `CoordinateSequenceFilter` to every index of `self`.
+    pub(crate) fn apply_seq_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for i in 0..self.len() {
             if filter.is_done() {
                 break;
@@ -1874,8 +1881,8 @@ impl CoordinateSequence {
         }
     }
 
-    /// Applies a read-write [`CoordinateSequenceFilter`] to every index of `self`.
-    pub fn apply_seq_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    /// Applies a read-write `CoordinateSequenceFilter` to every index of `self`.
+    pub(crate) fn apply_seq_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for i in 0..self.len() {
             if filter.is_done() {
                 break;

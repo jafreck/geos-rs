@@ -2,10 +2,9 @@
 //! checks for the `geos-oracle-v1` NDJSON protocol.
 
 use geos_rs::geom::Geometry;
-use geos_rs::io::json::{JsonNumber, JsonObject, JsonValue};
 use geos_rs::io::WktWriter;
-use geos_rs::valid::IsValidOp;
 
+use crate::json::{JsonNumber, JsonObject, JsonValue};
 use crate::protocol::{Request, Response};
 
 /// Canonical WKT rounding precision required by the `geos-oracle-v1` contract.
@@ -164,7 +163,7 @@ pub fn check_output_valid(geom: &Geometry) -> bool {
     if geom.has_curved_types() {
         return true;
     }
-    IsValidOp::check_valid(geom).unwrap_or(false)
+    geom.is_valid().unwrap_or(false)
 }
 
 /// Builds a `kind: "geometry"` [`Response`] for `req` and `geom`, applying op-specific
@@ -182,7 +181,7 @@ pub fn geometry_response(req: &Request, geom: &Geometry) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use geos_rs::core::CoordinateXY;
+    use geos_rs::coord::CoordinateXY;
     use geos_rs::geom::GeometryFactory;
     use geos_rs::io::WktReader;
 

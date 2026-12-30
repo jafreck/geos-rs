@@ -13,6 +13,11 @@ keywords = ["geos", "geometry", "gis", "spatial", "wkt"]
 categories = ["science::geo", "algorithms", "wasm"]
 exclude = ["/.gitignore", "/crates/", "/.github/", "/benchmarks/"]
 
+[features]
+# Private feature enabling crate-internal JSON parser/serializer access for the
+# workspace-local oracle runner binary without duplicating source code.
+__internal_json = []
+
 [workspace]
 resolver = "2"
 members = [

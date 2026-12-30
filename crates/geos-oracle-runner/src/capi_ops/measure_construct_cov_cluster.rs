@@ -17,11 +17,10 @@
 //! `cluster_geometry_distance`, `cluster_envelope_intersects`,
 //! `cluster_envelope_distance`, `strtree_scenario`.
 
-use geos_rs::core::{GeosError, GeosResult};
+use geos_rs::capi::{self, make_valid_method_from_i32};
 use geos_rs::geom::Geometry;
-use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
-    self, make_valid_method_from_i32, ClusterInfo, CoverageCleanParams, CoverageEdgeType,
+    ClusterInfo, CoverageCleanParams, CoverageEdgeType, GeosError, GeosResult,
     HausdorffDistanceResult, MakeValidMethod, MakeValidParams, OverlapMergeStrategy,
     PolygonHullParameterMode,
 };
@@ -29,8 +28,8 @@ use geos_rs::{
 use crate::format::{
     encode_f64, encode_f64_array, format_wkt_normalized, format_wkt_raw, geometry_response,
 };
-use crate::helpers::minimum_spanning_tree_summary;
-use crate::helpers::strtree_scenario;
+use crate::helpers::{minimum_spanning_tree_summary, strtree_scenario};
+use crate::json::{JsonObject, JsonValue};
 use crate::protocol::{InputFormat, Request, Response};
 
 /// Dispatches a measurement, construction, coverage, clustering, or STRtree C-API operation.
@@ -306,14 +305,14 @@ fn parse_usize_array_param(req: &Request, key: &str) -> GeosResult<Vec<usize>> {
 fn op_distance_indexed(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let d = geos_rs::distance_indexed(&a, &b)?;
+    let d = capi::distance_indexed(&a, &b)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
 fn op_nearest_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let coords = geos_rs::nearest_points(&a, &b).and_then(|seq| {
+    let coords = capi::nearest_points(&a, &b).and_then(|seq| {
         (seq.len() >= 2).then(|| {
             let p0 = seq.get_xy(0);
             let p1 = seq.get_xy(1);
@@ -329,14 +328,14 @@ fn op_nearest_points(req: &Request) -> GeosResult<Response> {
 fn op_hausdorff_distance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let d = geos_rs::hausdorff_distance(&a, &b)?;
+    let d = capi::hausdorff_distance(&a, &b)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
 fn op_frechet_distance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let d = geos_rs::frechet_distance(&a, &b)?;
+    let d = capi::frechet_distance(&a, &b)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
@@ -344,7 +343,7 @@ fn op_hausdorff_distance_densify(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let frac = req.require_param_f64("densifyFrac")?;
-    let d = geos_rs::hausdorff_distance_densify(&a, &b, frac)?;
+    let d = capi::hausdorff_distance_densify(&a, &b, frac)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
@@ -352,14 +351,14 @@ fn op_frechet_distance_densify(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let frac = req.require_param_f64("densifyFrac")?;
-    let d = geos_rs::frechet_distance_densify(&a, &b, frac)?;
+    let d = capi::frechet_distance_densify(&a, &b, frac)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
 fn op_hausdorff_distance_with_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let res = geos_rs::hausdorff_distance_with_points(&a, &b)?;
+    let res = capi::hausdorff_distance_with_points(&a, &b)?;
     Ok(format_hausdorff_with_points(req, res))
 }
 
@@ -367,8 +366,8 @@ fn op_hausdorff_distance_densify_with_points(req: &Request) -> GeosResult<Respon
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let res = match req.param_f64("densifyFrac")? {
-        Some(frac) => geos_rs::hausdorff_distance_densify_with_points(&a, &b, frac)?,
-        None => geos_rs::hausdorff_distance_with_points(&a, &b)?,
+        Some(frac) => capi::hausdorff_distance_densify_with_points(&a, &b, frac)?,
+        None => capi::hausdorff_distance_with_points(&a, &b)?,
     };
     Ok(format_hausdorff_with_points(req, res))
 }
@@ -376,28 +375,28 @@ fn op_hausdorff_distance_densify_with_points(req: &Request) -> GeosResult<Respon
 fn op_project(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let d = geos_rs::project(&a, &b)?;
+    let d = capi::project(&a, &b)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
 fn op_project_normalized(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let d = geos_rs::project_normalized(&a, &b)?;
+    let d = capi::project_normalized(&a, &b)?;
     Ok(Response::number(req.id.clone(), d))
 }
 
 fn op_interpolate(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let distance = req.require_param_f64("distance")?;
-    let out = geos_rs::interpolate(&a, distance)?;
+    let out = capi::interpolate(&a, distance)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_interpolate_normalized(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let fraction = req.require_param_f64("fraction")?;
-    let out = geos_rs::interpolate_normalized(&a, fraction)?;
+    let out = capi::interpolate_normalized(&a, fraction)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -405,20 +404,20 @@ fn op_line_substring(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let start_fraction = req.require_param_f64("startFraction")?;
     let end_fraction = req.require_param_f64("endFraction")?;
-    let out = geos_rs::line_substring(&a, start_fraction, end_fraction)?;
+    let out = capi::line_substring(&a, start_fraction, end_fraction)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_is_valid_reason(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let reason = geos_rs::is_valid_reason(&a)?;
+    let reason = capi::is_valid_reason(&a)?;
     Ok(Response::string(req.id.clone(), reason))
 }
 
 fn op_is_valid_detail(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let allow = req.param_bool_or("allowSelfTouchingRingFormingHole", false)?;
-    let detail = geos_rs::is_valid_detail(&a, allow)?;
+    let detail = capi::is_valid_detail(&a, allow)?;
 
     let mut obj = JsonObject::with_capacity(3);
     obj.insert("valid", JsonValue::Bool(detail.valid));
@@ -442,7 +441,7 @@ fn op_is_valid_detail(req: &Request) -> GeosResult<Response> {
 fn op_is_simple_detail(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let find_all = req.param_bool_or("findAllLocations", true)?;
-    let detail = geos_rs::is_simple_detail(&a, find_all)?;
+    let detail = capi::is_simple_detail(&a, find_all)?;
 
     let mut obj = JsonObject::with_capacity(2);
     obj.insert("simple", JsonValue::Bool(detail.simple));
@@ -463,7 +462,7 @@ fn op_make_valid_params(req: &Request) -> GeosResult<Response> {
     let params = MakeValidParams::new()
         .with_method(method)
         .with_keep_collapsed(keep_collapsed);
-    let out = geos_rs::make_valid_with_params(&a, params)?;
+    let out = capi::make_valid_with_params(&a, params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -471,7 +470,7 @@ fn op_concave_hull(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let ratio = req.require_param_f64("ratio")?;
     let allow_holes = req.param_bool_or("allowHoles", false)?;
-    let out = geos_rs::concave_hull(&a, ratio, allow_holes)?;
+    let out = capi::concave_hull(&a, ratio, allow_holes)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -479,7 +478,7 @@ fn op_concave_hull_by_length(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let length = req.require_param_f64("length")?;
     let allow_holes = req.param_bool_or("allowHoles", false)?;
-    let out = geos_rs::concave_hull_by_length(&a, length, allow_holes)?;
+    let out = capi::concave_hull_by_length(&a, length, allow_holes)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -488,7 +487,7 @@ fn op_concave_hull_of_polygons(req: &Request) -> GeosResult<Response> {
     let length_ratio = req.require_param_f64("lengthRatio")?;
     let is_tight = req.param_bool_or("isTight", false)?;
     let is_holes_allowed = req.param_bool_or("isHolesAllowed", false)?;
-    let out = geos_rs::concave_hull_of_polygons(&a, length_ratio, is_tight, is_holes_allowed)?;
+    let out = capi::concave_hull_of_polygons(&a, length_ratio, is_tight, is_holes_allowed)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -498,21 +497,21 @@ fn op_polygon_hull_simplify(req: &Request) -> GeosResult<Response> {
     let mode = parse_optional_polygon_hull_mode(req)?;
     let param = req.require_param_f64("param")?;
     let out = match mode {
-        Some(m) => geos_rs::polygon_hull_simplify_mode(&a, is_outer, m, param)?,
-        None => geos_rs::polygon_hull_simplify(&a, is_outer, param)?,
+        Some(m) => capi::polygon_hull_simplify_mode(&a, is_outer, m, param)?,
+        None => capi::polygon_hull_simplify(&a, is_outer, param)?,
     };
     Ok(geometry_response(req, &out))
 }
 
 fn op_minimum_rotated_rectangle(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::minimum_rotated_rectangle(&a)?;
+    let out = capi::minimum_rotated_rectangle(&a)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_minimum_bounding_circle(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let mbc = geos_rs::minimum_bounding_circle(&a)?;
+    let mbc = capi::minimum_bounding_circle(&a)?;
 
     let mut obj = JsonObject::with_capacity(3);
     obj.insert("radius", encode_f64(mbc.radius));
@@ -529,14 +528,14 @@ fn op_minimum_bounding_circle(req: &Request) -> GeosResult<Response> {
 
 fn op_minimum_width(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::minimum_width(&a)?;
+    let out = capi::minimum_width(&a)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_maximum_inscribed_circle(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let out = geos_rs::maximum_inscribed_circle(&a, tolerance)?;
+    let out = capi::maximum_inscribed_circle(&a, tolerance)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -544,7 +543,7 @@ fn op_largest_empty_circle(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b_opt()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let out = geos_rs::largest_empty_circle(&a, b.as_ref(), tolerance)?;
+    let out = capi::largest_empty_circle(&a, b.as_ref(), tolerance)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -552,15 +551,15 @@ fn op_hilbert_code(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let level = req.param_u32_or("level", 16)?;
-    let code = geos_rs::hilbert_code(&a, &b, level)?;
+    let code = capi::hilbert_code(&a, &b, level)?;
     Ok(Response::uint(req.id.clone(), u64::from(code)))
 }
 
 fn op_morton_code(req: &Request) -> GeosResult<Response> {
     let x = req.require_param_u32("x")?;
     let y = req.require_param_u32("y")?;
-    let code = geos_rs::morton_encode(x as i32, y as i32);
-    let decoded = geos_rs::morton_decode(code);
+    let code = capi::morton_encode(x as i32, y as i32);
+    let decoded = capi::morton_decode(code);
 
     let mut obj = JsonObject::with_capacity(3);
     obj.insert("code", JsonValue::from(u64::from(code)));
@@ -616,13 +615,13 @@ fn op_delaunay_triangulation(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.param_f64_or("tolerance", 0.0)?;
     let only_edges = req.param_bool_or("onlyEdges", false)?;
-    let out = geos_rs::delaunay_triangulation(&a, tolerance, only_edges)?;
+    let out = capi::delaunay_triangulation(&a, tolerance, only_edges)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_constrained_delaunay_triangulation(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::constrained_delaunay_triangulation(&a)?;
+    let out = capi::constrained_delaunay_triangulation(&a)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -632,14 +631,14 @@ fn op_voronoi_diagram(req: &Request) -> GeosResult<Response> {
     let tolerance = req.param_f64_or("tolerance", 0.0)?;
     let only_edges = req.param_bool_or("onlyEdges", false)?;
     let preserve_order = req.param_bool_or("preserveOrder", false)?;
-    let out = geos_rs::voronoi_diagram(&a, b.as_ref(), tolerance, only_edges, preserve_order)?;
+    let out = capi::voronoi_diagram(&a, b.as_ref(), tolerance, only_edges, preserve_order)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_coverage_is_valid(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let gap_width = req.param_f64_or("gapWidth", 0.0)?;
-    let res = geos_rs::coverage_is_valid(&a, gap_width)?;
+    let res = capi::coverage_is_valid(&a, gap_width)?;
 
     let mut obj = JsonObject::with_capacity(2);
     obj.insert("valid", JsonValue::Bool(res.valid));
@@ -652,7 +651,7 @@ fn op_coverage_is_valid(req: &Request) -> GeosResult<Response> {
 
 fn op_coverage_union(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::coverage_union(&a)?;
+    let out = capi::coverage_union(&a)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -660,14 +659,14 @@ fn op_coverage_simplify_vw(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let tolerance = req.require_param_f64("tolerance")?;
     let preserve_boundary = parse_preserve_boundary(req)?;
-    let out = geos_rs::coverage_simplify_vw(&a, tolerance, preserve_boundary)?;
+    let out = capi::coverage_simplify_vw(&a, tolerance, preserve_boundary)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_coverage_edges(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let edge_type = parse_coverage_edge_type(req)?;
-    let out = geos_rs::coverage_edges(&a, edge_type)?;
+    let out = capi::coverage_edges(&a, edge_type)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -683,7 +682,7 @@ fn op_coverage_clean(req: &Request) -> GeosResult<Response> {
     if let Some(strategy) = parse_optional_overlap_merge_strategy(req)? {
         params.set_overlap_merge_strategy(strategy);
     }
-    let out = geos_rs::coverage_clean_with_params(&a, &params)?;
+    let out = capi::coverage_clean_with_params(&a, &params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -692,10 +691,10 @@ fn op_cluster_dbscan(req: &Request) -> GeosResult<Response> {
     let min_points = req.require_param_u32("minPoints")? as usize;
     let info = if req.a.is_some() {
         let a = req.parse_geom_a()?;
-        geos_rs::cluster_dbscan(&a, eps, min_points)?
+        capi::cluster_dbscan(&a, eps, min_points)?
     } else {
         let geoms = req.parse_geoms()?;
-        geos_rs::cluster_dbscan_slice(&geoms, eps, min_points)?
+        capi::cluster_dbscan_slice(&geoms, eps, min_points)?
     };
     Ok(format_cluster_info(req, &info))
 }
@@ -703,10 +702,10 @@ fn op_cluster_dbscan(req: &Request) -> GeosResult<Response> {
 fn op_cluster_geometry_intersects(req: &Request) -> GeosResult<Response> {
     let info = if req.a.is_some() {
         let a = req.parse_geom_a()?;
-        geos_rs::cluster_geometry_intersects(&a)?
+        capi::cluster_geometry_intersects(&a)?
     } else {
         let geoms = req.parse_geoms()?;
-        geos_rs::cluster_geometry_intersects_slice(&geoms)?
+        capi::cluster_geometry_intersects_slice(&geoms)?
     };
     Ok(format_cluster_info(req, &info))
 }
@@ -718,10 +717,10 @@ fn op_cluster_geometry_distance(req: &Request) -> GeosResult<Response> {
     };
     let info = if req.a.is_some() {
         let a = req.parse_geom_a()?;
-        geos_rs::cluster_geometry_distance(&a, tolerance)?
+        capi::cluster_geometry_distance(&a, tolerance)?
     } else {
         let geoms = req.parse_geoms()?;
-        geos_rs::cluster_geometry_distance_slice(&geoms, tolerance)?
+        capi::cluster_geometry_distance_slice(&geoms, tolerance)?
     };
     Ok(format_cluster_info(req, &info))
 }
@@ -729,10 +728,10 @@ fn op_cluster_geometry_distance(req: &Request) -> GeosResult<Response> {
 fn op_cluster_envelope_intersects(req: &Request) -> GeosResult<Response> {
     let info = if req.a.is_some() {
         let a = req.parse_geom_a()?;
-        geos_rs::cluster_envelope_intersects(&a)?
+        capi::cluster_envelope_intersects(&a)?
     } else {
         let geoms = req.parse_geoms()?;
-        geos_rs::cluster_envelope_intersects_slice(&geoms)?
+        capi::cluster_envelope_intersects_slice(&geoms)?
     };
     Ok(format_cluster_info(req, &info))
 }
@@ -744,10 +743,10 @@ fn op_cluster_envelope_distance(req: &Request) -> GeosResult<Response> {
     };
     let info = if req.a.is_some() {
         let a = req.parse_geom_a()?;
-        geos_rs::cluster_envelope_distance(&a, tolerance)?
+        capi::cluster_envelope_distance(&a, tolerance)?
     } else {
         let geoms = req.parse_geoms()?;
-        geos_rs::cluster_envelope_distance_slice(&geoms, tolerance)?
+        capi::cluster_envelope_distance_slice(&geoms, tolerance)?
     };
     Ok(format_cluster_info(req, &info))
 }
@@ -808,7 +807,7 @@ fn op_strtree_scenario(req: &Request) -> GeosResult<Response> {
 
 #[cfg(test)]
 mod tests {
-    use geos_rs::io::json::JsonValue;
+    use crate::json::JsonValue;
 
     use crate::capi_ops::try_dispatch;
     use crate::protocol::parse_request_line;

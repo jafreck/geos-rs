@@ -173,8 +173,9 @@ impl GeoJsonWriter {
         Ok(j.dump(indent))
     }
 
-    /// Encodes a [`Geometry`] into a [`JsonValue`] AST preserving GEOS key insertion order.
-    pub fn to_json_value(
+    /// Encodes a [`Geometry`] into a `JsonValue` AST preserving GEOS key insertion order.
+    #[allow(clippy::wrong_self_convention)]
+    pub(crate) fn to_json_value(
         &self,
         geometry: &Geometry,
         geojson_type: GeoJsonType,

@@ -9,12 +9,14 @@ mod helpers;
 mod protocol;
 mod xmltester_ops;
 
+use geos_rs::_internal_json as json;
+
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 
-use geos_rs::io::json::JsonValue;
+use crate::json::JsonValue;
 
 use crate::dispatch::process_ndjson_line_to_json;
 use crate::protocol::{Response, ORACLE_PROTOCOL_VERSION};
@@ -311,7 +313,7 @@ mod tests {
     use std::fmt::Write as _;
     use std::io::Cursor;
 
-    use geos_rs::io::json::parse_json;
+    use crate::json::parse_json;
     use geos_rs::io::{WkbWriter, WktReader};
 
     use super::*;

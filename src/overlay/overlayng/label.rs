@@ -581,6 +581,7 @@ impl OverlayLabel {
     }
 
     /// Returns a diagnostic string for this label oriented by `is_forward`.
+    #[allow(clippy::wrong_self_convention)]
     pub fn to_string_directed(&self, is_forward: bool) -> String {
         struct Directed<'a>(&'a OverlayLabel, bool);
         impl fmt::Display for Directed<'_> {

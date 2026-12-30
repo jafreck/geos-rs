@@ -3,12 +3,13 @@
 
 use std::fmt;
 
-use geos_rs::core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
+use geos_rs::coord::{PrecisionModel, PrecisionModelType};
 use geos_rs::geom::{Geometry, GeometryFactory};
-use geos_rs::io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
 use geos_rs::io::{GeoJsonReader, WkbReader, WktReader};
+use geos_rs::{GeosError, GeosResult};
 
 use crate::format::{encode_f64, encode_f64_array, sanitize_json_value};
+use crate::json::{parse_json, JsonNumber, JsonObject, JsonValue};
 
 /// Input serialization format selector for `geos-oracle-v1` requests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

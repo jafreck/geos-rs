@@ -33,8 +33,6 @@ use crate::geom::type_name::{
     MULTI_POLYGON_TYPE_NAME, MULTI_SURFACE_TYPE_NAME, POINT_TYPE_NAME, POLYGON_TYPE_NAME,
 };
 
-pub use crate::core::constants::{GEOS_JTS_PORT, GEOS_VERSION};
-
 /// Numeric geometry type identifiers matching `geos::geom::GeometryTypeId` (all 13 types).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
@@ -117,7 +115,8 @@ impl GeometryTypeId {
 
     /// Returns the canonical [`GeometrySortIndex`] for this type ID.
     #[inline]
-    pub const fn sort_index(self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         match self {
             Self::Point => GeometrySortIndex::Point,
             Self::MultiPoint => GeometrySortIndex::MultiPoint,
@@ -217,6 +216,7 @@ pub enum GeometrySortIndex {
 
 impl GeometrySortIndex {
     /// Returns the numeric sort index (`0..=12`).
+    #[allow(dead_code)]
     #[inline]
     pub const fn as_i32(self) -> i32 {
         self as i32
@@ -573,7 +573,8 @@ impl Geometry {
 
     /// Returns the [`GeometrySortIndex`] of this geometry.
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         self.as_ref().sort_index()
     }
 
@@ -849,12 +850,6 @@ impl Geometry {
         self.as_ref().equals_identical(other.as_geometry_ref())
     }
 
-    /// Compares this geometry against `other` (`-1`, `0`, or `1`), matching `Geometry::compareTo`.
-    #[inline]
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        self.as_ref().compare_to(other.as_ref())
-    }
-
     /// Compares this geometry against `other` returning a total [`Ordering`].
     #[inline]
     pub fn cmp_geom(&self, other: &(impl AsGeometryRef + ?Sized)) -> Ordering {
@@ -877,12 +872,12 @@ impl Geometry {
     // ------------------------------------------------------------------------
 
     /// Applies a read-only [`CoordinateFilter`] across all coordinates of this geometry.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.as_ref().apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`] across all coordinates and refreshes cached state.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         match self {
             Self::Point(g) => g.apply_rw(filter),
             Self::LineString(g) => g.apply_rw(filter),
@@ -921,12 +916,16 @@ impl Geometry {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] across all coordinate sequences.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] across all coordinate sequences.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         match self {
             Self::Point(g) => g.apply_sequence_rw(filter),
             Self::LineString(g) => g.apply_sequence_rw(filter),
@@ -1076,7 +1075,8 @@ impl<'a> GeometryRef<'a> {
 
     /// Returns the [`GeometrySortIndex`] of this geometry.
     #[inline]
-    pub const fn sort_index(self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
 
@@ -1573,15 +1573,6 @@ impl<'a> GeometryRef<'a> {
         }
     }
 
-    /// Compares this geometry against `other` (`-1`, `0`, or `1`).
-    pub fn compare_to(self, other: GeometryRef<'_>) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this geometry against `other` returning a total [`Ordering`].
     pub fn cmp_geom(self, other: GeometryRef<'_>) -> Ordering {
         match self.sort_index().cmp(&other.sort_index()) {
@@ -1616,7 +1607,7 @@ impl<'a> GeometryRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateFilter`] across all coordinates of this geometry.
-    pub fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         match self {
             Self::Point(g) => g.apply_ro(filter),
             Self::LineString(g) => g.apply_ro(filter),
@@ -1635,7 +1626,8 @@ impl<'a> GeometryRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] across all coordinate sequences.
-    pub fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::Point(g) => g.apply_sequence_ro(filter),
             Self::LineString(g) => g.apply_sequence_ro(filter),
@@ -2145,6 +2137,7 @@ fn cmp_f64_geos(a: f64, b: f64) -> Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::constants::{GEOS_JTS_PORT, GEOS_VERSION};
     use crate::core::Coordinate;
 
     fn assert_send_sync<T: Send + Sync>() {}
@@ -2299,8 +2292,8 @@ mod tests {
         // LineString and LinearRing are NOT equivalent classes
         assert!(!ls.equals_exact(&lr, 0.0));
         assert!(!ls.equals_identical(&lr));
-        assert_eq!(ls.compare_to(&lr), -1);
-        assert_eq!(pt.compare_to(&ls), -1);
+        assert_eq!(ls.cmp_geom(&lr), Ordering::Less);
+        assert_eq!(pt.cmp_geom(&ls), Ordering::Less);
 
         // check_not_geometry_collection
         assert!(pt.check_not_geometry_collection().is_ok());

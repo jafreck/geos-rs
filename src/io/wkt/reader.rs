@@ -77,7 +77,7 @@ impl WktReader {
     /// Parses a WKT string into a [`Geometry`].
     ///
     /// Returns [`GeosError::Parse`] on syntax errors, mismatched dimensions, trailing text,
-    /// or nesting exceeding [`MAX_PARSE_DEPTH`], and [`GeosError::IllegalArgument`] on
+    /// or nesting exceeding the maximum parse depth (100), and [`GeosError::IllegalArgument`] on
     /// structurally invalid geometries (e.g., unclosed rings when `fix_structure` is `false`).
     pub fn read(&self, well_known_text: &str) -> GeosResult<Geometry> {
         let mut tokenizer = StringTokenizer::new(well_known_text);

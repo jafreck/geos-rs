@@ -426,6 +426,7 @@ impl Label {
     }
 
     /// Converts `geom_index`'s location from an area location to a line location.
+    #[allow(clippy::wrong_self_convention)]
     #[inline]
     pub fn to_line(&mut self, geom_index: usize) {
         debug_assert!(geom_index < 2);

@@ -347,9 +347,9 @@ pub struct ClusterInfo {
 }
 
 impl ClusterInfo {
-    /// Wraps a [`Clusters`] partition into a [`ClusterInfo`].
+    /// Wraps a `Clusters` partition into a [`ClusterInfo`].
     #[inline]
-    pub const fn new(clusters: Clusters) -> Self {
+    pub(crate) const fn new(clusters: Clusters) -> Self {
         Self { clusters }
     }
 
@@ -403,25 +403,6 @@ impl ClusterInfo {
     /// Returns all clusters as owned vectors of input element indices in cluster ID order.
     pub fn cluster_groups(&self) -> Vec<Vec<usize>> {
         self.clusters.iter().map(<[usize]>::to_vec).collect()
-    }
-
-    /// Returns a reference to the underlying [`Clusters`] partition.
-    #[inline]
-    pub const fn as_clusters(&self) -> &Clusters {
-        &self.clusters
-    }
-
-    /// Consumes this wrapper and returns the underlying [`Clusters`] partition.
-    #[inline]
-    pub fn into_clusters(self) -> Clusters {
-        self.clusters
-    }
-}
-
-impl From<Clusters> for ClusterInfo {
-    #[inline]
-    fn from(clusters: Clusters) -> Self {
-        Self::new(clusters)
     }
 }
 
@@ -775,12 +756,6 @@ impl<T> StrTree<T> {
             query_item,
             &mut dist,
         )
-    }
-
-    /// Returns a reference to the underlying [`TemplateSTRtree`].
-    #[inline]
-    pub const fn as_inner(&self) -> &TemplateSTRtree<T> {
-        &self.inner
     }
 }
 

@@ -148,6 +148,7 @@ impl Rectangle {
 
     /// Converts this rectangle into a clockwise 2D [`LinearRing`]
     /// (`Rectangle::toLinearRing`).
+    #[allow(clippy::wrong_self_convention)]
     pub fn to_linear_ring(&self, factory: &GeometryFactory) -> GeosResult<LinearRing> {
         let seq = CoordinateSequence::from_xy(&[
             CoordinateXY::new(self.x_min, self.y_min),
@@ -160,6 +161,7 @@ impl Rectangle {
     }
 
     /// Converts this rectangle into a 2D [`Polygon`] (`Rectangle::toPolygon`).
+    #[allow(clippy::wrong_self_convention)]
     pub fn to_polygon(&self, factory: &GeometryFactory) -> GeosResult<Polygon> {
         let ring = self.to_linear_ring(factory)?;
         factory.create_polygon_shell(ring)

@@ -9,17 +9,16 @@
 //! `polygonizer_get_cut_edges`, `polygonize_valid`, `polygonize_full`, `buffer_params`,
 //! `offset_curve`.
 
-use geos_rs::core::{GeosError, GeosResult};
-use geos_rs::geom::Geometry;
-use geos_rs::io::json::{JsonObject, JsonValue};
-use geos_rs::{
+use geos_rs::capi::{
     self, boundary_node_rule_from_i32, end_cap_style_from_i32, join_style_from_i32,
-    BoundaryNodeRule, BufferParameters, EndCapStyle, JoinStyle, GEOS_PREC_KEEP_COLLAPSED,
-    GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
+    GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
 };
+use geos_rs::geom::Geometry;
+use geos_rs::{BoundaryNodeRule, BufferParameters, EndCapStyle, GeosError, GeosResult, JoinStyle};
 
 use crate::format::{encode_f64, encode_f64_array, format_wkt_normalized, geometry_response};
 use crate::helpers::{prepared_batch, prepared_suite};
+use crate::json::{JsonObject, JsonValue};
 use crate::protocol::{InputFormat, Request, Response};
 
 /// Upper bound on total grid cells (`nx * ny`) to guard against OOM-bomb requests.
@@ -205,7 +204,7 @@ fn parse_polygonize_inputs(req: &Request) -> GeosResult<Vec<Geometry>> {
 fn op_relate_matrix(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let mat = geos_rs::relate_string(&a, &b)?;
+    let mat = capi::relate_string(&a, &b)?;
     Ok(Response::string(req.id.clone(), mat))
 }
 
@@ -213,14 +212,14 @@ fn op_relate_boundary_node_rule(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let rule = parse_boundary_node_rule(req)?;
-    let mat = geos_rs::relate_boundary_node_rule_string(&a, &b, rule)?;
+    let mat = capi::relate_boundary_node_rule_string(&a, &b, rule)?;
     Ok(Response::string(req.id.clone(), mat))
 }
 
 fn op_relate_pattern_match(req: &Request) -> GeosResult<Response> {
     let mat = req.require_param_str("mat")?;
     let pat = req.require_param_str("pat")?;
-    let matched = geos_rs::relate_pattern_match(mat, pat)?;
+    let matched = capi::relate_pattern_match(mat, pat)?;
     Ok(Response::bool(req.id.clone(), matched))
 }
 
@@ -321,7 +320,7 @@ fn op_intersection_prec(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let out = geos_rs::intersection_prec(&a, &b, grid_size)?;
+    let out = capi::intersection_prec(&a, &b, grid_size)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -329,14 +328,14 @@ fn op_union_prec(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let out = geos_rs::union_prec(&a, &b, grid_size)?;
+    let out = capi::union_prec(&a, &b, grid_size)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_unary_union_prec(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let out = geos_rs::unary_union_prec(&a, grid_size)?;
+    let out = capi::unary_union_prec(&a, grid_size)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -344,7 +343,7 @@ fn op_difference_prec(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let out = geos_rs::difference_prec(&a, &b, grid_size)?;
+    let out = capi::difference_prec(&a, &b, grid_size)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -352,19 +351,19 @@ fn op_symdifference_prec(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let grid_size = req.require_param_f64("gridSize")?;
-    let out = geos_rs::sym_difference_prec(&a, &b, grid_size)?;
+    let out = capi::sym_difference_prec(&a, &b, grid_size)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_union_cascaded(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::union_cascaded(&a)?;
+    let out = capi::union_cascaded(&a)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_disjoint_subset_union(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::disjoint_subset_union(&a)?;
+    let out = capi::disjoint_subset_union(&a)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -417,7 +416,7 @@ fn op_set_precision(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let grid_size = req.require_param_f64("gridSize")?;
     let flags = parse_precision_flags(req)?;
-    let out = geos_rs::set_precision(&a, grid_size, flags)?;
+    let out = capi::set_precision(&a, grid_size, flags)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -425,13 +424,13 @@ fn op_snap(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let tolerance = req.require_param_f64("tolerance")?;
-    let out = geos_rs::snap(&a, &b, tolerance)?;
+    let out = capi::snap(&a, &b, tolerance)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_node(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::node(&a)?;
+    let out = capi::node(&a)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -441,7 +440,7 @@ fn op_clip_by_rect(req: &Request) -> GeosResult<Response> {
     let ymin = req.require_param_f64("ymin")?;
     let xmax = req.require_param_f64("xmax")?;
     let ymax = req.require_param_f64("ymax")?;
-    let out = geos_rs::clip_by_rect(&a, xmin, ymin, xmax, ymax)?;
+    let out = capi::clip_by_rect(&a, xmin, ymin, xmax, ymax)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -455,7 +454,7 @@ fn op_subdivide_by_grid(req: &Request) -> GeosResult<Response> {
     let ny = req.require_param_u32("ny")? as usize;
     check_grid_bounds(nx, ny)?;
     let include_exterior = req.param_bool_or("includeExterior", false)?;
-    let out = geos_rs::subdivide_by_grid(&a, xmin, ymin, xmax, ymax, nx, ny, include_exterior)?;
+    let out = capi::subdivide_by_grid(&a, xmin, ymin, xmax, ymax, nx, ny, include_exterior)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -468,7 +467,7 @@ fn op_grid_intersection_fractions(req: &Request) -> GeosResult<Response> {
     let nx = req.require_param_u32("nx")? as usize;
     let ny = req.require_param_u32("ny")? as usize;
     check_grid_bounds(nx, ny)?;
-    let fracs = geos_rs::grid_intersection_fractions_vec(&a, xmin, ymin, xmax, ymax, nx, ny)?;
+    let fracs = capi::grid_intersection_fractions_vec(&a, xmin, ymin, xmax, ymax, nx, ny)?;
     let vals: Vec<f64> = fracs.into_iter().map(f64::from).collect();
     Ok(Response::number_array(req.id.clone(), &vals))
 }
@@ -476,34 +475,34 @@ fn op_grid_intersection_fractions(req: &Request) -> GeosResult<Response> {
 fn op_shared_paths(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let out = geos_rs::shared_paths(&a, &b)?;
+    let out = capi::shared_paths(&a, &b)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_line_merge_directed(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
-    let out = geos_rs::line_merge_directed(&a)?;
+    let out = capi::line_merge_directed(&a)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_polygonize_capi(req: &Request) -> GeosResult<Response> {
     let geoms = parse_polygonize_inputs(req)?;
     let refs: Vec<&Geometry> = geoms.iter().collect();
-    let out = geos_rs::polygonize(&refs)?;
+    let out = capi::polygonize(&refs)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_polygonizer_get_cut_edges(req: &Request) -> GeosResult<Response> {
     let geoms = parse_polygonize_inputs(req)?;
     let refs: Vec<&Geometry> = geoms.iter().collect();
-    let out = geos_rs::polygonizer_get_cut_edges(&refs)?;
+    let out = capi::polygonizer_get_cut_edges(&refs)?;
     Ok(geometry_response(req, &out))
 }
 
 fn op_polygonize_valid(req: &Request) -> GeosResult<Response> {
     let geoms = parse_polygonize_inputs(req)?;
     let refs: Vec<&Geometry> = geoms.iter().collect();
-    let out = geos_rs::polygonize_valid(&refs)?;
+    let out = capi::polygonize_valid(&refs)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -516,7 +515,7 @@ fn op_polygonize_full(req: &Request) -> GeosResult<Response> {
             .create_geometry_collection(geoms)
             .into()
     };
-    let full = geos_rs::polygonize_full(&input)?;
+    let full = capi::polygonize_full(&input)?;
 
     let mut obj = JsonObject::with_capacity(4);
     obj.insert(
@@ -554,7 +553,7 @@ fn op_buffer_params(req: &Request) -> GeosResult<Response> {
     if let Some(ss) = req.param_bool("singleSided")? {
         params.set_single_sided(ss);
     }
-    let out = geos_rs::buffer_with_params(&a, distance, &params)?;
+    let out = capi::buffer_with_params(&a, distance, &params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -564,13 +563,13 @@ fn op_offset_curve(req: &Request) -> GeosResult<Response> {
     let quad_segs = req.param_i32_or("quadrantSegments", 8)?;
     let join_style = parse_optional_join_style(req)?.unwrap_or(JoinStyle::Round);
     let mitre_limit = req.param_f64_or("mitreLimit", 5.0)?;
-    let out = geos_rs::offset_curve(&a, width, quad_segs, join_style, mitre_limit)?;
+    let out = capi::offset_curve(&a, width, quad_segs, join_style, mitre_limit)?;
     Ok(geometry_response(req, &out))
 }
 
 #[cfg(test)]
 mod tests {
-    use geos_rs::io::json::JsonValue;
+    use crate::json::JsonValue;
 
     use crate::capi_ops::try_dispatch;
     use crate::protocol::parse_request_line;

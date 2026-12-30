@@ -219,7 +219,8 @@ impl MultiPoint {
 
     /// Returns [`GeometrySortIndex::MultiPoint`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::MultiPoint
     }
 
@@ -327,15 +328,6 @@ impl MultiPoint {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this `MultiPoint` to another (`-1`, `0`, or `1`).
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this `MultiPoint` to another returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -351,7 +343,7 @@ impl MultiPoint {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all component points.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for pt in &self.geometries {
             if filter.is_done() {
                 break;
@@ -361,7 +353,7 @@ impl MultiPoint {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all component points and refreshes the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for pt in &mut self.geometries {
             if filter.is_done() {
                 break;
@@ -380,7 +372,8 @@ impl MultiPoint {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component points.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for pt in &self.geometries {
             pt.apply_sequence_ro(filter);
             if filter.is_done() {
@@ -390,7 +383,10 @@ impl MultiPoint {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all component points.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         for pt in &mut self.geometries {
             pt.apply_sequence_rw(filter);
             if filter.is_done() {
@@ -637,7 +633,8 @@ impl MultiLineString {
 
     /// Returns [`GeometrySortIndex::MultiLineString`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::MultiLineString
     }
 
@@ -791,15 +788,6 @@ impl MultiLineString {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this `MultiLineString` to another (`-1`, `0`, or `1`).
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this `MultiLineString` to another returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -815,7 +803,7 @@ impl MultiLineString {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all component linestrings.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for ls in &self.geometries {
             if filter.is_done() {
                 break;
@@ -825,7 +813,7 @@ impl MultiLineString {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all component linestrings and refreshes the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for ls in &mut self.geometries {
             if filter.is_done() {
                 break;
@@ -844,7 +832,8 @@ impl MultiLineString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component linestrings.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for ls in &self.geometries {
             ls.apply_sequence_ro(filter);
             if filter.is_done() {
@@ -854,7 +843,10 @@ impl MultiLineString {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all component linestrings.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         for ls in &mut self.geometries {
             ls.apply_sequence_rw(filter);
             if filter.is_done() {
@@ -1090,7 +1082,8 @@ impl MultiPolygon {
 
     /// Returns [`GeometrySortIndex::MultiPolygon`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::MultiPolygon
     }
 
@@ -1218,15 +1211,6 @@ impl MultiPolygon {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this `MultiPolygon` to another (`-1`, `0`, or `1`).
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this `MultiPolygon` to another returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -1242,7 +1226,7 @@ impl MultiPolygon {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all component polygons.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for poly in &self.geometries {
             if filter.is_done() {
                 break;
@@ -1252,7 +1236,7 @@ impl MultiPolygon {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all component polygons and refreshes the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for poly in &mut self.geometries {
             if filter.is_done() {
                 break;
@@ -1271,7 +1255,8 @@ impl MultiPolygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component polygons.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for poly in &self.geometries {
             poly.apply_sequence_ro(filter);
             if filter.is_done() {
@@ -1281,7 +1266,10 @@ impl MultiPolygon {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all component polygons.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         for poly in &mut self.geometries {
             poly.apply_sequence_rw(filter);
             if filter.is_done() {
@@ -1568,7 +1556,8 @@ impl GeometryCollection {
 
     /// Returns [`GeometrySortIndex::GeometryCollection`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::GeometryCollection
     }
 
@@ -1696,15 +1685,6 @@ impl GeometryCollection {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this `GeometryCollection` to another (`-1`, `0`, or `1`).
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this `GeometryCollection` to another returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -1720,7 +1700,7 @@ impl GeometryCollection {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all component geometries.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for g in &self.geometries {
             if filter.is_done() {
                 break;
@@ -1730,7 +1710,7 @@ impl GeometryCollection {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all component geometries and refreshes cached state.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for g in &mut self.geometries {
             if filter.is_done() {
                 break;
@@ -1749,7 +1729,8 @@ impl GeometryCollection {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component geometries.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for g in &self.geometries {
             g.apply_sequence_ro(filter);
             if filter.is_done() {
@@ -1759,7 +1740,10 @@ impl GeometryCollection {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all component geometries.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         for g in &mut self.geometries {
             g.apply_sequence_rw(filter);
             if filter.is_done() {
@@ -1872,7 +1856,7 @@ mod tests {
         assert_eq!(mp_empty.num_geometries(), 0);
         assert_eq!(mp_empty.dimension(), Dimension::P);
         assert!(!mp_empty_el.equals_identical(&mp_empty));
-        assert_eq!(mp_empty_el.compare_to(&mp_empty), 0);
+        assert_eq!(mp_empty_el.cmp_geom(&mp_empty), Ordering::Equal);
 
         // Type validation on from_geometries
         let ls = gf.create_empty_line_string(false, false);

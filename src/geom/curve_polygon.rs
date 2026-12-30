@@ -235,7 +235,8 @@ impl CurvePolygon {
 
     /// Returns [`GeometrySortIndex::CurvePolygon`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::CurvePolygon
     }
 
@@ -412,15 +413,6 @@ impl CurvePolygon {
             .all(|(h1, h2)| h1.equals_identical(h2))
     }
 
-    /// Compares this curve polygon against `other` (`-1`, `0`, or `1`), matching `Surface::compareToSameClass`.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this curve polygon against `other` returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -454,7 +446,7 @@ impl CurvePolygon {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to shell and all holes.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.exterior_ring().apply_ro(filter);
         for hole in self.interior_rings() {
             if filter.is_done() {
@@ -465,7 +457,7 @@ impl CurvePolygon {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to shell and all holes.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         self.rings.exterior_ring_mut().apply_rw(filter);
         for hole in self.rings.interior_rings_mut() {
             if filter.is_done() {
@@ -484,7 +476,8 @@ impl CurvePolygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.exterior_ring().apply_sequence_ro(filter);
         for hole in self.interior_rings() {
             if filter.is_done() {
@@ -495,7 +488,10 @@ impl CurvePolygon {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to shell and all holes.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         self.rings.exterior_ring_mut().apply_sequence_rw(filter);
         for hole in self.rings.interior_rings_mut() {
             if filter.is_done() {

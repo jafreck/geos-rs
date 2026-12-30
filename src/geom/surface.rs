@@ -256,7 +256,8 @@ impl Surface {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         self.as_ref().sort_index()
     }
 
@@ -356,12 +357,6 @@ impl Surface {
         self.as_ref().equals_identical(other.as_ref())
     }
 
-    /// Compares this surface against `other` (`-1`, `0`, or `1`).
-    #[inline]
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        self.as_ref().compare_to(other.as_ref())
-    }
-
     /// Compares this surface against `other` returning a total [`Ordering`].
     #[inline]
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
@@ -369,12 +364,12 @@ impl Surface {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.as_ref().apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`].
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         match self {
             Self::Polygon(g) => g.apply_rw(filter),
             Self::CurvePolygon(g) => g.apply_rw(filter),
@@ -390,12 +385,16 @@ impl Surface {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         match self {
             Self::Polygon(g) => g.apply_sequence_rw(filter),
             Self::CurvePolygon(g) => g.apply_sequence_rw(filter),
@@ -543,7 +542,8 @@ impl<'a> SurfaceRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
 
@@ -646,15 +646,6 @@ impl<'a> SurfaceRef<'a> {
         }
     }
 
-    /// Compares this surface against `other` (`-1`, `0`, or `1`).
-    pub fn compare_to(self, other: SurfaceRef<'_>) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this surface against `other` returning a total [`Ordering`].
     pub fn cmp_geom(self, other: SurfaceRef<'_>) -> Ordering {
         match self.sort_index().cmp(&other.sort_index()) {
@@ -678,7 +669,7 @@ impl<'a> SurfaceRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         match self {
             Self::Polygon(g) => g.apply_ro(filter),
             Self::CurvePolygon(g) => g.apply_ro(filter),
@@ -686,7 +677,8 @@ impl<'a> SurfaceRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::Polygon(g) => g.apply_sequence_ro(filter),
             Self::CurvePolygon(g) => g.apply_sequence_ro(filter),

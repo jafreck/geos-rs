@@ -8,9 +8,8 @@
 //! `buffersinglesided`) in 100% safe, stateless Rust with SRID preservation and `Result`
 //! error handling.
 
-pub use crate::buffer::{
-    BufferBuilder, BufferOp, BufferParameters, EndCapStyle, JoinStyle, OffsetCurve,
-};
+pub(crate) use crate::buffer::{BufferBuilder, BufferOp, OffsetCurve};
+pub use crate::buffer::{BufferParameters, EndCapStyle, JoinStyle};
 use crate::core::{GeosError, GeosResult};
 use crate::geom::Geometry;
 

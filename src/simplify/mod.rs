@@ -10,7 +10,7 @@ pub mod segment_index;
 pub mod tagged_line;
 pub mod topology_preserving;
 
-pub use crate::geom::AreaFixer;
+pub(crate) use crate::geom::AreaFixer;
 pub use douglas_peucker::{DouglasPeuckerLineSimplifier, DouglasPeuckerSimplifier};
 pub use linked_line::{LinkedLine, LinkedRing};
 pub use polygon_hull::PolygonHullSimplifier;

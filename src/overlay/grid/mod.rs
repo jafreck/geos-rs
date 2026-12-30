@@ -121,7 +121,7 @@ pub struct Matrix<T> {
 impl<T: Default> Matrix<T> {
     /// Fallibly creates a `rows x cols` matrix initialized with `T::default()`.
     ///
-    /// Returns an error if `rows * cols` overflows, exceeds [`MAX_GRID_CELLS`], or
+    /// Returns an error if `rows * cols` overflows, exceeds the maximum grid cell limit, or
     /// memory allocation fails.
     pub fn try_new(rows: usize, cols: usize) -> GeosResult<Self> {
         let len = rows
@@ -148,7 +148,7 @@ impl<T: Default> Matrix<T> {
 impl<T: Clone> Matrix<T> {
     /// Fallibly creates a `rows x cols` matrix filled with `value`.
     ///
-    /// Returns an error if `rows * cols` overflows, exceeds [`MAX_GRID_CELLS`], or
+    /// Returns an error if `rows * cols` overflows, exceeds the maximum grid cell limit, or
     /// memory allocation fails.
     pub fn try_with_value(rows: usize, cols: usize, value: T) -> GeosResult<Self> {
         let len = rows

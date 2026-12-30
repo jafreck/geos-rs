@@ -379,6 +379,7 @@ impl Tri {
     }
 
     /// Converts this triangle into a 4-vertex closed [`Polygon`] (`Tri::toPolygon`).
+    #[allow(clippy::wrong_self_convention)]
     pub fn to_polygon(&self, gf: &GeometryFactory) -> GeosResult<Polygon> {
         let seq = if !self.p0.z.is_nan() || !self.p1.z.is_nan() || !self.p2.z.is_nan() {
             CoordinateSequence::from_xyz_explicit(&[self.p0, self.p1, self.p2, self.p0])

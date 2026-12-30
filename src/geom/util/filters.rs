@@ -538,29 +538,35 @@ pub fn apply_component_filter_rw(
 }
 
 impl Geometry {
-    /// Applies a read-only [`GeometryFilter`] to this geometry and all collection elements.
+    /// Applies a read-only `GeometryFilter` to this geometry and all collection elements.
     #[inline]
-    pub fn apply_geometry_filter_ro(&self, filter: &mut (impl GeometryFilter + ?Sized)) {
+    pub(crate) fn apply_geometry_filter_ro(&self, filter: &mut (impl GeometryFilter + ?Sized)) {
         apply_geometry_filter_ro(self.as_ref(), filter);
     }
 
-    /// Applies a read-write [`GeometryFilterMut`] to this geometry and all collection elements.
+    /// Applies a read-write `GeometryFilterMut` to this geometry and all collection elements.
     #[inline]
-    pub fn apply_geometry_filter_rw(&mut self, filter: &mut (impl GeometryFilterMut + ?Sized)) {
+    pub(crate) fn apply_geometry_filter_rw(
+        &mut self,
+        filter: &mut (impl GeometryFilterMut + ?Sized),
+    ) {
         apply_geometry_filter_rw(self.as_mut(), filter);
     }
 
-    /// Applies a read-only [`GeometryComponentFilter`] to this geometry and all components
+    /// Applies a read-only `GeometryComponentFilter` to this geometry and all components
     /// (including polygon rings).
     #[inline]
-    pub fn apply_component_filter_ro(&self, filter: &mut (impl GeometryComponentFilter + ?Sized)) {
+    pub(crate) fn apply_component_filter_ro(
+        &self,
+        filter: &mut (impl GeometryComponentFilter + ?Sized),
+    ) {
         apply_component_filter_ro(self.as_ref(), filter);
     }
 
-    /// Applies a read-write [`GeometryComponentFilterMut`] to this geometry and all components
+    /// Applies a read-write `GeometryComponentFilterMut` to this geometry and all components
     /// (including polygon rings).
     #[inline]
-    pub fn apply_component_filter_rw(
+    pub(crate) fn apply_component_filter_rw(
         &mut self,
         filter: &mut (impl GeometryComponentFilterMut + ?Sized),
     ) {
@@ -569,29 +575,32 @@ impl Geometry {
 }
 
 impl<'a> GeometryRef<'a> {
-    /// Applies a read-only [`GeometryFilter`] to this geometry reference.
+    /// Applies a read-only `GeometryFilter` to this geometry reference.
     #[inline]
-    pub fn apply_geometry_filter_ro(self, filter: &mut (impl GeometryFilter + ?Sized)) {
+    pub(crate) fn apply_geometry_filter_ro(self, filter: &mut (impl GeometryFilter + ?Sized)) {
         apply_geometry_filter_ro(self, filter);
     }
 
-    /// Applies a read-only [`GeometryComponentFilter`] to this geometry reference.
+    /// Applies a read-only `GeometryComponentFilter` to this geometry reference.
     #[inline]
-    pub fn apply_component_filter_ro(self, filter: &mut (impl GeometryComponentFilter + ?Sized)) {
+    pub(crate) fn apply_component_filter_ro(
+        self,
+        filter: &mut (impl GeometryComponentFilter + ?Sized),
+    ) {
         apply_component_filter_ro(self, filter);
     }
 }
 
 impl<'a> GeometryMut<'a> {
-    /// Applies a read-write [`GeometryFilterMut`] to this mutable geometry reference.
+    /// Applies a read-write `GeometryFilterMut` to this mutable geometry reference.
     #[inline]
-    pub fn apply_geometry_filter_rw(self, filter: &mut (impl GeometryFilterMut + ?Sized)) {
+    pub(crate) fn apply_geometry_filter_rw(self, filter: &mut (impl GeometryFilterMut + ?Sized)) {
         apply_geometry_filter_rw(self, filter);
     }
 
-    /// Applies a read-write [`GeometryComponentFilterMut`] to this mutable geometry reference.
+    /// Applies a read-write `GeometryComponentFilterMut` to this mutable geometry reference.
     #[inline]
-    pub fn apply_component_filter_rw(
+    pub(crate) fn apply_component_filter_rw(
         self,
         filter: &mut (impl GeometryComponentFilterMut + ?Sized),
     ) {

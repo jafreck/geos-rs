@@ -25,6 +25,7 @@ pub const DEFAULT_M: f64 = DOUBLE_NOT_A_NUMBER;
 /// Backing dimensionality of a coordinate or [`crate::core::coord_seq::CoordinateSequence`].
 ///
 /// Mirrors `geos::geom::CoordinateType`.
+#[allow(clippy::upper_case_acronyms)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum CoordinateType {

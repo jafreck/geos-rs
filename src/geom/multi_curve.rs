@@ -215,7 +215,8 @@ impl MultiCurve {
 
     /// Returns [`GeometrySortIndex::MultiCurve`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::MultiCurve
     }
 
@@ -385,15 +386,6 @@ impl MultiCurve {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this `MultiCurve` against `other` (`-1`, `0`, or `1`).
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this `MultiCurve` against `other` returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -409,7 +401,7 @@ impl MultiCurve {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all component curves.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for c in &self.geometries {
             if filter.is_done() {
                 break;
@@ -419,7 +411,7 @@ impl MultiCurve {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all component curves and refreshes the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for c in &mut self.geometries {
             if filter.is_done() {
                 break;
@@ -438,7 +430,8 @@ impl MultiCurve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component curves.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for c in &self.geometries {
             c.apply_sequence_ro(filter);
             if filter.is_done() {
@@ -448,7 +441,10 @@ impl MultiCurve {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all component curves.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         for c in &mut self.geometries {
             c.apply_sequence_rw(filter);
             if filter.is_done() {

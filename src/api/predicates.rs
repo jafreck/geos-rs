@@ -10,14 +10,12 @@
 //! `GEOSPrepare`, and all `GEOSPrepared*` operations) in 100% safe, stateless Rust.
 
 use crate::algorithm::{DistanceOp, SimplePointInAreaLocator};
-pub use crate::core::{
-    BoundaryNodeRule, CoordinateSequence, Dimension, GeosError, GeosResult, IntersectionMatrix,
+use crate::core::{
+    BoundaryNodeRule, CoordinateSequence, Dimension, GeosResult, IntersectionMatrix,
 };
 use crate::geom::Geometry;
-pub use crate::relate::{
-    OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps,
-    PreparedRelateNG, RelateNG, RelateOp, RelatePredicate, TopologyPredicate,
-};
+pub use crate::relate::{OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryOps};
+use crate::relate::{PreparedGeometryFactory, RelateNG, RelatePredicate};
 
 use crate::api::context::GeosContext;
 
@@ -109,8 +107,7 @@ pub(crate) fn intersects_ref(
 /// Tests whether `g1` intersects `g2` (`GEOSIntersects`).
 ///
 /// Mirrors C++ `Geometry::intersects`: short-circuits on disjoint envelopes and evaluates
-/// strictly areal vs. puntal curved-geometry pairs directly via
-/// [`SimplePointInAreaLocator::is_any_point_contained`].
+/// strictly areal vs. puntal curved-geometry pairs directly via point-in-area location.
 pub fn intersects(g1: &Geometry, g2: &Geometry) -> GeosResult<bool> {
     intersects_ref(g1.as_ref(), g2.as_ref())
 }

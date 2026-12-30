@@ -9,6 +9,6 @@ pub mod reader;
 pub mod stream;
 pub mod writer;
 
-pub use reader::{WkbReader, MAX_PARSE_DEPTH};
+pub use reader::WkbReader;
 pub use stream::WkbStreamReader;
 pub use writer::WkbWriter;

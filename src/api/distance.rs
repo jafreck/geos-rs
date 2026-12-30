@@ -10,10 +10,10 @@
 use crate::core::{Coordinate, CoordinateSequence, CoordinateXY, GeosError, GeosResult};
 use crate::geom::Geometry;
 
-pub use crate::algorithm::{
+use crate::algorithm::{
     DiscreteFrechetDistance, DiscreteHausdorffDistance, DistanceOp, IndexedFacetDistance,
 };
-pub use crate::linearref::{LengthIndexedLine, LinearLocation, LocationIndexedLine};
+use crate::linearref::LengthIndexedLine;
 
 use crate::api::context::GeosContext;
 

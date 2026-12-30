@@ -9,7 +9,7 @@ pub mod nested_testers;
 pub mod polygon_ring;
 pub mod polygon_topology;
 
-pub use crate::geom::{RepeatedPointRemover, RepeatedPointTester};
+pub(crate) use crate::geom::{RepeatedPointRemover, RepeatedPointTester};
 pub use error::{TopologyValidationError, TopologyValidationErrorType, NO_INVALID_INTERSECTION};
 pub use is_simple::IsSimpleOp;
 pub use is_valid::IsValidOp;

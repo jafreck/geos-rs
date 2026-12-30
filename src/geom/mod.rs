@@ -2,37 +2,39 @@
 
 #![forbid(unsafe_code)]
 
-pub mod circular_arc;
-pub mod circular_string;
-pub mod collection;
-pub mod compound_curve;
-pub mod curve;
-pub mod curve_polygon;
-pub mod factory;
-pub mod geometry;
-pub mod line_string;
-pub mod linear_ring;
-pub mod multi_curve;
-pub mod multi_surface;
-pub mod point;
-pub mod polygon;
-pub mod shape;
-pub mod surface;
-pub mod type_name;
-pub mod util;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod circular_arc;
+pub(crate) mod circular_string;
+pub(crate) mod collection;
+pub(crate) mod compound_curve;
+pub(crate) mod curve;
+pub(crate) mod curve_polygon;
+pub(crate) mod factory;
+pub(crate) mod geometry;
+pub(crate) mod line_string;
+pub(crate) mod linear_ring;
+pub(crate) mod multi_curve;
+pub(crate) mod multi_surface;
+pub(crate) mod point;
+pub(crate) mod polygon;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod shape;
+pub(crate) mod surface;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod type_name;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod util;
 
 pub use circular_arc::CircularArc;
 pub use circular_string::CircularString;
 pub use collection::{GeometryCollection, MultiLineString, MultiPoint, MultiPolygon};
 pub use compound_curve::CompoundCurve;
-pub use curve::{
-    closed_curve_area, Curve, CurveMut, CurveRef, SimpleCurve, SimpleCurveMut, SimpleCurveRef,
-};
+pub(crate) use curve::closed_curve_area;
+pub use curve::{Curve, CurveMut, CurveRef, SimpleCurve, SimpleCurveMut, SimpleCurveRef};
 pub use curve_polygon::CurvePolygon;
 pub use factory::GeometryFactory;
 pub use geometry::{
-    equal_coords, AsGeometryRef, Geometry, GeometryIter, GeometryMut, GeometryRef,
-    GeometrySortIndex, GeometryTypeId, GEOS_JTS_PORT, GEOS_VERSION,
+    AsGeometryRef, Geometry, GeometryIter, GeometryMut, GeometryRef, GeometryTypeId,
 };
 pub use line_string::LineString;
 pub use linear_ring::LinearRing;
@@ -40,26 +42,23 @@ pub use multi_curve::MultiCurve;
 pub use multi_surface::MultiSurface;
 pub use point::Point;
 pub use polygon::Polygon;
-pub use shape::{
-    GeometricShapeBuilder, GeometricShapeDimensions, GeometricShapeFactory, HilbertCode,
-    HilbertEncoder, MortonCode, ShapeBuilder, SineStarFactory,
+pub(crate) use shape::{
+    GeometricShapeBuilder, HilbertCode, HilbertEncoder, MortonCode, ShapeBuilder,
 };
-pub use surface::{Surface, SurfaceImpl, SurfaceMut, SurfaceRef};
-pub use type_name::GeometryTypeName;
-pub use util::{
-    AreaFixer, ComponentCoordinateExtracter, CoordinateEditorOp, CoordinateOperation, CurveBuilder,
-    Densifier, FnCoordinateTransformer, FnGeometryComponentFilter, FnGeometryComponentFilterMut,
-    FnGeometryFilter, FnGeometryFilterMut, GeometryCombiner, GeometryComponentFilter,
-    GeometryComponentFilterMut, GeometryEditor, GeometryEditorOperation, GeometryExtracter,
-    GeometryFilter, GeometryFilterMut, GeometryLister, GeometryMapper, GeometryTransformer,
-    IdentityTransformer, LinealExtracter, LinearComponentExtracter, NoOpGeometryOperation,
-    PointExtracter, PointFilter, PolygonExtracter, PolygonalExtracter, RepeatedPointRemover,
-    RepeatedPointTester, ShortCircuitedGeometryVisitor, SimpleCurveExtracter, SurfaceExtracter,
-    TransformerOptions,
+pub use surface::{Surface, SurfaceMut, SurfaceRef};
+pub(crate) use type_name::GeometryTypeName;
+pub(crate) use util::{
+    AreaFixer, ComponentCoordinateExtracter, CoordinateOperation, CurveBuilder, Densifier,
+    FnGeometryComponentFilter, GeometryCombiner, GeometryComponentFilter, GeometryEditor,
+    GeometryFilter, GeometryLister, GeometryMapper, GeometryTransformer, LinealExtracter,
+    LinearComponentExtracter, NoOpGeometryOperation, PointExtracter, PolygonExtracter,
+    PolygonalExtracter, RepeatedPointRemover, RepeatedPointTester, ShortCircuitedGeometryVisitor,
+    SimpleCurveExtracter, SurfaceExtracter,
 };
 
 #[cfg(test)]
 mod tests {
+    use super::util::{FnCoordinateTransformer, IdentityTransformer};
     use super::*;
     use crate::core::{constants::MATH_PI, CoordinateSequence, CoordinateXY, CoordinateXYZM};
 

@@ -4,7 +4,7 @@
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use geos_rs::io::json::JsonValue;
+use crate::json::JsonValue;
 
 use crate::capi_ops::{self, CAPI_OP_NAMES};
 use crate::protocol::{parse_request_line, Request, Response};
@@ -268,7 +268,7 @@ pub(crate) mod test_vectors {
 mod tests {
     use std::collections::HashSet;
 
-    use geos_rs::io::json::parse_json;
+    use crate::json::parse_json;
 
     use super::*;
 

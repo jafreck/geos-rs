@@ -1,45 +1,50 @@
-//! GEOS 3.15.1 `BufferOp` and `OffsetCurve` implementation for `geos-rs`.
+//! Buffer parameter configuration types ([`BufferParameters`], [`EndCapStyle`], [`JoinStyle`]).
 
 #![forbid(unsafe_code)]
 
-pub mod builder;
-pub mod curve_set_builder;
-pub mod depth_locater;
-pub mod edge_ring;
-pub mod input_simplifier;
-pub mod node_factory;
-pub mod offset_curve;
-pub mod offset_curve_builder;
-pub mod offset_curve_section;
-pub mod offset_segment_generator;
-pub mod offset_segment_string;
-pub mod op;
-pub mod parameters;
-pub mod polygon_builder;
-pub mod rightmost_edge;
-pub mod segment_mc_index;
-pub mod subgraph;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod builder;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod curve_set_builder;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod depth_locater;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod edge_ring;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod input_simplifier;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod node_factory;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod offset_curve;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod offset_curve_builder;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod offset_curve_section;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod offset_segment_generator;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod offset_segment_string;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod op;
+pub(crate) mod parameters;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod polygon_builder;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod rightmost_edge;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod segment_mc_index;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod subgraph;
 
-pub use builder::BufferBuilder;
-pub use curve_set_builder::BufferCurveSetBuilder;
-pub use depth_locater::SubgraphDepthLocater;
-pub use edge_ring::{MaximalEdgeRing, MinimalEdgeRing};
-pub use input_simplifier::BufferInputLineSimplifier;
-pub use node_factory::BufferNodeFactory;
-pub use offset_curve::OffsetCurve;
-pub use offset_curve_builder::OffsetCurveBuilder;
-pub use offset_curve_section::OffsetCurveSection;
-pub use offset_segment_generator::OffsetSegmentGenerator;
-pub use offset_segment_string::OffsetSegmentString;
-pub use op::BufferOp;
+pub(crate) use builder::BufferBuilder;
+pub(crate) use offset_curve::OffsetCurve;
+pub(crate) use op::BufferOp;
 pub use parameters::{BufferParameters, EndCapStyle, JoinStyle};
-pub use polygon_builder::PolygonBuilder;
-pub use rightmost_edge::RightmostEdgeFinder;
-pub use segment_mc_index::SegmentMCIndex;
-pub use subgraph::BufferSubgraph;
 
 #[cfg(test)]
 mod tests {
+    use super::offset_curve_section::OffsetCurveSection;
+    use super::segment_mc_index::SegmentMCIndex;
     use super::*;
     use crate::core::{CoordinateSequence, CoordinateXY};
     use crate::geom::{Geometry, GeometryFactory, GeometryTypeId};

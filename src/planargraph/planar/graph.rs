@@ -348,6 +348,7 @@ impl<D> DirectedEdge<D> {
     }
 
     /// Returns the [`NodeId`] from which this directed edge leaves.
+    #[allow(clippy::wrong_self_convention)]
     #[inline]
     pub const fn from_node(&self) -> NodeId {
         self.from

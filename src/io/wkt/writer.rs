@@ -196,16 +196,6 @@ impl WktWriter {
         sw.into_string()
     }
 
-    /// Appends compact WKT for `geometry` to `writer`.
-    pub fn write_to(&self, geometry: &Geometry, writer: &mut Writer) {
-        self.write_ref_with_format(geometry.as_ref(), false, writer);
-    }
-
-    /// Appends compact WKT for `geometry` to `writer`.
-    pub fn write_ref_to(&self, geometry: GeometryRef<'_>, writer: &mut Writer) {
-        self.write_ref_with_format(geometry, false, writer);
-    }
-
     /// Serializes `geometry` to a multi-line indented WKT string.
     pub fn write_formatted(&self, geometry: &Geometry) -> String {
         self.write_formatted_ref(geometry.as_ref())
@@ -216,16 +206,6 @@ impl WktWriter {
         let mut sw = Writer::new();
         self.write_ref_with_format(geometry, true, &mut sw);
         sw.into_string()
-    }
-
-    /// Appends multi-line indented WKT for `geometry` to `writer`.
-    pub fn write_formatted_to(&self, geometry: &Geometry, writer: &mut Writer) {
-        self.write_ref_with_format(geometry.as_ref(), true, writer);
-    }
-
-    /// Appends multi-line indented WKT for `geometry` to `writer`.
-    pub fn write_formatted_ref_to(&self, geometry: GeometryRef<'_>, writer: &mut Writer) {
-        self.write_ref_with_format(geometry, true, writer);
     }
 
     /// Generates compact WKT for a 2D `LineString` from a [`CoordinateSequence`].

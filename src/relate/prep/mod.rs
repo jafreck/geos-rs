@@ -227,8 +227,8 @@ pub trait PreparedGeometryOps {
 // PreparedGeometry dispatch enum
 // ============================================================================
 
-/// Concrete prepared geometry selected by [`PreparedGeometryFactory`] based on the
-/// input geometry's type (`geos::geom::prep::PreparedGeometry`).
+/// Concrete prepared geometry selected based on the input geometry's type
+/// (`geos::geom::prep::PreparedGeometry`).
 ///
 /// Using an enum instead of heap-allocated trait objects eliminates dynamic dispatch
 /// overhead in tight batch loops while keeping the full [`PreparedGeometryOps`] interface
@@ -257,13 +257,13 @@ macro_rules! dispatch_prep {
 }
 
 impl<'a> PreparedGeometry<'a> {
-    /// Prepares `geom` using [`PreparedGeometryFactory::prepare`].
+    /// Prepares `geom` for repeated spatial queries.
     #[inline]
     pub fn prepare(geom: &'a Geometry) -> GeosResult<Self> {
         PreparedGeometryFactory::prepare(geom)
     }
 
-    /// Prepares a borrowed [`GeometryRef`] using [`PreparedGeometryFactory::prepare_ref`].
+    /// Prepares a borrowed [`GeometryRef`] for repeated spatial queries.
     #[inline]
     pub fn prepare_ref(geom: GeometryRef<'a>) -> GeosResult<Self> {
         PreparedGeometryFactory::prepare_ref(geom)

@@ -278,7 +278,8 @@ impl CompoundCurve {
 
     /// Returns [`GeometrySortIndex::CompoundCurve`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::CompoundCurve
     }
 
@@ -520,15 +521,6 @@ impl CompoundCurve {
             .all(|(a, b)| a.equals_identical(b))
     }
 
-    /// Compares this compound curve against `other` (`-1`, `0`, or `1`), matching `CompoundCurve::compareToSameClass`.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this compound curve against `other` returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -544,7 +536,7 @@ impl CompoundCurve {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all sections.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         for curve in &self.curves {
             if filter.is_done() {
                 break;
@@ -554,7 +546,7 @@ impl CompoundCurve {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all sections and refreshes cached envelopes.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         for curve in &mut self.curves {
             if filter.is_done() {
                 break;
@@ -573,7 +565,8 @@ impl CompoundCurve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all sections.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for curve in &self.curves {
             let seq = curve.coordinates_ro();
             for i in 0..seq.len() {
@@ -586,7 +579,10 @@ impl CompoundCurve {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all sections and refreshes envelopes if changed.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         let mut changed = false;
         for curve in &mut self.curves {
             curve.apply_sequence_rw(filter);

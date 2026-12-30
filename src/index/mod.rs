@@ -1,48 +1,47 @@
-//! Safe arena-indexed spatial indexing structures matching GEOS 3.15.1
-//! (`STRtree`, `SimpleSTRtree`, `TemplateSTRtree`, `SIRtree`, `MonotoneChain`,
-//! `SortedPackedIntervalRTree`, `KdTree`, `Quadtree`, `Bintree`,
-//! `SweepLineIndex`, and `VertexSequencePackedRtree`) for `geos-rs`.
+//! Spatial indexing ([`StrTree`]).
 
 #![forbid(unsafe_code)]
 
-pub mod bintree;
-pub mod chain;
-pub mod intervalrtree;
-pub mod kdtree;
-pub mod quadtree;
-pub mod spatial_index;
-pub mod strtree;
-pub mod sweepline;
-pub mod vertex_rtree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod bintree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod chain;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod intervalrtree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod kdtree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod quadtree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod spatial_index;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod strtree;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod sweepline;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod vertex_rtree;
 
-pub use bintree::Bintree;
-pub use chain::{
-    FnOverlapAction, FnOverlapSegmentsAction, FnSelectAction, FnSelectSegmentAction, MonotoneChain,
-    MonotoneChainBuilder, MonotoneChainOverlapAction, MonotoneChainSelectAction, MonotoneChainSpan,
+pub use crate::api::triangulate_coverage_cluster::{StrTree, StrTreeIter};
+
+pub(crate) use chain::{
+    MonotoneChain, MonotoneChainBuilder, MonotoneChainOverlapAction, MonotoneChainSelectAction,
+    MonotoneChainSpan,
 };
-pub use intervalrtree::{
-    IntervalRTreeBranchNode, IntervalRTreeLeafNode, IntervalRTreeNodeRef, SortedPackedIntervalRTree,
+pub(crate) use kdtree::KdTree;
+pub(crate) use quadtree::Quadtree;
+pub(crate) use strtree::{
+    EnvelopeTraits, FnItemDistance, FnTryItemDistance, HasBounds, ItemDistance, TemplateSTRtree,
+    TemplateSTRtreeItems,
 };
-pub use kdtree::{FnKdNodeVisitor, KdNode, KdNodeId, KdNodeVisitor, KdTree};
-pub use quadtree::{IntervalSize, Quadtree};
-pub use spatial_index::{FnItemVisitor, ItemVisitor, SpatialIndex};
-pub use strtree::{
-    AbstractNode, AbstractSTRtree, BoundableId, BoundablePair, BoundsTraits, EnvelopeItemDistance,
-    EnvelopeTraits, EnvelopeUtil, FnItemDistance, FnTryItemDistance, GeometryItemDistance,
-    HasBounds, IntervalTraits, ItemBoundable, ItemDistance, ItemId, ItemsTree, ItemsTreeRef,
-    PairBoundable, SIRtree, STRtree, SimplePairNode, SimpleSTRNodeId, SimpleSTRdistance,
-    SimpleSTRnode, SimpleSTRpair, SimpleSTRtree, StrBounds, TemplatePairNode, TemplateSTRNode,
-    TemplateSTRNodeBody, TemplateSTRNodePair, TemplateSTRtree, TemplateSTRtreeDistance,
-    TemplateSTRtreeItems, TryItemDistance,
-};
-pub use sweepline::{
-    FnSweepLineOverlapAction, SweepLineEvent, SweepLineEventType, SweepLineIndex,
-    SweepLineInterval, SweepLineOverlapAction,
-};
-pub use vertex_rtree::VertexSequencePackedRtree;
+pub(crate) use vertex_rtree::VertexSequencePackedRtree;
 
 #[cfg(test)]
 mod tests {
+    use super::bintree::Bintree;
+    use super::chain::FnSelectAction;
+    use super::intervalrtree::SortedPackedIntervalRTree;
+    use super::strtree::{GeometryItemDistance, SIRtree, STRtree, SimpleSTRtree};
+    use super::sweepline::{SweepLineIndex, SweepLineInterval};
     use super::*;
     use crate::core::{Coordinate, CoordinateSequence, CoordinateXY, Envelope};
     use crate::geom::{Geometry, GeometryFactory};

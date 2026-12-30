@@ -11,6 +11,7 @@ use crate::core::{
 
 /// Classification of the intersection between two line segments
 /// (`LineIntersector::intersection_type`).
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[repr(u8)]
 pub enum IntersectionType {

@@ -9,7 +9,7 @@ use crate::geom::{
     Geometry, GeometryFactory, LineString, LinearRing, Polygon, RepeatedPointRemover,
 };
 
-/// Edge selection filter for [`CoverageEdges`] matching GEOS 3.15.1
+/// Edge selection filter for coverage edge extraction matching GEOS 3.15.1
 /// (`GEOSCoverageEdges` `edgetype` parameter).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
