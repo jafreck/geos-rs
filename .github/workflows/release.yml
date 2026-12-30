@@ -84,9 +84,23 @@ jobs:
       - name: Verify crate package
         run: cargo package -p geos-rs --locked
 
+  verify-macos:
+    name: Verify (macos-latest)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F unsafe_code
+      - name: Test
+        run: cargo test --workspace --all-features --locked
+
   publish:
     name: Publish geos-rs & Create GitHub Release
-    needs: verify
+    needs: [verify, verify-macos]
     if: needs.verify.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     environment: release
