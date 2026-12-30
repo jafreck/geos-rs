@@ -173,6 +173,14 @@ impl<'a> PreparedPolygon<'a> {
         Ok(self.point_locator()?.locate(pt))
     }
 
+    #[inline]
+    fn locate_xy_unchecked_env(&self, x: f64, y: f64) -> GeosResult<Location> {
+        if let Some(indexed) = self.indexed_pt_locator.get() {
+            return Ok(indexed.locate_xy_unchecked_env(x, y));
+        }
+        Ok(self.point_locator()?.locate(&CoordinateXY::new(x, y)))
+    }
+
     /// Returns the lazily built [`IndexedFacetDistance`] tree indexing all ring facets
     /// of this polygonal geometry (`getIndexedFacetDistance`).
     pub fn indexed_facet_distance(&self) -> GeosResult<&IndexedFacetDistance> {
@@ -191,6 +199,13 @@ impl<'a> PreparedPolygon<'a> {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains`].
     pub fn contains_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
+        if let GeometryRef::Point(pt) = g {
+            return match pt.coordinate() {
+                Some(c) => self.contains_xy(c.x, c.y),
+                None => Ok(false),
+            };
+        }
+
         ensure_no_curved_types(g.has_curved_types())?;
 
         // short-circuit test
@@ -218,7 +233,7 @@ impl<'a> PreparedPolygon<'a> {
         if self.is_rectangle {
             return Ok(x > env.min_x() && x < env.max_x() && y > env.min_y() && y < env.max_y());
         }
-        Ok(self.locate_point(&CoordinateXY::new(x, y))? == Location::Interior)
+        Ok(self.locate_xy_unchecked_env(x, y)? == Location::Interior)
     }
 
     /// Tests whether this polygon properly contains `g` (`PreparedPolygon::containsProperly`).
@@ -229,6 +244,13 @@ impl<'a> PreparedPolygon<'a> {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains_properly`].
     pub fn contains_properly_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
+        if let GeometryRef::Point(pt) = g {
+            return match pt.coordinate() {
+                Some(c) => self.contains_properly_xy(c.x, c.y),
+                None => Ok(false),
+            };
+        }
+
         ensure_no_curved_types(g.has_curved_types())?;
 
         // short-circuit test
@@ -253,6 +275,13 @@ impl<'a> PreparedPolygon<'a> {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::covers`].
     pub fn covers_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
+        if let GeometryRef::Point(pt) = g {
+            return match pt.coordinate() {
+                Some(c) => self.covers_xy(c.x, c.y),
+                None => Ok(false),
+            };
+        }
+
         ensure_no_curved_types(g.has_curved_types())?;
 
         // short-circuit test
@@ -278,7 +307,7 @@ impl<'a> PreparedPolygon<'a> {
         if self.is_rectangle {
             return Ok(true);
         }
-        Ok(self.locate_point(&CoordinateXY::new(x, y))? != Location::Exterior)
+        Ok(self.locate_xy_unchecked_env(x, y)? != Location::Exterior)
     }
 
     /// Tests whether this polygon intersects `g` (`PreparedPolygon::intersects`).
@@ -289,6 +318,13 @@ impl<'a> PreparedPolygon<'a> {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::intersects`].
     pub fn intersects_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
+        if let GeometryRef::Point(pt) = g {
+            return match pt.coordinate() {
+                Some(c) => self.intersects_xy(c.x, c.y),
+                None => Ok(false),
+            };
+        }
+
         ensure_no_curved_types(g.has_curved_types())?;
 
         // envelope test
@@ -316,7 +352,7 @@ impl<'a> PreparedPolygon<'a> {
         if self.is_rectangle {
             return Ok(true);
         }
-        Ok(self.locate_point(&CoordinateXY::new(x, y))? != Location::Exterior)
+        Ok(self.locate_xy_unchecked_env(x, y)? != Location::Exterior)
     }
 
     /// Computes the minimum Euclidean distance between this polygon and `g`

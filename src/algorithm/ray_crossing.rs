@@ -182,6 +182,10 @@ impl RayCrossingCounter {
         if (p1y > self.point.y && p2y <= self.point.y)
             || (p2y > self.point.y && p1y <= self.point.y)
         {
+            if p1x > self.point.x && p2x > self.point.x {
+                self.crossing_count += 1;
+                return;
+            }
             let mut sign = CGAlgorithmsDD::orientation_index_xy_unchecked(
                 p1x,
                 p1y,
@@ -198,6 +202,46 @@ impl RayCrossingCounter {
                 sign = -sign;
             }
             if sign > 0 {
+                self.crossing_count += 1;
+            }
+        }
+    }
+
+    /// Fast-path segment counter for Y-interval-indexed queries where `y0 <= y1`
+    /// and `y0 <= self.point.y <= y1` are guaranteed by the interval tree.
+    #[inline]
+    pub(crate) fn count_segment_ordered_y(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        let px = self.point.x;
+        let py = self.point.y;
+
+        if x0 < px && x1 < px {
+            return;
+        }
+
+        if (px == x0 && py == y0) || (px == x1 && py == y1) {
+            self.is_point_on_segment = true;
+            return;
+        }
+
+        if y0 == y1 {
+            let (minx, maxx) = if x0 > x1 { (x1, x0) } else { (x0, x1) };
+            if px >= minx && px <= maxx {
+                self.is_point_on_segment = true;
+            }
+            return;
+        }
+
+        // Since y0 <= py <= y1 and y0 < y1, the upward segment crosses the ray
+        // iff y1 > py (lower endpoint y0 included, upper endpoint y1 excluded).
+        if y1 > py {
+            if x0 > px && x1 > px {
+                self.crossing_count += 1;
+                return;
+            }
+            let sign = CGAlgorithmsDD::orientation_index_xy_unchecked(x0, y0, x1, y1, px, py);
+            if sign == 0 {
+                self.is_point_on_segment = true;
+            } else if sign > 0 {
                 self.crossing_count += 1;
             }
         }
