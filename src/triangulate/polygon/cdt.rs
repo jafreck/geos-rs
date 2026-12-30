@@ -88,7 +88,7 @@ pub struct TriDelaunayImprover<'a, T: TriLike = Tri> {
     tri_list: &'a mut TriList<T>,
 }
 
-impl<'a, T: TriLike> TriDelaunayImprover<'a, T> {
+impl<'a, T: TriLike + 'a> TriDelaunayImprover<'a, T> {
     /// Maximum number of full triangulation flip passes (`TriDelaunayImprover::MAX_ITERATION`).
     pub const MAX_ITERATION: usize = 200;
 

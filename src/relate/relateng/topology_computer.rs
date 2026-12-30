@@ -168,7 +168,7 @@ where
 
 impl<'a, P, N> TopologyComputer<'a, P, N>
 where
-    P: TopologyPredicate + ?Sized,
+    P: TopologyPredicate + ?Sized + 'a,
     N: TopologyNodeSections,
 {
     /// Constructs a `TopologyComputer` and initializes a priori exterior DE-9IM dimensions
