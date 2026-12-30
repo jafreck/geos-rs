@@ -193,16 +193,12 @@ impl PointOnGeometryLocator for SimplePointInAreaLocator<'_> {
 // IndexedPointInAreaLocator
 // ============================================================================
 
-/// Arena handle identifying segment `(rings[ring_idx][seg_idx], rings[ring_idx][seg_idx + 1])`.
-#[derive(Debug, Clone, Copy)]
-struct SegmentRef {
-    ring_idx: usize,
-    seg_idx: usize,
-}
-
+/// Packed X endpoints `[x_lo, x_hi]` ordered so `y_lo <= y_hi` matches the
+/// leaf's [`Interval`] (`[y_lo, y_hi]`), eliminating all ring/Arc indirection
+/// during ray-crossing queries.
 #[derive(Debug, Clone)]
 struct IntervalIndexedGeometry {
-    tree: TemplateSTRtree<SegmentRef, IntervalTraits>,
+    tree: TemplateSTRtree<[f64; 2], IntervalTraits>,
 }
 
 impl IntervalIndexedGeometry {
@@ -212,22 +208,27 @@ impl IntervalIndexedGeometry {
             nsegs += pts.len().saturating_sub(1);
         }
 
-        let mut tree = TemplateSTRtree::<SegmentRef, IntervalTraits>::with_capacities(10, nsegs)
+        let mut tree = TemplateSTRtree::<[f64; 2], IntervalTraits>::with_capacities(10, nsegs)
             .expect("node capacity 10 is always valid");
 
-        for (ring_idx, pts) in rings.iter().enumerate() {
-            let n = pts.len();
-            for i in 1..n {
-                let y0 = pts.get_y(i - 1);
-                let y1 = pts.get_y(i);
-                let interval = Interval::from_endpoints(y0, y1);
-                tree.insert(
-                    &interval,
-                    SegmentRef {
-                        ring_idx,
-                        seg_idx: i - 1,
-                    },
-                );
+        for pts in rings {
+            let stride = pts.stride();
+            let mut chunks = pts.as_slice().chunks_exact(stride);
+            let Some(first) = chunks.next() else {
+                continue;
+            };
+            let mut prev_x = first[0];
+            let mut prev_y = first[1];
+            for curr in chunks {
+                let cx = curr[0];
+                let cy = curr[1];
+                if prev_y <= cy {
+                    tree.insert(&Interval::new(prev_y, cy), [prev_x, cx]);
+                } else {
+                    tree.insert(&Interval::new(cy, prev_y), [cx, prev_x]);
+                }
+                prev_x = cx;
+                prev_y = cy;
             }
         }
         tree.build();
@@ -235,13 +236,10 @@ impl IntervalIndexedGeometry {
     }
 
     #[inline]
-    fn query_y(&self, y: f64, rings: &[Arc<CoordinateSequence>], rcc: &mut RayCrossingCounter) {
+    fn query_y(&self, y: f64, rcc: &mut RayCrossingCounter) {
         let query = Interval::point(y);
-        self.tree.query_built_while(&query, |seg| {
-            let pts = &rings[seg.ring_idx];
-            let p0 = pts.get_xy(seg.seg_idx);
-            let p1 = pts.get_xy(seg.seg_idx + 1);
-            rcc.count_segment(&p0, &p1);
+        self.tree.query_built_with_bounds(&query, |iv, &[x0, x1]| {
+            rcc.count_segment_ordered_y(x0, iv.min(), x1, iv.max());
             !rcc.is_on_segment()
         });
     }
@@ -304,12 +302,23 @@ impl IndexedPointInAreaLocator {
             return Location::Exterior;
         }
 
+        self.locate_xy_unchecked_env(p.x(), p.y())
+    }
+
+    /// Fast path when the caller has already verified that `(x, y)` lies inside
+    /// the target geometry's bounding envelope.
+    #[inline]
+    pub(crate) fn locate_xy_unchecked_env(&self, x: f64, y: f64) -> Location {
+        if self.rings.is_empty() {
+            return Location::Exterior;
+        }
+
         let indexed = self
             .index
             .get_or_init(|| IntervalIndexedGeometry::build(&self.rings));
 
-        let mut rcc = RayCrossingCounter::new(p);
-        indexed.query_y(p.y(), &self.rings, &mut rcc);
+        let mut rcc = RayCrossingCounter::new(&CoordinateXY::new(x, y));
+        indexed.query_y(y, &mut rcc);
         rcc.location()
     }
 
