@@ -9,6 +9,14 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 
 ## [Unreleased]
 
+### Added
+- `NOTICE` file with upstream GEOS 3.15.1, JTS 1.20.0, and Ryu (Boost Software License 1.0) copyright attributions.
+- `SECURITY.md`, crate root quickstart doctest, README badges, and CI MSRV 1.75 + Dependabot checks.
+
+### Changed
+- Streamlined `README.md` for release readiness and simplified the benchmark suite (`benchmarks/run.py`) to a single symmetric static full-LTO + native CPU build configuration (removing `[profile.max]` from `Cargo.toml`).
+- Made macOS release verification non-blocking so releases publish reliably regardless of macOS runner capacity.
+
 ## [0.1.0] - 2026-12-30
 
 ### Added

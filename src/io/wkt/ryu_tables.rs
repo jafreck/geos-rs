@@ -1,7 +1,8 @@
 //! Lookup tables for the Ryu `d2s` double-to-decimal algorithm.
 //!
-//! Ported from Ulf Adams's Ryu (`d2s_full_table.h`, Apache-2.0 / Boost-1.0),
-//! matching the tables bundled in GEOS 3.15.1 (`src/deps/ryu/d2s_full_table.h`).
+//! Ported from Ulf Adams's Ryu (`d2s_full_table.h`, Copyright 2018 Ulf Adams,
+//! incorporated under the Boost Software License 1.0 — see `NOTICE`), matching
+//! the tables bundled in GEOS 3.15.1 (`src/deps/ryu/d2s_full_table.h`).
 
 pub(super) const DOUBLE_POW5_INV_BITCOUNT: i32 = 125;
 pub(super) const DOUBLE_POW5_BITCOUNT: i32 = 125;
