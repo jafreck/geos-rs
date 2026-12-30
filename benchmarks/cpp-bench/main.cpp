@@ -32,7 +32,7 @@ inline void do_not_optimize(T const& value) {
 void quiet_notice_handler(const char* /*msg*/, void* /*userdata*/) {}
 
 void error_handler(const char* msg, void* /*userdata*/) {
-    std::fprintf(stderr, "[cpp-bench GEOS error] %s\n", msg ? msg : "(null)");
+    std::fprintf(stderr, "[cpp-capi GEOS error] %s\n", msg ? msg : "(null)");
 }
 
 GEOSContextHandle_t make_context() {
@@ -87,6 +87,20 @@ struct Box2D {
     double maxx;
     double maxy;
 };
+
+inline double box_distance(const Box2D& a, const Box2D& b) {
+    double dx = 0.0;
+    if (a.maxx < b.minx)
+        dx = b.minx - a.maxx;
+    else if (b.maxx < a.minx)
+        dx = a.minx - b.maxx;
+    double dy = 0.0;
+    if (a.maxy < b.miny)
+        dy = b.miny - a.maxy;
+    else if (b.maxy < a.miny)
+        dy = a.miny - b.maxy;
+    return std::sqrt(dx * dx + dy * dy);
+}
 
 std::vector<Point2D> read_points_bin(const std::string& path) {
     auto bytes = read_bytes(path);
@@ -200,7 +214,7 @@ void emit_result(
     std::ostringstream os;
     os << "{\"name\":\"" << name << "\""
        << ",\"category\":\"" << category << "\""
-       << ",\"engine\":\"cpp\""
+       << ",\"engine\":\"cpp_capi\""
        << ",\"ops_per_call\":" << ops_per_call
        << ",\"iters_per_sample\":" << iters_per_sample
        << ",\"samples_ns\":[";
@@ -283,6 +297,11 @@ private:
     std::condition_variable cv_;
 };
 
+struct alignas(64) ThreadSlot {
+    int64_t hits = 0;
+    uint64_t weighted = 0;
+};
+
 struct StrQueryAcc {
     uint64_t q_idx;
     int64_t hits;
@@ -291,9 +310,18 @@ struct StrQueryAcc {
 
 void strtree_query_cb(void* item, void* userdata) {
     auto* acc = static_cast<StrQueryAcc*>(userdata);
-    uint64_t item_idx = reinterpret_cast<uintptr_t>(item);
+    // Items are stored as (idx + 1) so index 0 is never nullptr.
+    uint64_t item_idx_1 = reinterpret_cast<uintptr_t>(item);
     acc->hits += 1;
-    acc->hash += (acc->q_idx + 1ULL) * (item_idx + 1ULL);
+    acc->hash += (acc->q_idx + 1ULL) * item_idx_1;
+}
+
+int strtree_box_dist_cb(const void* item1, const void* item2, double* distance, void* userdata) {
+    const auto* all_boxes = static_cast<const std::vector<Box2D>*>(userdata);
+    size_t i1 = static_cast<size_t>(reinterpret_cast<uintptr_t>(item1)) - 1;
+    size_t i2 = static_cast<size_t>(reinterpret_cast<uintptr_t>(item2)) - 1;
+    *distance = box_distance((*all_boxes)[i1], (*all_boxes)[i2]);
+    return 1;
 }
 
 }  // namespace
@@ -351,7 +379,15 @@ int main(int argc, char** argv) {
     const auto str_queries_boxes = read_boxes_bin(fpath("strtree_queries_50k.bin"));
 
     const auto invalid_wkbs = read_wkb_list(fpath("invalid_polys_batch.wkb_list"));
+    const auto mixed_valid_wkbs = read_wkb_list(fpath("mixed_valid_batch.wkb_list"));
     const auto mt_buf_wkbs = read_wkb_list(fpath("mt_buffer_batch.wkb_list"));
+
+    const auto dist_a_wkb = read_bytes(fpath("dist_poly_a.wkb"));
+    const auto dist_b_wkb = read_bytes(fpath("dist_poly_b.wkb"));
+    const auto hausdorff_a_wkb = read_bytes(fpath("hausdorff_line_a.wkb"));
+    const auto hausdorff_b_wkb = read_bytes(fpath("hausdorff_line_b.wkb"));
+    const auto polygonize_wkbs = read_wkb_list(fpath("polygonize_lines.wkb_list"));
+    const auto pred_poly_wkbs = read_wkb_list(fpath("pred_poly_batch.wkb_list"));
 
     // Pre-parse shared geometries outside timed loops.
     GEOSGeometry* dense_poly = parse_wkb(ctx, dense_poly_wkb);
@@ -363,10 +399,26 @@ int main(int argc, char** argv) {
     GEOSGeometry* buffer_poly = parse_wkb(ctx, buffer_poly_wkb);
     GEOSGeometry* sites_2k = parse_wkb(ctx, sites_2k_wkb);
     GEOSGeometry* sites_10k = parse_wkb(ctx, sites_10k_wkb);
+    GEOSGeometry* dist_poly_a = parse_wkb(ctx, dist_a_wkb);
+    GEOSGeometry* dist_poly_b = parse_wkb(ctx, dist_b_wkb);
+    GEOSGeometry* hausdorff_a = parse_wkb(ctx, hausdorff_a_wkb);
+    GEOSGeometry* hausdorff_b = parse_wkb(ctx, hausdorff_b_wkb);
 
     std::vector<GEOSGeometry*> invalid_polys;
     invalid_polys.reserve(invalid_wkbs.size());
     for (const auto& w : invalid_wkbs) invalid_polys.push_back(parse_wkb(ctx, w));
+
+    std::vector<GEOSGeometry*> mixed_valid_polys;
+    mixed_valid_polys.reserve(mixed_valid_wkbs.size());
+    for (const auto& w : mixed_valid_wkbs) mixed_valid_polys.push_back(parse_wkb(ctx, w));
+
+    std::vector<GEOSGeometry*> polygonize_lines;
+    polygonize_lines.reserve(polygonize_wkbs.size());
+    for (const auto& w : polygonize_wkbs) polygonize_lines.push_back(parse_wkb(ctx, w));
+
+    std::vector<GEOSGeometry*> pred_poly_batch;
+    pred_poly_batch.reserve(pred_poly_wkbs.size());
+    for (const auto& w : pred_poly_wkbs) pred_poly_batch.push_back(parse_wkb(ctx, w));
 
     // =========================================================================
     // 1. I/O Benchmarks
@@ -384,7 +436,7 @@ int main(int argc, char** argv) {
         GEOSWKBWriter_setIncludeSRID_r(ctx, wkb_w, 0);
 
         run_bench(
-            cfg, "io_wkt_parse_dense_poly", "io", 1, 5, 21,
+            cfg, "io_wkt_parse_dense_poly", "io", 1, 5, 18,
             [&]() {
                 GEOSGeometry* g = GEOSWKTReader_read_r(ctx, wkt_r, dense_poly_wkt.c_str());
                 do_not_optimize(g);
@@ -398,28 +450,26 @@ int main(int argc, char** argv) {
             });
 
         run_bench(
-            cfg, "io_wkt_write_dense_poly", "io", 1, 5, 21,
+            cfg, "io_wkt_write_dense_poly", "io", 1, 5, 18,
             [&]() {
                 char* s = GEOSWKTWriter_write_r(ctx, wkt_w, dense_poly);
-                size_t len = std::strlen(s);
-                do_not_optimize(len);
+                do_not_optimize(s);
                 do_not_optimize(s[0]);
                 GEOSFree_r(ctx, s);
             },
             [&]() {
                 char* s = GEOSWKTWriter_write_r(ctx, wkt_w, dense_poly);
                 size_t len = std::strlen(s);
-                // Re-parse check ensures semantic equivalence even if float formatting differs by 1 char.
+                uint64_t h = fnv1a_64(reinterpret_cast<const uint8_t*>(s), len);
                 GEOSGeometry* back = GEOSWKTReader_read_r(ctx, wkt_r, s);
-                Checksum cs{geom_coords(ctx, back), static_cast<uint64_t>(len), geom_area(ctx, back),
-                            "wkt_len_in_u64"};
+                Checksum cs{static_cast<int64_t>(len), h, geom_area(ctx, back), "exact_wkt_fnv1a"};
                 GEOSGeom_destroy_r(ctx, back);
                 GEOSFree_r(ctx, s);
                 return cs;
             });
 
         run_bench(
-            cfg, "io_wkb_parse_dense_poly", "io", 1, 50, 25,
+            cfg, "io_wkb_parse_dense_poly", "io", 1, 50, 21,
             [&]() {
                 GEOSGeometry* g =
                     GEOSWKBReader_read_r(ctx, wkb_r, dense_poly_wkb.data(), dense_poly_wkb.size());
@@ -435,7 +485,7 @@ int main(int argc, char** argv) {
             });
 
         run_bench(
-            cfg, "io_wkb_write_dense_poly", "io", 1, 50, 25,
+            cfg, "io_wkb_write_dense_poly", "io", 1, 50, 21,
             [&]() {
                 size_t sz = 0;
                 unsigned char* buf = GEOSWKBWriter_write_r(ctx, wkb_w, dense_poly, &sz);
@@ -452,7 +502,7 @@ int main(int argc, char** argv) {
             });
 
         run_bench(
-            cfg, "io_wkt_parse_collection", "io", 1, 5, 21,
+            cfg, "io_wkt_parse_collection", "io", 1, 5, 18,
             [&]() {
                 GEOSGeometry* g = GEOSWKTReader_read_r(ctx, wkt_r, mc_wkt.c_str());
                 do_not_optimize(g);
@@ -467,27 +517,26 @@ int main(int argc, char** argv) {
             });
 
         run_bench(
-            cfg, "io_wkt_write_collection", "io", 1, 5, 21,
+            cfg, "io_wkt_write_collection", "io", 1, 5, 18,
             [&]() {
                 char* s = GEOSWKTWriter_write_r(ctx, wkt_w, mc_geom);
-                size_t len = std::strlen(s);
-                do_not_optimize(len);
+                do_not_optimize(s);
                 do_not_optimize(s[0]);
                 GEOSFree_r(ctx, s);
             },
             [&]() {
                 char* s = GEOSWKTWriter_write_r(ctx, wkt_w, mc_geom);
                 size_t len = std::strlen(s);
+                uint64_t h = fnv1a_64(reinterpret_cast<const uint8_t*>(s), len);
                 GEOSGeometry* back = GEOSWKTReader_read_r(ctx, wkt_r, s);
-                Checksum cs{geom_coords(ctx, back), static_cast<uint64_t>(len), geom_area(ctx, back),
-                            "wkt_len_in_u64"};
+                Checksum cs{static_cast<int64_t>(len), h, geom_area(ctx, back), "exact_wkt_fnv1a"};
                 GEOSGeom_destroy_r(ctx, back);
                 GEOSFree_r(ctx, s);
                 return cs;
             });
 
         run_bench(
-            cfg, "io_wkb_parse_collection", "io", 1, 50, 25,
+            cfg, "io_wkb_parse_collection", "io", 1, 50, 21,
             [&]() {
                 GEOSGeometry* g = GEOSWKBReader_read_r(ctx, wkb_r, mc_wkb.data(), mc_wkb.size());
                 do_not_optimize(g);
@@ -502,7 +551,7 @@ int main(int argc, char** argv) {
             });
 
         run_bench(
-            cfg, "io_wkb_write_collection", "io", 1, 50, 25,
+            cfg, "io_wkb_write_collection", "io", 1, 50, 21,
             [&]() {
                 size_t sz = 0;
                 unsigned char* buf = GEOSWKBWriter_write_r(ctx, wkb_w, mc_geom, &sz);
@@ -534,12 +583,33 @@ int main(int argc, char** argv) {
             pt_geoms_100k.push_back(GEOSGeom_createPointFromXY_r(ctx, p.x, p.y));
         }
 
+        // Fixed interior probe points guaranteed inside dense_poly envelope to trigger lazy index build.
+        GEOSGeometry* warm_pt0 = GEOSGeom_createPointFromXY_r(ctx, 500.0, 500.0);
+        GEOSGeometry* warm_pt1 = GEOSGeom_createPointFromXY_r(ctx, 510.0, 510.0);
+
+        run_bench(
+            cfg, "pred_prepared_build_dense", "predicates", 1, 5, 18,
+            [&]() {
+                const GEOSPreparedGeometry* p = GEOSPrepare_r(ctx, dense_poly);
+                char r0 = GEOSPreparedContains_r(ctx, p, warm_pt0);
+                char r1 = GEOSPreparedContains_r(ctx, p, warm_pt1);
+                do_not_optimize(r0);
+                do_not_optimize(r1);
+                GEOSPreparedGeom_destroy_r(ctx, p);
+            },
+            [&]() {
+                const GEOSPreparedGeometry* p = GEOSPrepare_r(ctx, dense_poly);
+                char r0 = GEOSPreparedContains_r(ctx, p, warm_pt0);
+                char r1 = GEOSPreparedContains_r(ctx, p, warm_pt1);
+                GEOSPreparedGeom_destroy_r(ctx, p);
+                return Checksum{static_cast<int64_t>(r0 + r1), 0, 0.0, "prepare_plus_pia_index"};
+            });
+
         const GEOSPreparedGeometry* prep = GEOSPrepare_r(ctx, dense_poly);
-        // Pre-warm lazy point-in-area & segment index identically before timed samples.
-        for (int k = 0; k < 4; ++k) {
-            (void)GEOSPreparedIntersects_r(ctx, prep, pt_geoms_100k[k]);
-            (void)GEOSPreparedContains_r(ctx, prep, pt_geoms_100k[k]);
-        }
+        // Deterministically warm lazy IndexedPointInAreaLocator + segment-set index.
+        (void)GEOSPreparedContains_r(ctx, prep, warm_pt0);
+        (void)GEOSPreparedContains_r(ctx, prep, warm_pt1);
+        (void)GEOSPreparedIntersects_r(ctx, prep, pred_poly_batch[0]);
 
         auto run_prep_intersects = [&]() -> Checksum {
             int64_t hits = 0;
@@ -622,18 +692,55 @@ int main(int argc, char** argv) {
             return Checksum{hits, weighted, 0.0, "500_pts_vs_14k_poly"};
         };
 
-        run_bench(cfg, "pred_prepared_intersects_100k", "predicates", 100000, 1, 21,
+        auto run_prep_poly_intersects = [&]() -> Checksum {
+            int64_t hits = 0;
+            uint64_t weighted = 0;
+            for (size_t i = 0; i < pred_poly_batch.size(); ++i) {
+                char r = GEOSPreparedIntersects_r(ctx, prep, pred_poly_batch[i]);
+                if (r == 2) std::exit(1);
+                if (r == 1) {
+                    hits += 1;
+                    weighted += (i + 1ULL);
+                }
+            }
+            do_not_optimize(hits);
+            do_not_optimize(weighted);
+            return Checksum{hits, weighted, 0.0, "200_polys_vs_14k_poly"};
+        };
+
+        run_bench(cfg, "pred_prepared_intersects_100k", "predicates", 100000, 1, 18,
                   [&]() { (void)run_prep_intersects(); }, run_prep_intersects);
-        run_bench(cfg, "pred_prepared_contains_100k", "predicates", 100000, 1, 21,
+        run_bench(cfg, "pred_prepared_contains_100k", "predicates", 100000, 1, 18,
                   [&]() { (void)run_prep_contains(); }, run_prep_contains);
-        run_bench(cfg, "pred_prepared_contains_xy_100k", "predicates", 100000, 1, 21,
+        run_bench(cfg, "pred_prepared_contains_xy_100k", "predicates", 100000, 1, 18,
                   [&]() { (void)run_prep_contains_xy(); }, run_prep_contains_xy);
         run_bench(cfg, "pred_unprepared_intersects_500", "predicates", unprep_n, 1, 15,
                   [&]() { (void)run_unprep_intersects(); }, run_unprep_intersects);
         run_bench(cfg, "pred_unprepared_contains_500", "predicates", unprep_n, 1, 15,
                   [&]() { (void)run_unprep_contains(); }, run_unprep_contains);
 
+        run_bench(
+            cfg, "pred_relate_poly_poly", "predicates", 1, 5, 18,
+            [&]() {
+                char* im = GEOSRelate_r(ctx, overlay_a, overlay_b);
+                do_not_optimize(im);
+                do_not_optimize(im[0]);
+                GEOSFree_r(ctx, im);
+            },
+            [&]() {
+                char* im = GEOSRelate_r(ctx, overlay_a, overlay_b);
+                size_t len = std::strlen(im);
+                uint64_t h = fnv1a_64(reinterpret_cast<const uint8_t*>(im), len);
+                GEOSFree_r(ctx, im);
+                return Checksum{static_cast<int64_t>(len), h, 0.0, "3.6k_x_3.6k_de9im"};
+            });
+
+        run_bench(cfg, "pred_prepared_poly_intersects_batch", "predicates", pred_poly_batch.size(), 5, 18,
+                  [&]() { (void)run_prep_poly_intersects(); }, run_prep_poly_intersects);
+
         GEOSPreparedGeom_destroy_r(ctx, prep);
+        GEOSGeom_destroy_r(ctx, warm_pt1);
+        GEOSGeom_destroy_r(ctx, warm_pt0);
         for (auto* g : pt_geoms_100k) GEOSGeom_destroy_r(ctx, g);
     }
 
@@ -641,7 +748,7 @@ int main(int argc, char** argv) {
     // 3. Overlay Benchmarks
     // =========================================================================
     run_bench(
-        cfg, "overlay_intersection", "overlay", 1, 5, 19,
+        cfg, "overlay_intersection", "overlay", 1, 5, 18,
         [&]() {
             GEOSGeometry* g = GEOSIntersection_r(ctx, overlay_a, overlay_b);
             do_not_optimize(g);
@@ -655,7 +762,7 @@ int main(int argc, char** argv) {
         });
 
     run_bench(
-        cfg, "overlay_difference", "overlay", 1, 5, 19,
+        cfg, "overlay_difference", "overlay", 1, 5, 18,
         [&]() {
             GEOSGeometry* g = GEOSDifference_r(ctx, overlay_a, overlay_b);
             do_not_optimize(g);
@@ -669,7 +776,7 @@ int main(int argc, char** argv) {
         });
 
     run_bench(
-        cfg, "overlay_unary_union", "overlay", 1, 1, 17,
+        cfg, "overlay_unary_union", "overlay", 1, 1, 15,
         [&]() {
             GEOSGeometry* g = GEOSUnaryUnion_r(ctx, union_batch);
             do_not_optimize(g);
@@ -678,6 +785,20 @@ int main(int argc, char** argv) {
         [&]() {
             GEOSGeometry* g = GEOSUnaryUnion_r(ctx, union_batch);
             Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "200_overlapping_polys"};
+            GEOSGeom_destroy_r(ctx, g);
+            return cs;
+        });
+
+    run_bench(
+        cfg, "overlay_clip_by_rect", "overlay", 1, 10, 18,
+        [&]() {
+            GEOSGeometry* g = GEOSClipByRect_r(ctx, dense_poly, 200.0, 200.0, 800.0, 800.0);
+            do_not_optimize(g);
+            GEOSGeom_destroy_r(ctx, g);
+        },
+        [&]() {
+            GEOSGeometry* g = GEOSClipByRect_r(ctx, dense_poly, 200.0, 200.0, 800.0, 800.0);
+            Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "14k_poly_clip_rect"};
             GEOSGeom_destroy_r(ctx, g);
             return cs;
         });
@@ -700,7 +821,7 @@ int main(int argc, char** argv) {
         });
 
     run_bench(
-        cfg, "buffer_polygon_pos", "buffer", 1, 5, 19,
+        cfg, "buffer_polygon_pos", "buffer", 1, 5, 18,
         [&]() {
             GEOSGeometry* g = GEOSBuffer_r(ctx, buffer_poly, 3.0, 8);
             do_not_optimize(g);
@@ -714,7 +835,7 @@ int main(int argc, char** argv) {
         });
 
     run_bench(
-        cfg, "buffer_polygon_neg", "buffer", 1, 5, 19,
+        cfg, "buffer_polygon_neg", "buffer", 1, 5, 18,
         [&]() {
             GEOSGeometry* g = GEOSBuffer_r(ctx, buffer_poly, -2.0, 8);
             do_not_optimize(g);
@@ -728,10 +849,134 @@ int main(int argc, char** argv) {
         });
 
     // =========================================================================
-    // 5. Triangulation Benchmarks
+    // 5. Distance Benchmarks
     // =========================================================================
     run_bench(
-        cfg, "tri_delaunay_2k", "triangulation", 2000, 3, 19,
+        cfg, "dist_polygon_pair", "distance", 1, 5, 18,
+        [&]() {
+            double d = 0.0;
+            if (GEOSDistance_r(ctx, dist_poly_a, dist_poly_b, &d) != 1) std::exit(1);
+            do_not_optimize(d);
+        },
+        [&]() {
+            double d = 0.0;
+            if (GEOSDistance_r(ctx, dist_poly_a, dist_poly_b, &d) != 1) std::exit(1);
+            return Checksum{0, 0, d, "2k_x_2k_disjoint_polys"};
+        });
+
+    run_bench(
+        cfg, "dist_indexed_polygon_pair", "distance", 1, 5, 18,
+        [&]() {
+            double d = 0.0;
+            if (GEOSDistanceIndexed_r(ctx, dist_poly_a, dist_poly_b, &d) != 1) std::exit(1);
+            do_not_optimize(d);
+        },
+        [&]() {
+            double d = 0.0;
+            if (GEOSDistanceIndexed_r(ctx, dist_poly_a, dist_poly_b, &d) != 1) std::exit(1);
+            return Checksum{0, 0, d, "2k_x_2k_indexed_facet"};
+        });
+
+    run_bench(
+        cfg, "dist_hausdorff_linestrings", "distance", 1, 1, 15,
+        [&]() {
+            double d = 0.0;
+            if (GEOSHausdorffDistance_r(ctx, hausdorff_a, hausdorff_b, &d) != 1) std::exit(1);
+            do_not_optimize(d);
+        },
+        [&]() {
+            double d = 0.0;
+            if (GEOSHausdorffDistance_r(ctx, hausdorff_a, hausdorff_b, &d) != 1) std::exit(1);
+            return Checksum{0, 0, d, "1k_x_1k_lines"};
+        });
+
+    // =========================================================================
+    // 6. Simplify Benchmarks
+    // =========================================================================
+    run_bench(
+        cfg, "simplify_dp_dense_poly", "simplify", 1, 10, 18,
+        [&]() {
+            GEOSGeometry* g = GEOSSimplify_r(ctx, dense_poly, 2.0);
+            do_not_optimize(g);
+            GEOSGeom_destroy_r(ctx, g);
+        },
+        [&]() {
+            GEOSGeometry* g = GEOSSimplify_r(ctx, dense_poly, 2.0);
+            Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "14k_poly_dp_tol2"};
+            GEOSGeom_destroy_r(ctx, g);
+            return cs;
+        });
+
+    run_bench(
+        cfg, "simplify_tp_dense_poly", "simplify", 1, 5, 18,
+        [&]() {
+            GEOSGeometry* g = GEOSTopologyPreserveSimplify_r(ctx, dense_poly, 2.0);
+            do_not_optimize(g);
+            GEOSGeom_destroy_r(ctx, g);
+        },
+        [&]() {
+            GEOSGeometry* g = GEOSTopologyPreserveSimplify_r(ctx, dense_poly, 2.0);
+            Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "14k_poly_tp_tol2"};
+            GEOSGeom_destroy_r(ctx, g);
+            return cs;
+        });
+
+    // =========================================================================
+    // 7. Construction (Hulls & Polygonize) Benchmarks
+    // =========================================================================
+    run_bench(
+        cfg, "hull_convex_10k", "construction", 10000, 10, 18,
+        [&]() {
+            GEOSGeometry* g = GEOSConvexHull_r(ctx, sites_10k);
+            do_not_optimize(g);
+            GEOSGeom_destroy_r(ctx, g);
+        },
+        [&]() {
+            GEOSGeometry* g = GEOSConvexHull_r(ctx, sites_10k);
+            Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "10k_sites_convex"};
+            GEOSGeom_destroy_r(ctx, g);
+            return cs;
+        });
+
+    run_bench(
+        cfg, "hull_concave_2k", "construction", 2000, 1, 15,
+        [&]() {
+            GEOSGeometry* g = GEOSConcaveHull_r(ctx, sites_2k, 0.15, 0);
+            do_not_optimize(g);
+            GEOSGeom_destroy_r(ctx, g);
+        },
+        [&]() {
+            GEOSGeometry* g = GEOSConcaveHull_r(ctx, sites_2k, 0.15, 0);
+            Checksum cs{geom_coords(ctx, g), 0, geom_area(ctx, g), "2k_sites_ratio0.15"};
+            GEOSGeom_destroy_r(ctx, g);
+            return cs;
+        });
+
+    {
+        std::vector<const GEOSGeometry*> line_ptrs(polygonize_lines.begin(), polygonize_lines.end());
+        run_bench(
+            cfg, "construct_polygonize_grid", "construction", line_ptrs.size(), 5, 18,
+            [&]() {
+                GEOSGeometry* g = GEOSPolygonize_r(
+                    ctx, line_ptrs.data(), static_cast<unsigned int>(line_ptrs.size()));
+                do_not_optimize(g);
+                GEOSGeom_destroy_r(ctx, g);
+            },
+            [&]() {
+                GEOSGeometry* g = GEOSPolygonize_r(
+                    ctx, line_ptrs.data(), static_cast<unsigned int>(line_ptrs.size()));
+                Checksum cs{geom_num_geoms(ctx, g), static_cast<uint64_t>(geom_coords(ctx, g)),
+                            geom_area(ctx, g), "840_segs_400_faces"};
+                GEOSGeom_destroy_r(ctx, g);
+                return cs;
+            });
+    }
+
+    // =========================================================================
+    // 8. Triangulation Benchmarks
+    // =========================================================================
+    run_bench(
+        cfg, "tri_delaunay_2k", "triangulation", 2000, 3, 18,
         [&]() {
             GEOSGeometry* g = GEOSDelaunayTriangulation_r(ctx, sites_2k, 0.0, 0);
             do_not_optimize(g);
@@ -759,7 +1004,7 @@ int main(int argc, char** argv) {
         });
 
     run_bench(
-        cfg, "tri_voronoi_2k", "triangulation", 2000, 1, 19,
+        cfg, "tri_voronoi_2k", "triangulation", 2000, 1, 18,
         [&]() {
             GEOSGeometry* g = GEOSVoronoiDiagram_r(ctx, sites_2k, nullptr, 0.0, 0);
             do_not_optimize(g);
@@ -787,7 +1032,7 @@ int main(int argc, char** argv) {
         });
 
     // =========================================================================
-    // 6. Spatial Index (STRtree) Benchmarks
+    // 9. Spatial Index (STRtree) Benchmarks
     // =========================================================================
     {
         std::vector<GEOSGeometry*> item_geoms;
@@ -801,11 +1046,18 @@ int main(int argc, char** argv) {
             query_geoms.push_back(GEOSGeom_createRectangle_r(ctx, b.minx, b.miny, b.maxx, b.maxy));
         }
 
+        // Combined table so nearest-neighbor callback can resolve both tree items and query items symmetrically.
+        std::vector<Box2D> all_boxes;
+        all_boxes.reserve(str_items_boxes.size() + str_queries_boxes.size());
+        all_boxes.insert(all_boxes.end(), str_items_boxes.begin(), str_items_boxes.end());
+        all_boxes.insert(all_boxes.end(), str_queries_boxes.begin(), str_queries_boxes.end());
+        const size_t n_items = str_items_boxes.size();
+
         auto run_str_build = [&]() -> Checksum {
             GEOSSTRtree* tree = GEOSSTRtree_create_r(ctx, 10);
             for (size_t i = 0; i < item_geoms.size(); ++i) {
                 GEOSSTRtree_insert_r(ctx, tree, item_geoms[i],
-                                     reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+                                     reinterpret_cast<void*>(static_cast<uintptr_t>(i + 1)));
             }
             if (GEOSSTRtree_build_r(ctx, tree) != 1) std::exit(1);
             StrQueryAcc probe{0, 0, 0};
@@ -816,13 +1068,13 @@ int main(int argc, char** argv) {
             return Checksum{probe.hits, probe.hash, 0.0, "50k_items_cap10"};
         };
 
-        run_bench(cfg, "strtree_build_50k", "spatial_index", 50000, 1, 19,
+        run_bench(cfg, "strtree_build_50k", "spatial_index", 50000, 1, 18,
                   [&]() { (void)run_str_build(); }, run_str_build);
 
         GEOSSTRtree* prebuilt = GEOSSTRtree_create_r(ctx, 10);
         for (size_t i = 0; i < item_geoms.size(); ++i) {
             GEOSSTRtree_insert_r(ctx, prebuilt, item_geoms[i],
-                                 reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
+                                 reinterpret_cast<void*>(static_cast<uintptr_t>(i + 1)));
         }
         if (GEOSSTRtree_build_r(ctx, prebuilt) != 1) std::exit(1);
 
@@ -837,8 +1089,30 @@ int main(int argc, char** argv) {
             return Checksum{acc.hits, acc.hash, 0.0, "50k_queries_vs_50k_items"};
         };
 
-        run_bench(cfg, "strtree_query_50k", "spatial_index", 50000, 1, 19,
+        run_bench(cfg, "strtree_query_50k", "spatial_index", 50000, 1, 18,
                   [&]() { (void)run_str_query(); }, run_str_query);
+
+        const size_t nn_queries = 10000;
+        auto run_str_nearest = [&]() -> Checksum {
+            int64_t zero_hits = 0;
+            double total_dist = 0.0;
+            for (size_t q = 0; q < nn_queries; ++q) {
+                const void* q_item = reinterpret_cast<const void*>(static_cast<uintptr_t>(n_items + q + 1));
+                const void* nearest = GEOSSTRtree_nearest_generic_r(
+                    ctx, prebuilt, q_item, query_geoms[q], strtree_box_dist_cb, &all_boxes);
+                if (!nearest) std::exit(1);
+                size_t item_idx = static_cast<size_t>(reinterpret_cast<uintptr_t>(nearest)) - 1;
+                double d = box_distance(all_boxes[item_idx], all_boxes[n_items + q]);
+                if (d == 0.0) zero_hits += 1;
+                total_dist += d;
+            }
+            do_not_optimize(zero_hits);
+            do_not_optimize(total_dist);
+            return Checksum{zero_hits, 0, total_dist, "10k_nn_vs_50k_items"};
+        };
+
+        run_bench(cfg, "strtree_nearest_10k", "spatial_index", nn_queries, 1, 18,
+                  [&]() { (void)run_str_nearest(); }, run_str_nearest);
 
         GEOSSTRtree_destroy_r(ctx, prebuilt);
         for (auto* g : item_geoms) GEOSGeom_destroy_r(ctx, g);
@@ -846,10 +1120,10 @@ int main(int argc, char** argv) {
     }
 
     // =========================================================================
-    // 7. Validation Benchmarks
+    // 10. Validation Benchmarks
     // =========================================================================
     run_bench(
-        cfg, "valid_is_valid_complex", "validation", 1, 5, 21,
+        cfg, "valid_is_valid_complex", "validation", 1, 5, 18,
         [&]() {
             char v = GEOSisValid_r(ctx, dense_poly);
             if (v == 2) std::exit(1);
@@ -860,11 +1134,11 @@ int main(int argc, char** argv) {
             return Checksum{static_cast<int64_t>(v), 0, 0.0, "14k_valid_poly"};
         });
 
-    auto run_is_valid_batch = [&]() -> Checksum {
+    auto run_is_valid_mixed = [&]() -> Checksum {
         int64_t valid_cnt = 0;
         uint64_t weighted = 0;
-        for (size_t i = 0; i < invalid_polys.size(); ++i) {
-            char v = GEOSisValid_r(ctx, invalid_polys[i]);
+        for (size_t i = 0; i < mixed_valid_polys.size(); ++i) {
+            char v = GEOSisValid_r(ctx, mixed_valid_polys[i]);
             if (v == 2) std::exit(1);
             if (v == 1) {
                 valid_cnt += 1;
@@ -872,11 +1146,12 @@ int main(int argc, char** argv) {
             }
         }
         do_not_optimize(valid_cnt);
-        return Checksum{valid_cnt, weighted, 0.0, "100_invalid_polys"};
+        do_not_optimize(weighted);
+        return Checksum{valid_cnt, weighted, 0.0, "50_valid_50_invalid_polys"};
     };
 
-    run_bench(cfg, "valid_is_valid_invalid_batch", "validation", invalid_polys.size(), 5, 21,
-              [&]() { (void)run_is_valid_batch(); }, run_is_valid_batch);
+    run_bench(cfg, "valid_is_valid_mixed_batch", "validation", mixed_valid_polys.size(), 5, 18,
+              [&]() { (void)run_is_valid_mixed(); }, run_is_valid_mixed);
 
     run_bench(
         cfg, "valid_make_valid_batch", "validation", invalid_polys.size(), 1, 15,
@@ -902,25 +1177,27 @@ int main(int argc, char** argv) {
         });
 
     // =========================================================================
-    // 8. Multithreaded Scaling Benchmarks (1 vs 4 vs 8 threads)
+    // 11. Multithreaded Scaling Benchmarks (1 vs 4 vs 8 threads)
     // =========================================================================
-    // Workload A: Prepared Contains on 400k points (each thread gets its own
-    // reentrant GEOSContextHandle_t and pre-warmed GEOSPreparedGeometry).
+    // Workload A: Prepared Contains on 400k points (strict per-thread GEOSContextHandle_t
+    // and thread-local point/polygon instances with zero cross-context sharing).
     {
-        std::vector<GEOSGeometry*> pt_geoms_400k;
-        pt_geoms_400k.reserve(query_pts_400k.size());
-        for (const auto& p : query_pts_400k) {
-            pt_geoms_400k.push_back(GEOSGeom_createPointFromXY_r(ctx, p.x, p.y));
-        }
-
         for (int n_threads : {1, 4, 8}) {
             std::string bname = "mt_prepared_contains_" + std::to_string(n_threads) + "t";
             if (!cfg.filter.empty() && bname.find(cfg.filter) == std::string::npos) {
                 continue;
             }
             if (n_threads == 1) {
+                std::vector<GEOSGeometry*> pt_geoms_400k;
+                pt_geoms_400k.reserve(query_pts_400k.size());
+                for (const auto& p : query_pts_400k) {
+                    pt_geoms_400k.push_back(GEOSGeom_createPointFromXY_r(ctx, p.x, p.y));
+                }
                 const GEOSPreparedGeometry* prep = GEOSPrepare_r(ctx, dense_poly);
-                for (int k = 0; k < 4; ++k) (void)GEOSPreparedContains_r(ctx, prep, pt_geoms_400k[k]);
+                GEOSGeometry* w0 = GEOSGeom_createPointFromXY_r(ctx, 500.0, 500.0);
+                GEOSGeometry* w1 = GEOSGeom_createPointFromXY_r(ctx, 510.0, 510.0);
+                (void)GEOSPreparedContains_r(ctx, prep, w0);
+                (void)GEOSPreparedContains_r(ctx, prep, w1);
                 auto fn = [&]() -> Checksum {
                     int64_t hits = 0;
                     uint64_t weighted = 0;
@@ -937,7 +1214,10 @@ int main(int argc, char** argv) {
                     return Checksum{hits, weighted, 0.0, "400k_pts_1t"};
                 };
                 run_bench(cfg, bname, "multithreaded", 400000, 1, 15, [&]() { (void)fn(); }, fn);
+                GEOSGeom_destroy_r(ctx, w1);
+                GEOSGeom_destroy_r(ctx, w0);
                 GEOSPreparedGeom_destroy_r(ctx, prep);
+                for (auto* g : pt_geoms_400k) GEOSGeom_destroy_r(ctx, g);
             } else {
                 int warmup = cfg.smoke ? 1 : 3;
                 int samples = cfg.smoke ? 2 : 15;
@@ -947,40 +1227,52 @@ int main(int argc, char** argv) {
                 std::atomic<bool> stop{false};
                 ReusableBarrier start_bar(static_cast<size_t>(n_threads) + 1);
                 ReusableBarrier end_bar(static_cast<size_t>(n_threads) + 1);
-                std::vector<int64_t> t_hits(static_cast<size_t>(n_threads), 0);
-                std::vector<uint64_t> t_weighted(static_cast<size_t>(n_threads), 0);
+                std::vector<ThreadSlot> slots(static_cast<size_t>(n_threads));
 
                 std::vector<std::thread> workers;
                 workers.reserve(static_cast<size_t>(n_threads));
-                const size_t total = pt_geoms_400k.size();
+                const size_t total = query_pts_400k.size();
                 for (int tid = 0; tid < n_threads; ++tid) {
                     workers.emplace_back([&, tid]() {
                         GEOSContextHandle_t tctx = make_context();
                         GEOSGeometry* tpoly = parse_wkb(tctx, dense_poly_wkb);
                         const GEOSPreparedGeometry* tprep = GEOSPrepare_r(tctx, tpoly);
-                        for (int k = 0; k < 4; ++k) {
-                            (void)GEOSPreparedContains_r(tctx, tprep, pt_geoms_400k[k]);
-                        }
+                        GEOSGeometry* w0 = GEOSGeom_createPointFromXY_r(tctx, 500.0, 500.0);
+                        GEOSGeometry* w1 = GEOSGeom_createPointFromXY_r(tctx, 510.0, 510.0);
+                        (void)GEOSPreparedContains_r(tctx, tprep, w0);
+                        (void)GEOSPreparedContains_r(tctx, tprep, w1);
+
                         const size_t lo = (total * static_cast<size_t>(tid)) / static_cast<size_t>(n_threads);
                         const size_t hi =
                             (total * static_cast<size_t>(tid + 1)) / static_cast<size_t>(n_threads);
+                        std::vector<GEOSGeometry*> local_pts;
+                        local_pts.reserve(hi - lo);
+                        for (size_t i = lo; i < hi; ++i) {
+                            local_pts.push_back(
+                                GEOSGeom_createPointFromXY_r(tctx, query_pts_400k[i].x, query_pts_400k[i].y));
+                        }
+
                         while (true) {
                             start_bar.wait();
                             if (stop.load(std::memory_order_relaxed)) break;
                             int64_t hits = 0;
                             uint64_t weighted = 0;
-                            for (size_t i = lo; i < hi; ++i) {
-                                char r = GEOSPreparedContains_r(tctx, tprep, pt_geoms_400k[i]);
+                            for (size_t j = 0; j < local_pts.size(); ++j) {
+                                char r = GEOSPreparedContains_r(tctx, tprep, local_pts[j]);
                                 if (r == 2) std::exit(1);
                                 if (r == 1) {
                                     hits += 1;
-                                    weighted += (i + 1ULL);
+                                    weighted += (lo + j + 1ULL);
                                 }
                             }
-                            t_hits[static_cast<size_t>(tid)] = hits;
-                            t_weighted[static_cast<size_t>(tid)] = weighted;
+                            slots[static_cast<size_t>(tid)].hits = hits;
+                            slots[static_cast<size_t>(tid)].weighted = weighted;
                             end_bar.wait();
                         }
+
+                        for (auto* g : local_pts) GEOSGeom_destroy_r(tctx, g);
+                        GEOSGeom_destroy_r(tctx, w1);
+                        GEOSGeom_destroy_r(tctx, w0);
                         GEOSPreparedGeom_destroy_r(tctx, tprep);
                         GEOSGeom_destroy_r(tctx, tpoly);
                         GEOS_finish_r(tctx);
@@ -993,8 +1285,8 @@ int main(int argc, char** argv) {
                     int64_t hits = 0;
                     uint64_t weighted = 0;
                     for (int tid = 0; tid < n_threads; ++tid) {
-                        hits += t_hits[static_cast<size_t>(tid)];
-                        weighted += t_weighted[static_cast<size_t>(tid)];
+                        hits += slots[static_cast<size_t>(tid)].hits;
+                        weighted += slots[static_cast<size_t>(tid)].weighted;
                     }
                     do_not_optimize(hits);
                     do_not_optimize(weighted);
@@ -1013,7 +1305,8 @@ int main(int argc, char** argv) {
                     end_bar.wait();
                     auto t1 = Clock::now();
                     int64_t sink = 0;
-                    for (int tid = 0; tid < n_threads; ++tid) sink += t_hits[static_cast<size_t>(tid)];
+                    for (int tid = 0; tid < n_threads; ++tid)
+                        sink += slots[static_cast<size_t>(tid)].hits;
                     do_not_optimize(sink);
                     times_ns.push_back(static_cast<uint64_t>(
                         std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()));
@@ -1026,16 +1319,11 @@ int main(int argc, char** argv) {
                 emit_result(bname, "multithreaded", 400000, 1, times_ns, cs);
             }
         }
-
-        for (auto* g : pt_geoms_400k) GEOSGeom_destroy_r(ctx, g);
     }
 
-    // Workload B: Parallel Buffer Batch (64 complex geometries across 1, 4, 8 threads)
+    // Workload B: Parallel Buffer Batch (64 interleaved complex geometries across 1, 4, 8 threads)
     {
-        std::vector<GEOSGeometry*> buf_geoms;
-        buf_geoms.reserve(mt_buf_wkbs.size());
-        for (const auto& w : mt_buf_wkbs) buf_geoms.push_back(parse_wkb(ctx, w));
-        const size_t n_items = buf_geoms.size();
+        const size_t n_items = mt_buf_wkbs.size();
 
         for (int n_threads : {1, 4, 8}) {
             std::string bname = "mt_buffer_batch_" + std::to_string(n_threads) + "t";
@@ -1043,6 +1331,9 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (n_threads == 1) {
+                std::vector<GEOSGeometry*> buf_geoms;
+                buf_geoms.reserve(n_items);
+                for (const auto& w : mt_buf_wkbs) buf_geoms.push_back(parse_wkb(ctx, w));
                 run_bench(
                     cfg, bname, "multithreaded", n_items, 1, 15,
                     [&]() {
@@ -1063,6 +1354,7 @@ int main(int argc, char** argv) {
                         }
                         return Checksum{total_coords, 0, total_area, "64_geoms_1t"};
                     });
+                for (auto* g : buf_geoms) GEOSGeom_destroy_r(ctx, g);
             } else {
                 int warmup = cfg.smoke ? 1 : 3;
                 int samples = cfg.smoke ? 2 : 15;
@@ -1082,6 +1374,10 @@ int main(int argc, char** argv) {
                 for (int tid = 0; tid < n_threads; ++tid) {
                     workers.emplace_back([&]() {
                         GEOSContextHandle_t tctx = make_context();
+                        std::vector<GEOSGeometry*> local_geoms;
+                        local_geoms.reserve(n_items);
+                        for (const auto& w : mt_buf_wkbs) local_geoms.push_back(parse_wkb(tctx, w));
+
                         while (true) {
                             start_bar.wait();
                             if (stop.load(std::memory_order_relaxed)) break;
@@ -1089,7 +1385,7 @@ int main(int argc, char** argv) {
                             while (true) {
                                 size_t idx = next_idx.fetch_add(1, std::memory_order_relaxed);
                                 if (idx >= n_items) break;
-                                GEOSGeometry* r = GEOSBuffer_r(tctx, buf_geoms[idx], 2.0, 8);
+                                GEOSGeometry* r = GEOSBuffer_r(tctx, local_geoms[idx], 2.0, 8);
                                 if (verify) {
                                     item_coords[idx] = geom_coords(tctx, r);
                                     item_areas[idx] = geom_area(tctx, r);
@@ -1100,6 +1396,8 @@ int main(int argc, char** argv) {
                             }
                             end_bar.wait();
                         }
+
+                        for (auto* g : local_geoms) GEOSGeom_destroy_r(tctx, g);
                         GEOS_finish_r(tctx);
                     });
                 }
@@ -1144,12 +1442,17 @@ int main(int argc, char** argv) {
                 emit_result(bname, "multithreaded", n_items, 1, times_ns, cs);
             }
         }
-
-        for (auto* g : buf_geoms) GEOSGeom_destroy_r(ctx, g);
     }
 
     // Cleanup
+    for (auto* g : pred_poly_batch) GEOSGeom_destroy_r(ctx, g);
+    for (auto* g : polygonize_lines) GEOSGeom_destroy_r(ctx, g);
+    for (auto* g : mixed_valid_polys) GEOSGeom_destroy_r(ctx, g);
     for (auto* g : invalid_polys) GEOSGeom_destroy_r(ctx, g);
+    GEOSGeom_destroy_r(ctx, hausdorff_b);
+    GEOSGeom_destroy_r(ctx, hausdorff_a);
+    GEOSGeom_destroy_r(ctx, dist_poly_b);
+    GEOSGeom_destroy_r(ctx, dist_poly_a);
     GEOSGeom_destroy_r(ctx, sites_10k);
     GEOSGeom_destroy_r(ctx, sites_2k);
     GEOSGeom_destroy_r(ctx, buffer_poly);

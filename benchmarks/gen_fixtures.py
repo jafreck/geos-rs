@@ -416,9 +416,10 @@ def make_invalid_polys_batch() -> bytes:
 
 
 def make_mt_buffer_batch() -> bytes:
-    """64 distinct complex geometries (32 multi-hole polygons + 32 meandering lines) for MT scaling."""
+    """64 distinct complex geometries (32 multi-hole polygons + 32 meandering lines), interleaved."""
     rng = SplitMix64(0x9876543210FEDCBA)
-    items: List[bytes] = []
+    polys: List[bytes] = []
+    lines: List[bytes] = []
 
     for i in range(32):
         cx = 500.0 + rng.uniform(-100.0, 100.0)
@@ -436,7 +437,7 @@ def make_mt_buffer_batch() -> bytes:
         )
         h1 = star_ring(cx - 32.0, cy, 70, 18.0, [(5, 2.5, i * 0.4)], ccw=False)
         h2 = star_ring(cx + 32.0, cy, 70, 18.0, [(5, 2.5, i * 0.7)], ccw=False)
-        items.append(pack_polygon_wkb([ext, h1, h2]))
+        polys.append(pack_polygon_wkb([ext, h1, h2]))
 
     for i in range(32):
         n = 420
@@ -451,8 +452,164 @@ def make_mt_buffer_batch() -> bytes:
             x = round(cx + 120.0 * math.cos(t) + 35.0 * math.cos(f1 * t + phase) + 10.0 * math.sin(f2 * t), 8)
             y = round(cy + 120.0 * math.sin(t) + 35.0 * math.sin((f1 + 0.4) * t) + 10.0 * math.cos(f2 * t + phase), 8)
             pts.append((x, y))
-        items.append(pack_linestring_wkb(pts))
+        lines.append(pack_linestring_wkb(pts))
 
+    # Interleave polygons and linestrings to avoid tail load imbalance across worker threads.
+    items: List[bytes] = []
+    for i in range(32):
+        items.append(polys[i])
+        items.append(lines[i])
+
+    return pack_wkb_list(items)
+
+
+def make_mixed_valid_batch() -> bytes:
+    """100 polygons: 50 valid multi-hole polygons interleaved with 50 invalid polygons."""
+    rng = SplitMix64(0x5A11D00DBAD0F00D)
+    valids: List[bytes] = []
+    invalids: List[bytes] = []
+
+    for i in range(50):
+        cx = 200.0 + (i % 10) * 80.0
+        cy = 200.0 + (i // 10) * 80.0
+        ext = star_ring(
+            cx,
+            cy,
+            180,
+            60.0,
+            [
+                (5 + (i % 4), 10.0, rng.uniform(0.0, 6.28)),
+                (11 + (i % 5), 4.0, rng.uniform(0.0, 6.28)),
+            ],
+            ccw=True,
+        )
+        h1 = star_ring(cx - 16.0, cy, 40, 9.0, [(4, 1.2, i * 0.3)], ccw=False)
+        h2 = star_ring(cx + 16.0, cy, 40, 9.0, [(5, 1.2, i * 0.6)], ccw=False)
+        valids.append(pack_polygon_wkb([ext, h1, h2]))
+
+    for i in range(50):
+        cx = 200.0 + (i % 10) * 80.0
+        cy = 200.0 + (i // 10) * 80.0
+        if i % 2 == 0:
+            # Self-intersecting Lissajous bowtie (~160 verts)
+            n = 160
+            phase = rng.uniform(0.0, 3.14)
+            ring: List[Tuple[float, float]] = []
+            for k in range(n):
+                t = (2.0 * math.pi * k) / n
+                x = round(cx + 50.0 * math.sin(t + phase) + 10.0 * math.cos(5 * t), 8)
+                y = round(cy + 50.0 * math.sin(2 * t) + 10.0 * math.sin(4 * t + phase), 8)
+                ring.append((x, y))
+            ring.append(ring[0])
+            invalids.append(pack_polygon_wkb([ring]))
+        else:
+            # Overlapping holes (~240 verts)
+            ext = star_ring(cx, cy, 120, 90.0, [(5, 9.0, i * 0.2)], ccw=True)
+            h1 = star_ring(cx - 10.0, cy, 60, 24.0, [(3, 3.0, i * 0.3)], ccw=False)
+            h2 = star_ring(cx + 10.0, cy, 60, 24.0, [(4, 3.0, i * 0.5)], ccw=False)
+            invalids.append(pack_polygon_wkb([ext, h1, h2]))
+
+    items: List[bytes] = []
+    for i in range(50):
+        items.append(valids[i])
+        items.append(invalids[i])
+    return pack_wkb_list(items)
+
+
+def make_dist_polys() -> Tuple[bytes, bytes]:
+    """Two disjoint complex multi-hole polygons (~2,000 verts each) for distance benchmarks."""
+    ext_a = star_ring(
+        250.0,
+        500.0,
+        1_600,
+        180.0,
+        [(7, 32.0, 0.3), (19, 14.0, 1.2), (47, 6.0, 2.1)],
+        ccw=True,
+    )
+    rings_a = [ext_a]
+    for dx in (-45.0, 45.0):
+        for dy in (-45.0, 45.0):
+            rings_a.append(
+                star_ring(250.0 + dx, 500.0 + dy, 100, 18.0, [(5, 2.5, dx + dy)], ccw=False)
+            )
+
+    ext_b = star_ring(
+        680.0,
+        520.0,
+        1_600,
+        180.0,
+        [(9, 30.0, 1.1), (23, 13.0, 0.6), (53, 5.5, 2.5)],
+        ccw=True,
+    )
+    rings_b = [ext_b]
+    for dx in (-45.0, 45.0):
+        for dy in (-45.0, 45.0):
+            rings_b.append(
+                star_ring(680.0 + dx, 520.0 + dy, 100, 18.0, [(6, 2.5, dx - dy)], ccw=False)
+            )
+
+    return pack_polygon_wkb(rings_a), pack_polygon_wkb(rings_b)
+
+
+def make_hausdorff_lines() -> Tuple[bytes, bytes]:
+    """Two 1,000-vertex meandering linestrings for discrete Hausdorff distance."""
+    n = 1_000
+    pts_a: List[Tuple[float, float]] = []
+    pts_b: List[Tuple[float, float]] = []
+    for i in range(n):
+        t = (8.0 * math.pi * i) / (n - 1)
+        xa = round(100.0 + 0.8 * i + 30.0 * math.sin(1.3 * t) + 8.0 * math.cos(4.7 * t), 8)
+        ya = round(300.0 + 90.0 * math.sin(0.6 * t) + 22.0 * math.cos(2.9 * t), 8)
+        xb = round(105.0 + 0.8 * i + 28.0 * math.sin(1.3 * t + 0.25) + 9.0 * math.cos(5.1 * t), 8)
+        yb = round(318.0 + 92.0 * math.sin(0.6 * t + 0.15) + 25.0 * math.cos(3.1 * t), 8)
+        pts_a.append((xa, ya))
+        pts_b.append((xb, yb))
+    return pack_linestring_wkb(pts_a), pack_linestring_wkb(pts_b)
+
+
+def make_polygonize_lines() -> bytes:
+    """Noded 20x20 jittered grid (840 two-point segments forming 400 closed faces)."""
+    rng = SplitMix64(0xB01760412E000001)
+    nx, ny = 20, 20
+    grid: List[List[Tuple[float, float]]] = []
+    for j in range(ny + 1):
+        row: List[Tuple[float, float]] = []
+        for i in range(nx + 1):
+            jx = rng.uniform(-3.0, 3.0) if 0 < i < nx else 0.0
+            jy = rng.uniform(-3.0, 3.0) if 0 < j < ny else 0.0
+            row.append((round(i * 20.0 + jx, 6), round(j * 20.0 + jy, 6)))
+        grid.append(row)
+
+    segs: List[bytes] = []
+    for j in range(ny + 1):
+        for i in range(nx):
+            segs.append(pack_linestring_wkb([grid[j][i], grid[j][i + 1]]))
+    for j in range(ny):
+        for i in range(nx + 1):
+            segs.append(pack_linestring_wkb([grid[j][i], grid[j + 1][i]]))
+    return pack_wkb_list(segs)
+
+
+def make_pred_poly_batch() -> bytes:
+    """200 valid 64-vertex polygons distributed across [-150, 1150]^2 for prepared poly-poly tests."""
+    rng = SplitMix64(0x9A17E00123456789)
+    items: List[bytes] = []
+    for i in range(200):
+        cx = rng.uniform(-100.0, 1100.0)
+        cy = rng.uniform(-100.0, 1100.0)
+        base_r = rng.uniform(15.0, 45.0)
+        ring = star_ring(
+            cx,
+            cy,
+            64,
+            base_r,
+            [
+                (5, base_r * 0.16, rng.uniform(0.0, 6.28)),
+                (11, base_r * 0.07, rng.uniform(0.0, 6.28)),
+            ],
+            ccw=True,
+        )
+        items.append(pack_polygon_wkb([ring]))
     return pack_wkb_list(items)
 
 
@@ -512,13 +669,33 @@ def generate_all(out_dir: Path) -> dict:
     manifest_files["invalid_polys_batch.wkb_list"] = write_file(
         out_dir / "invalid_polys_batch.wkb_list", make_invalid_polys_batch()
     )
+    manifest_files["mixed_valid_batch.wkb_list"] = write_file(
+        out_dir / "mixed_valid_batch.wkb_list", make_mixed_valid_batch()
+    )
     manifest_files["mt_buffer_batch.wkb_list"] = write_file(
         out_dir / "mt_buffer_batch.wkb_list", make_mt_buffer_batch()
     )
 
+    dist_a, dist_b = make_dist_polys()
+    manifest_files["dist_poly_a.wkb"] = write_file(out_dir / "dist_poly_a.wkb", dist_a)
+    manifest_files["dist_poly_b.wkb"] = write_file(out_dir / "dist_poly_b.wkb", dist_b)
+
+    hl_a, hl_b = make_hausdorff_lines()
+    manifest_files["hausdorff_line_a.wkb"] = write_file(out_dir / "hausdorff_line_a.wkb", hl_a)
+    manifest_files["hausdorff_line_b.wkb"] = write_file(out_dir / "hausdorff_line_b.wkb", hl_b)
+
+    manifest_files["polygonize_lines.wkb_list"] = write_file(
+        out_dir / "polygonize_lines.wkb_list", make_polygonize_lines()
+    )
+    manifest_files["pred_poly_batch.wkb_list"] = write_file(
+        out_dir / "pred_poly_batch.wkb_list", make_pred_poly_batch()
+    )
+
+    gen_sha256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     manifest = {
         "generator": "benchmarks/gen_fixtures.py",
-        "version": 1,
+        "generator_sha256": gen_sha256,
+        "version": 2,
         "files": manifest_files,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

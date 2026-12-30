@@ -2,6 +2,9 @@
 fixtures/
 results/
 cpp-bench/build/
+cpp-bench/build-max/
+cpp-native-bench/build/
+cpp-native-bench/build-max/
 rust-bench/target/
 rust-bench/Cargo.lock
 __pycache__/
