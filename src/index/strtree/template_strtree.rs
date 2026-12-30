@@ -231,12 +231,21 @@ pub enum TemplateSTRNodeBody<T> {
     },
 }
 
+/// Compact internal node payload shrinking `TemplateSTRNode<usize, EnvelopeTraits>`
+/// from 56 bytes to 48 bytes (matching C++ `TemplateSTRNode`).
+#[derive(Debug, Clone)]
+enum NodeBody<T> {
+    Leaf(T),
+    Deleted,
+    Branch { start: u32, end: u32 },
+}
+
 /// A node in a flat-arena [`TemplateSTRtree`]
 /// (`geos::index::strtree::TemplateSTRNode`).
 #[derive(Clone)]
 pub struct TemplateSTRNode<T, B: BoundsTraits = EnvelopeTraits> {
     bounds: B::Bounds,
-    body: TemplateSTRNodeBody<T>,
+    body: NodeBody<T>,
 }
 
 impl<T: fmt::Debug, B: BoundsTraits> fmt::Debug for TemplateSTRNode<T, B>
@@ -256,21 +265,17 @@ impl<T, B: BoundsTraits> TemplateSTRNode<T, B> {
     fn new_leaf(item: T, bounds: B::Bounds) -> Self {
         Self {
             bounds,
-            body: TemplateSTRNodeBody::Leaf {
-                item,
-                deleted: false,
-            },
+            body: NodeBody::Leaf(item),
         }
     }
 
     #[inline]
     fn new_branch(children_start: usize, children_end: usize, bounds: B::Bounds) -> Self {
+        let start = u32::try_from(children_start).expect("TemplateSTRtree node count exceeds u32");
+        let end = u32::try_from(children_end).expect("TemplateSTRtree node count exceeds u32");
         Self {
             bounds,
-            body: TemplateSTRNodeBody::Branch {
-                children_start,
-                children_end,
-            },
+            body: NodeBody::Branch { start, end },
         }
     }
 
@@ -278,21 +283,21 @@ impl<T, B: BoundsTraits> TemplateSTRNode<T, B> {
     /// (`TemplateSTRNode::isDeleted`).
     #[inline]
     pub const fn is_deleted(&self) -> bool {
-        matches!(self.body, TemplateSTRNodeBody::Leaf { deleted: true, .. })
+        matches!(self.body, NodeBody::Deleted)
     }
 
     /// Returns `true` if this node is a leaf (whether active or deleted)
     /// (`TemplateSTRNode::isLeaf`).
     #[inline]
     pub const fn is_leaf(&self) -> bool {
-        matches!(self.body, TemplateSTRNodeBody::Leaf { .. })
+        matches!(self.body, NodeBody::Leaf(_) | NodeBody::Deleted)
     }
 
     /// Returns `true` if this node is an internal branch node
     /// (`TemplateSTRNode::isComposite`).
     #[inline]
     pub const fn is_composite(&self) -> bool {
-        matches!(self.body, TemplateSTRNodeBody::Branch { .. })
+        matches!(self.body, NodeBody::Branch { .. })
     }
 
     /// Returns the spatial bounds of this node (`TemplateSTRNode::getBounds`).
@@ -319,10 +324,7 @@ impl<T, B: BoundsTraits> TemplateSTRNode<T, B> {
     #[inline]
     pub fn item(&self) -> Option<&T> {
         match &self.body {
-            TemplateSTRNodeBody::Leaf {
-                item,
-                deleted: false,
-            } => Some(item),
+            NodeBody::Leaf(item) => Some(item),
             _ => None,
         }
     }
@@ -331,19 +333,16 @@ impl<T, B: BoundsTraits> TemplateSTRNode<T, B> {
     #[inline]
     pub const fn children_range(&self) -> Option<Range<usize>> {
         match self.body {
-            TemplateSTRNodeBody::Branch {
-                children_start,
-                children_end,
-            } => Some(children_start..children_end),
-            TemplateSTRNodeBody::Leaf { .. } => None,
+            NodeBody::Branch { start, end } => Some((start as usize)..(end as usize)),
+            _ => None,
         }
     }
 
     /// Marks a leaf node as logically deleted (`TemplateSTRNode::removeItem`).
     #[inline]
     fn remove_item(&mut self) {
-        if let TemplateSTRNodeBody::Leaf { deleted, .. } = &mut self.body {
-            *deleted = true;
+        if matches!(self.body, NodeBody::Leaf(_)) {
+            self.body = NodeBody::Deleted;
         }
     }
 }
@@ -422,6 +421,67 @@ impl Ord for TemplateSTRNodePair {
     }
 }
 
+/// Compact 16-byte priority-queue entry for single-item branch-and-bound NN.
+#[derive(Clone, Copy)]
+struct SingleNnEntry {
+    distance: f64,
+    node_idx: usize,
+}
+
+impl PartialEq for SingleNnEntry {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.distance.to_bits() == other.distance.to_bits()
+    }
+}
+
+impl Eq for SingleNnEntry {}
+
+impl PartialOrd for SingleNnEntry {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for SingleNnEntry {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        cmp_f64(other.distance, self.distance)
+    }
+}
+
+/// Compact 24-byte priority-queue entry for two-tree branch-and-bound NN.
+#[derive(Clone, Copy)]
+struct PairNnEntry {
+    distance: f64,
+    first: usize,
+    second: usize,
+}
+
+impl PartialEq for PairNnEntry {
+    #[inline]
+    fn eq(&self, other: &Self) -> bool {
+        self.distance.to_bits() == other.distance.to_bits()
+    }
+}
+
+impl Eq for PairNnEntry {}
+
+impl PartialOrd for PairNnEntry {
+    #[inline]
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for PairNnEntry {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        cmp_f64(other.distance, self.distance)
+    }
+}
+
 /// Branch-and-bound nearest-neighbor and within-distance solver for
 /// [`TemplateSTRtree`] (`geos::index::strtree::TemplateSTRtreeDistance`).
 #[derive(Debug, Clone, Copy, Default)]
@@ -438,10 +498,139 @@ impl TemplateSTRtreeDistance {
         B: BoundsTraits,
         D: ItemDistance<T> + ?Sized,
     {
-        let mut adapted = InfallibleDistance(item_dist);
-        Self::try_nearest_neighbour(tree1, tree2, &mut adapted, f64::INFINITY)
-            .ok()
-            .flatten()
+        Self::nearest_neighbour_with_distance(tree1, tree2, item_dist).map(|(_, a, b)| (a, b))
+    }
+
+    /// Finds the closest pair of items between two built [`TemplateSTRtree`]s
+    /// and returns `(distance, item1, item2)` without recomputing item distance.
+    pub fn nearest_neighbour_with_distance<'a, 'b, T, B, D>(
+        tree1: &'a TemplateSTRtree<T, B>,
+        tree2: &'b TemplateSTRtree<T, B>,
+        item_dist: &mut D,
+    ) -> Option<(f64, &'a T, &'b T)>
+    where
+        B: BoundsTraits,
+        D: ItemDistance<T> + ?Sized,
+    {
+        if tree1.is_empty() || tree2.is_empty() {
+            return None;
+        }
+        let (Some(root1), Some(root2)) = (tree1.root, tree2.root) else {
+            return None;
+        };
+        let r1 = &tree1.nodes[root1];
+        let r2 = &tree2.nodes[root2];
+        if r1.is_deleted() || r2.is_deleted() {
+            return None;
+        }
+        if let (Some(i1), Some(i2)) = (r1.item(), r2.item()) {
+            return Some((item_dist.distance(i1, i2), i1, i2));
+        }
+
+        let mut best_dist = f64::INFINITY;
+        let mut best_pair: Option<(usize, usize)> = None;
+        let mut pri_q = BinaryHeap::with_capacity(64);
+        pri_q.push(PairNnEntry {
+            distance: B::distance(r1.bounds(), r2.bounds()),
+            first: root1,
+            second: root2,
+        });
+
+        while let Some(entry) = pri_q.pop() {
+            if best_pair.is_some() && entry.distance >= best_dist {
+                break;
+            }
+
+            let n1 = &tree1.nodes[entry.first];
+            let n2 = &tree2.nodes[entry.second];
+            let range1 = n1.children_range();
+            let range2 = n2.children_range();
+
+            let expand_first = match (range1.is_some(), range2.is_some()) {
+                (true, true) => B::size(n1.bounds()) > B::size(n2.bounds()),
+                (true, false) => true,
+                (false, true) => false,
+                (false, false) => {
+                    if let (Some(i1), Some(i2)) = (n1.item(), n2.item()) {
+                        let d = item_dist.distance(i1, i2);
+                        if best_pair.is_none() || d < best_dist {
+                            best_dist = d;
+                            best_pair = Some((entry.first, entry.second));
+                            if best_dist <= 0.0 {
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
+            };
+
+            if expand_first {
+                let range = range1.unwrap();
+                let other_item = n2.item();
+                let other_bounds = n2.bounds();
+                for child_idx in range {
+                    let child = &tree1.nodes[child_idx];
+                    if child.is_deleted() {
+                        continue;
+                    }
+                    let bound_dist = B::distance(child.bounds(), other_bounds);
+                    if best_pair.is_some() && bound_dist >= best_dist {
+                        continue;
+                    }
+                    if let (Some(c_item), Some(o_item)) = (child.item(), other_item) {
+                        let d = item_dist.distance(c_item, o_item);
+                        if best_pair.is_none() || d < best_dist {
+                            best_dist = d;
+                            best_pair = Some((child_idx, entry.second));
+                            if best_dist <= 0.0 {
+                                return Some((best_dist, c_item, o_item));
+                            }
+                        }
+                    } else {
+                        pri_q.push(PairNnEntry {
+                            distance: bound_dist,
+                            first: child_idx,
+                            second: entry.second,
+                        });
+                    }
+                }
+            } else {
+                let range = range2.unwrap();
+                let other_item = n1.item();
+                let other_bounds = n1.bounds();
+                for child_idx in range {
+                    let child = &tree2.nodes[child_idx];
+                    if child.is_deleted() {
+                        continue;
+                    }
+                    let bound_dist = B::distance(other_bounds, child.bounds());
+                    if best_pair.is_some() && bound_dist >= best_dist {
+                        continue;
+                    }
+                    if let (Some(o_item), Some(c_item)) = (other_item, child.item()) {
+                        let d = item_dist.distance(o_item, c_item);
+                        if best_pair.is_none() || d < best_dist {
+                            best_dist = d;
+                            best_pair = Some((entry.first, child_idx));
+                            if best_dist <= 0.0 {
+                                return Some((best_dist, o_item, c_item));
+                            }
+                        }
+                    } else {
+                        pri_q.push(PairNnEntry {
+                            distance: bound_dist,
+                            first: entry.first,
+                            second: child_idx,
+                        });
+                    }
+                }
+            }
+        }
+
+        best_pair.and_then(|(i1, i2)| {
+            Some((best_dist, tree1.nodes[i1].item()?, tree2.nodes[i2].item()?))
+        })
     }
 
     /// Fallible two-tree nearest-neighbor search with optional `max_distance`.
@@ -491,10 +680,63 @@ impl TemplateSTRtreeDistance {
         B: BoundsTraits,
         D: ItemDistance<T> + ?Sized,
     {
-        let mut adapted = InfallibleDistance(item_dist);
-        Self::try_nearest_neighbour_item(tree, env, item, &mut adapted, f64::INFINITY)
-            .ok()
-            .flatten()
+        if tree.is_empty() || B::is_null(env) {
+            return None;
+        }
+        let root_idx = tree.root?;
+        let root = &tree.nodes[root_idx];
+        if root.is_deleted() {
+            return None;
+        }
+        if let Some(root_item) = root.item() {
+            return Some(root_item);
+        }
+
+        let mut best_dist = f64::INFINITY;
+        let mut best_idx: Option<usize> = None;
+        let mut pri_q = BinaryHeap::with_capacity(64);
+        pri_q.push(SingleNnEntry {
+            distance: B::distance(root.bounds(), env),
+            node_idx: root_idx,
+        });
+
+        while let Some(entry) = pri_q.pop() {
+            if best_idx.is_some() && entry.distance >= best_dist {
+                break;
+            }
+            let Some(range) = tree.nodes[entry.node_idx].children_range() else {
+                continue;
+            };
+            for child_idx in range {
+                let child = &tree.nodes[child_idx];
+                if child.is_deleted() {
+                    continue;
+                }
+                if let Some(child_item) = child.item() {
+                    if best_idx.is_some() && B::distance(child.bounds(), env) >= best_dist {
+                        continue;
+                    }
+                    let d = item_dist.distance(child_item, item);
+                    if best_idx.is_none() || d < best_dist {
+                        best_dist = d;
+                        best_idx = Some(child_idx);
+                        if best_dist <= 0.0 {
+                            return Some(child_item);
+                        }
+                    }
+                } else {
+                    let bound_dist = B::distance(child.bounds(), env);
+                    if best_idx.is_none() || bound_dist < best_dist {
+                        pri_q.push(SingleNnEntry {
+                            distance: bound_dist,
+                            node_idx: child_idx,
+                        });
+                    }
+                }
+            }
+        }
+
+        best_idx.and_then(|i| tree.nodes[i].item())
     }
 
     /// Fallible single-item nearest-neighbor search.
@@ -576,7 +818,7 @@ impl TemplateSTRtreeDistance {
         let init_dist = Self::pair_distance(tree1, tree2, n1, n2, None, item_dist)?;
 
         let mut distance_upper_bound = f64::INFINITY;
-        let mut pri_q = BinaryHeap::new();
+        let mut pri_q = BinaryHeap::with_capacity(64);
         pri_q.push(TemplateSTRNodePair::new(n1, n2, init_dist));
 
         while let Some(pair) = pri_q.pop() {
@@ -630,7 +872,7 @@ impl TemplateSTRtreeDistance {
         let mut distance_lower_bound = max_distance;
         let mut min_pair: Option<TemplateSTRNodePair> = None;
 
-        let mut pri_q = BinaryHeap::new();
+        let mut pri_q = BinaryHeap::with_capacity(64);
         pri_q.push(init_pair);
 
         while !pri_q.is_empty() && distance_lower_bound > 0.0 {
@@ -1183,11 +1425,11 @@ impl<T, B: BoundsTraits> TemplateSTRtree<T, B> {
     }
 
     fn sort_nodes_x(slice: &mut [TemplateSTRNode<T, B>]) {
-        slice.sort_by(|a, b| cmp_f64(B::get_x(&a.bounds), B::get_x(&b.bounds)));
+        slice.sort_unstable_by(|a, b| cmp_f64(B::get_x(&a.bounds), B::get_x(&b.bounds)));
     }
 
     fn sort_nodes_y(slice: &mut [TemplateSTRNode<T, B>]) {
-        slice.sort_by(|a, b| cmp_f64(B::get_y(&a.bounds), B::get_y(&b.bounds)));
+        slice.sort_unstable_by(|a, b| cmp_f64(B::get_y(&a.bounds), B::get_y(&b.bounds)));
     }
 
     // ------------------------------------------------------------------------
@@ -1340,18 +1582,27 @@ impl<T, B: BoundsTraits> TemplateSTRtree<T, B> {
                 }
             }
             Some(range) => {
-                for child_idx in range {
-                    let child = &self.nodes[child_idx];
-                    if !child.bounds_intersect(query_env) {
-                        continue;
-                    }
-                    if child.is_leaf() {
-                        if let Some(item) = child.item() {
-                            results.push(item);
-                        }
-                    } else {
-                        self.collect_node(query_env, child_idx, results);
-                    }
+                self.collect_range(query_env, range.start, range.end, results);
+            }
+        }
+    }
+
+    fn collect_range<'a>(
+        &'a self,
+        query_env: &B::Bounds,
+        start: usize,
+        end: usize,
+        results: &mut Vec<&'a T>,
+    ) {
+        for child in &self.nodes[start..end] {
+            if !child.bounds_intersect(query_env) {
+                continue;
+            }
+            match &child.body {
+                NodeBody::Leaf(item) => results.push(item),
+                NodeBody::Deleted => {}
+                NodeBody::Branch { start, end } => {
+                    self.collect_range(query_env, *start as usize, *end as usize, results);
                 }
             }
         }
@@ -1366,19 +1617,32 @@ impl<T, B: BoundsTraits> TemplateSTRtree<T, B> {
         let Some(range) = self.nodes[node_idx].children_range() else {
             return true;
         };
-        for child_idx in range {
-            let child = &self.nodes[child_idx];
+        self.query_node_range(query_env, range.start, range.end, visitor)
+    }
+
+    fn query_node_range<F: FnMut(&B::Bounds, &T) -> bool>(
+        &self,
+        query_env: &B::Bounds,
+        start: usize,
+        end: usize,
+        visitor: &mut F,
+    ) -> bool {
+        for child in &self.nodes[start..end] {
             if !child.bounds_intersect(query_env) {
                 continue;
             }
-            if child.is_leaf() {
-                if let Some(item) = child.item() {
+            match &child.body {
+                NodeBody::Leaf(item) => {
                     if !visitor(&child.bounds, item) {
                         return false;
                     }
                 }
-            } else if !self.query_node(query_env, child_idx, visitor) {
-                return false;
+                NodeBody::Deleted => {}
+                NodeBody::Branch { start, end } => {
+                    if !self.query_node_range(query_env, *start as usize, *end as usize, visitor) {
+                        return false;
+                    }
+                }
             }
         }
         true
@@ -1644,6 +1908,15 @@ impl<T, B: BoundsTraits> TemplateSTRtree<T, B> {
         item_dist: &mut (impl ItemDistance<T> + ?Sized),
     ) -> Option<(&'a T, &'b T)> {
         TemplateSTRtreeDistance::nearest_neighbour(self, other, item_dist)
+    }
+
+    /// Immutable two-tree nearest-neighbor search returning `(distance, item1, item2)`.
+    pub fn nearest_neighbour_tree_with_distance_built<'a, 'b>(
+        &'a self,
+        other: &'b Self,
+        item_dist: &mut (impl ItemDistance<T> + ?Sized),
+    ) -> Option<(f64, &'a T, &'b T)> {
+        TemplateSTRtreeDistance::nearest_neighbour_with_distance(self, other, item_dist)
     }
 
     /// Finds the closest pair of items between `self` and `other` within
