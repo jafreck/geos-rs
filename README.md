@@ -134,32 +134,32 @@ Native in-process benchmarks ([`benchmarks/`](benchmarks/README.md), standalone 
 - **`default`:** Cargo `--release` (`opt-level=3`, `lto=false`, `codegen-units=16`) vs upstream CMake Release (`-O3 -DNDEBUG`, shared `libgeos`, upstream `-ffp-contract=off`).
 - **`max`:** Cargo `--profile max` (`opt-level=3`, `lto="fat"`, `codegen-units=1`, `panic="abort"`, `-C target-cpu=native`) vs static C++ GEOS (`-DBUILD_SHARED_LIBS=OFF`, `-O3 -DNDEBUG -flto -mcpu=native`, upstream `-ffp-contract=off`).
 
-All **47/47 parity checks pass** in both profiles (exact integer, WKB/WKT FNV-1a, DE-9IM, and mixed validity bitmask parity; max `f64` relative error `0.00e+00` to 15 significant digits).
+All **47/47 parity checks pass** in both profiles (exact integer, WKB/WKT FNV-1a, DE-9IM, and mixed validity bitmask parity; max `f64` relative error `3.33e-15`).
 
 **Scope Breakdown (Geometric Mean, `Rust / C++`; `< 1.00×` = Rust faster):**
 
 | Scope | Workloads | `default` (`Rust / C++`) | `max` (`Rust / C++`) |
 | --- | ---: | ---: | ---: |
-| **Core Computational Geometry (single-threaded)** | 33 | `0.81×` (**1.23× faster**) | `0.88×` (**1.13× faster**) |
-| I/O (WKT/WKB parse & write) | 8 | `0.49×` (**2.05× faster**) | `0.54×` (**1.84× faster**) |
-| Multithreaded (1/4/8T) | 6 | `0.88×` (**1.13× faster**) | `0.93×` (**1.07× faster**) |
-| **All Workloads Combined** | **47** | **`0.75×` (1.33× faster)** | **`0.82×` (1.22× faster)** |
+| **Core Computational Geometry (single-threaded)** | 33 | `0.83×` (**1.20× faster**) | `0.85×` (**1.18× faster**) |
+| I/O (WKT/WKB parse & write) | 8 | `0.49×` (**2.03× faster**) | `0.54×` (**1.85× faster**) |
+| Multithreaded (1/4/8T) | 6 | `0.85×` (**1.18× faster**) | `0.86×` (**1.16× faster**) |
+| **All Workloads Combined** | **47** | **`0.76×` (1.31× faster)** | **`0.79×` (1.27× faster)** |
 
 **Category Breakdown (`max` and `default` profiles, Rust vs C++ `libgeos`; Rust wins all 11/11 categories in both profiles):**
 
 | Category | Workloads | `max` (`Rust / C++`) | `default` (`Rust / C++`) | Highlights (`max` profile) |
 | --- | ---: | ---: | ---: | --- |
-| I/O | 8 | `0.54×` (**1.84× faster**) | `0.49×` | WKB write **5.40–6.40× faster** (`0.038` vs `0.246 ms`), WKT parse **1.45–1.53× faster**, WKT write **1.10–1.11× faster** (`1.097` vs `1.212 ms`) |
-| Predicates | 8 | `0.90×` (**1.11× faster**) | `0.83×` | Prepared poly-poly batch **1.66× faster**, `contains_xy` **1.20× faster**, prepared `contains`/`intersects` **1.06× faster**, unprepared **1.11–1.12× faster**; prepare build `1.29× slower` |
-| OverlayNG | 4 | `0.97×` (**1.03× faster**) | `0.93×` | `unary_union` **1.07× faster** (`9.07` vs `9.71 ms`), `clip_by_rect` **1.05× faster**, `difference` **1.04× faster**; `intersection` `1.04× slower` |
-| Buffer (`BufferOp`) | 3 | `0.84×` (**1.19× faster**) | `0.78×` | Dense linestring **1.11× faster** (`2.18` vs `2.42 ms`), poly pos **1.23× faster**, poly neg **1.23× faster** (`0.352` vs `0.431 ms`) |
-| Distance | 3 | `0.89×` (**1.13× faster**) | `0.90×` | Hausdorff **1.42× faster** (`7.08` vs `10.07 ms`), `distance` **1.20× faster** (`0.168` vs `0.202 ms`); `distance_indexed` `1.20× slower` (`0.042` vs `0.035 ms`) |
-| Simplify | 2 | `0.92×` (**1.09× faster**) | `0.86×` | Douglas-Peucker **1.31× faster** (`0.316` vs `0.416 ms`); topology-preserving `1.11× slower` |
-| Construction | 3 | `0.84×` (**1.19× faster**) | `0.71×` | `polygonize` (400 faces) **1.41× faster** (`0.506` vs `0.713 ms`), `convex_hull` **1.15× faster**, `concave_hull` **1.03× faster** |
-| Triangulation | 4 | `0.83×` (**1.21× faster**) | `0.74×` | Delaunay 2k/10k **1.07–1.14× faster**, Voronoi 2k/10k **1.25–1.40× faster** |
-| Spatial Index (`STRtree`) | 3 | `0.80×` (**1.25× faster**) | `0.76×` | 50k build **1.47× faster** (`3.87` vs `5.67 ms`), 10k nearest-neighbor **1.44× faster** (`12.77` vs `18.45 ms`); 50k range join `1.08× slower` |
-| Validation | 3 | `0.94×` (**1.06× faster**) | `0.82×` | Mixed 50/50 valid-invalid batch **1.23× faster**, complex valid poly at parity (`1.00×`), `make_valid` at parity (`1.03×`, `0.75×` in `default`) |
-| Multithreaded (1/4/8T) | 6 | `0.93×` (**1.07× faster**) | `0.88×` | Prepared contains **1.37× faster** @ 4T (`4.55×` scaling) and parity @ 8T (`5.14×`); buffer batch **1.08–1.10× faster** @ 1–4T |
+| I/O | 8 | `0.54×` (**1.85× faster**) | `0.49×` | WKB write **5.54–6.25× faster** (`0.039` vs `0.245 ms`), WKT parse **1.46–1.50× faster**, WKT write **1.11–1.13× faster** (`1.076` vs `1.197 ms`) |
+| Predicates | 8 | `0.85×` (**1.17× faster**) | `0.84×` | Prepared poly-poly batch **1.76× faster**, `contains_xy` **1.25× faster**, prepared `contains`/`intersects` **1.18–1.20× faster**, unprepared **1.13–1.14× faster**; prepare build `1.18× slower` |
+| OverlayNG | 4 | `0.93×` (**1.08× faster**) | `0.95×` | Wins all 4/4: `clip_by_rect` **1.10× faster**, `unary_union` **1.09× faster** (`8.76` vs `9.57 ms`), `difference` **1.08× faster**, `intersection` **1.05× faster** |
+| Buffer (`BufferOp`) | 3 | `0.83×` (**1.21× faster**) | `0.77×` | Dense linestring **1.13× faster** (`2.08` vs `2.36 ms`), poly pos/neg **1.24–1.25× faster** (`0.343` vs `0.427 ms`) |
+| Distance | 3 | `0.88×` (**1.14× faster**) | `0.91×` | Hausdorff **1.39× faster** (`7.13` vs `9.88 ms`), `distance` **1.22× faster** (`0.161` vs `0.197 ms`); `distance_indexed` `1.16× slower` (`0.040` vs `0.035 ms`) |
+| Simplify | 2 | `0.91×` (**1.10× faster**) | `0.89×` | Douglas-Peucker **1.34× faster** (`0.307` vs `0.412 ms`); topology-preserving `1.11× slower` |
+| Construction | 3 | `0.83×` (**1.21× faster**) | `0.78×` | `polygonize` (400 faces) **1.49× faster** (`0.477` vs `0.711 ms`), `convex_hull` **1.11× faster**, `concave_hull` **1.06× faster** |
+| Triangulation | 4 | `0.78×` (**1.28× faster**) | `0.74×` | Delaunay 2k/10k **1.20–1.21× faster**, Voronoi 2k/10k **1.30–1.42× faster** |
+| Spatial Index (`STRtree`) | 3 | `0.80×` (**1.25× faster**) | `0.80×` | 50k build **1.56× faster** (`3.46` vs `5.41 ms`), 10k nearest-neighbor **1.46× faster** (`12.37` vs `18.07 ms`); 50k range join `1.16× slower` |
+| Validation | 3 | `0.87×` (**1.15× faster**) | `0.86×` | Mixed 50/50 valid-invalid batch **1.24× faster**, `make_valid` **1.21× faster** (`384.3` vs `464.8 ms`), complex valid poly **1.02× faster** (`0.98×`) |
+| Multithreaded (1/4/8T) | 6 | `0.86×` (**1.16× faster**) | `0.85×` | Prepared contains **1.17–1.19× faster** across 1/4/8T (`5.85×` scaling @ 8T); buffer batch **1.13–1.14× faster** across 1/4/8T (`5.54×` scaling @ 8T) |
 
 Reproduce locally:
 
