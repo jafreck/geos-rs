@@ -2,11 +2,30 @@
 //! error handling, zero `extern "C"` exports, zero raw pointers, zero shared mutable global state,
 //! and full `wasm32` compatibility.
 //!
-//! This umbrella crate re-exports the complete safe-Rust C-API parity surface at the crate root
-//! alongside topic submodules (`context`, `io`, `geom_ops`, `predicates`, `overlay`, `buffer`,
-//! `distance`, `valid_simplify`, and `triangulate_coverage_cluster`), the [`GeometryExt`]
-//! extension trait for ergonomic method-call workflows on [`Geometry`], and the underlying
-//! modular crates (`crate::core`, `crate::geom`, `crate::io`, `crate::overlay`, etc.).
+//! This crate re-exports the complete safe-Rust C-API parity surface at the crate root
+//! alongside the [`GeometryExt`] extension trait for ergonomic method-call workflows on
+//! [`Geometry`], topic facade submodules under [`api`] (`api::context`, `api::io`,
+//! `api::geom_ops`, `api::predicates`, `api::overlay`, `api::buffer`, `api::distance`,
+//! `api::valid_simplify`, and `api::triangulate_coverage_cluster`), and the internal
+//! subsystem modules ([`core`], [`geom`], [`io`], [`overlay`], etc.).
+//!
+//! # Quickstart
+//!
+//! ```rust
+//! use geos_rs::{geom_from_wkt, GeometryExt};
+//!
+//! let a = geom_from_wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")?;
+//! let b = geom_from_wkt("POLYGON ((5 5, 15 5, 15 15, 5 15, 5 5))")?;
+//!
+//! let intersection = a.intersection(&b)?;
+//! let buffered = intersection.buffer(1.0, 8)?;
+//! let prepared = a.prepare()?;
+//!
+//! assert!(prepared.intersects(&b)?);
+//! assert!((intersection.area() - 25.0).abs() < 1e-12);
+//! assert!(!buffered.to_wkt().is_empty());
+//! # Ok::<(), geos_rs::GeosError>(())
+//! ```
 
 #![forbid(unsafe_code)]
 
