@@ -262,7 +262,7 @@ fn op_iswithindistance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let dist = req.require_param_f64("distance")?;
-    let within = geos_rs::distance_within(&a, &b, dist)?;
+    let within = geos_rs::distance_within(&a, &b, dist);
     Ok(Response::bool(req.id.clone(), within))
 }
 
@@ -378,12 +378,12 @@ fn op_buffer(req: &Request, mitred_join: bool) -> GeosResult<Response> {
     let dist = req.require_param_f64("distance")?;
     let mut bp = BufferParameters::new();
     if mitred_join {
-        bp.set_join_style(JoinStyle::JoinMitre);
+        bp.set_join_style(JoinStyle::Mitre);
     }
     if let Some(qs) = req.param_i32("quadrantSegments")? {
         bp.set_quadrant_segments(qs);
     }
-    let res = geos_rs::buffer_with_params(&a, &bp, dist)?;
+    let res = geos_rs::buffer_with_params(&a, dist, &bp)?;
     Ok(geometry_response(req, &res))
 }
 
@@ -397,7 +397,7 @@ fn op_buffer_single_sided(req: &Request) -> GeosResult<Response> {
     }
     let left_side = req.param_bool_or("leftSide", true)?;
     let mut bp = BufferParameters::new();
-    bp.set_join_style(JoinStyle::JoinRound);
+    bp.set_join_style(JoinStyle::Round);
     if let Some(qs) = req.param_i32("quadrantSegments")? {
         bp.set_quadrant_segments(qs);
     }
@@ -479,7 +479,7 @@ fn op_split(req: &Request) -> GeosResult<Response> {
 fn op_distance(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let dist = geos_rs::distance(&a, &b)?;
+    let dist = geos_rs::distance(&a, &b);
     Ok(Response::number(req.id.clone(), dist))
 }
 
@@ -647,7 +647,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use geos_rs::io::json::JsonValue;
-    use geos_rs::io::{WKBWriter, WKTReader};
+    use geos_rs::io::{WkbWriter, WktReader};
 
     use super::*;
     use crate::protocol::parse_request_line;
@@ -832,7 +832,7 @@ mod tests {
     fn overlay_and_snap_rounding_ops_cover_all_variants() {
         let a = "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))";
         let b = "POLYGON ((5 5, 15 5, 15 15, 5 15, 5 5))";
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         for op in ["intersection", "intersectionng", "intersectionsin"] {
             let resp = run_json(&format!(
@@ -910,7 +910,7 @@ mod tests {
 
     #[test]
     fn constructive_buffer_linear_repair_simplify_and_split_ops() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         // densify
         let dens = run_json(
@@ -1027,7 +1027,7 @@ mod tests {
 
     #[test]
     fn measurements_minclearance_union_metrics_and_area_tests() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         // distance (finite and empty -> "Inf")
         let d = run_json(r#"{"id":1,"op":"distance","a":"POINT (0 0)","b":"POINT (3 4)"}"#);
@@ -1127,11 +1127,11 @@ mod tests {
 
     #[test]
     fn hexwkb_precision_model_and_error_handling() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         let poly = reader
             .read("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")
             .unwrap();
-        let hex = WKBWriter::new().write_hex(&poly).unwrap();
+        let hex = WkbWriter::new().write_hex(&poly).unwrap();
 
         // Auto-detected HEXWKB input
         let resp = run_json(&format!(r#"{{"id":"hex","op":"getcentroid","a":"{hex}"}}"#));

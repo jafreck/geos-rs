@@ -32,7 +32,7 @@ pub use coord_filter::{
     InspectorAdapter, MutatorAdapter, UniqueCoordinateArrayFilter,
 };
 pub use coord_seq::{
-    BinarySequenceOp, CoordinateList, CoordinateSequence, CoordinateSequenceIter,
+    BinarySequenceOp, CoordinateArrays, CoordinateList, CoordinateSequence, CoordinateSequenceIter,
     CoordinateSequenceSegments, CoordinateSequences,
 };
 pub use curve_params::{CurveToLineParams, LineToCurveParams};

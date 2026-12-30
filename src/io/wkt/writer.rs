@@ -18,7 +18,7 @@ use crate::geom::{
 use crate::io::ordinates::{CheckOrdinatesFilter, OrdinateSet};
 use crate::io::writer::Writer;
 
-/// Per-write formatting context (kept off `self` so `WKTWriter` stays `&self` / `Sync`).
+/// Per-write formatting context (kept off `self` so `WktWriter` stays `&self` / `Sync`).
 #[derive(Debug, Clone, Copy)]
 struct WriteContext {
     is_formatted: bool,
@@ -34,7 +34,7 @@ struct WriteContext {
 /// - `output_dimension = 4`
 /// - `old_3d = false`
 #[derive(Debug, Clone)]
-pub struct WKTWriter {
+pub struct WktWriter {
     rounding_precision: i32,
     trim: bool,
     remove_empty_dimensions: bool,
@@ -42,11 +42,11 @@ pub struct WKTWriter {
     old_3d: bool,
 }
 
-impl WKTWriter {
+impl WktWriter {
     const INDENT: usize = 2;
     const COORDS_PER_LINE: usize = 10;
 
-    /// Creates a `WKTWriter` with GEOS 3.15.1 default configuration.
+    /// Creates a `WktWriter` with GEOS 3.15.1 default configuration.
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -71,6 +71,31 @@ impl WKTWriter {
     #[inline]
     pub const fn rounding_precision(&self) -> i32 {
         self.rounding_precision
+    }
+
+    /// Returns the configured rounding precision as `Option<u32>` (`None` when derived from
+    /// the geometry's `PrecisionModel`).
+    #[inline]
+    #[must_use]
+    pub const fn rounding_precision_opt(&self) -> Option<u32> {
+        if self.rounding_precision < 0 {
+            None
+        } else {
+            Some(self.rounding_precision as u32)
+        }
+    }
+
+    /// Builder-style setter for rounding precision (`None` derives precision from the
+    /// geometry's `PrecisionModel`).
+    #[inline]
+    #[must_use]
+    pub const fn with_rounding_precision(mut self, precision: Option<u32>) -> Self {
+        self.rounding_precision = match precision {
+            Some(p) if p <= i32::MAX as u32 => p as i32,
+            Some(_) => i32::MAX,
+            None => -1,
+        };
+        self
     }
 
     /// Enables or disables trimming of unnecessary decimal places.
@@ -116,12 +141,6 @@ impl WKTWriter {
         self.default_output_dimension
     }
 
-    /// Alias for [`Self::output_dimension`] matching GEOS C++ `getOutputDimension()`.
-    #[inline]
-    pub const fn get_output_dimension(&self) -> u8 {
-        self.default_output_dimension
-    }
-
     /// Sets the maximum output coordinate dimension (`2`, `3`, or `4`).
     ///
     /// Returns [`GeosError::IllegalArgument`] if `new_output_dimension` is outside `2..=4`.
@@ -133,6 +152,36 @@ impl WKTWriter {
         }
         self.default_output_dimension = new_output_dimension;
         Ok(())
+    }
+
+    /// Builder-style setter for `trim`.
+    #[inline]
+    #[must_use]
+    pub const fn with_trim(mut self, trim: bool) -> Self {
+        self.trim = trim;
+        self
+    }
+
+    /// Builder-style setter for `remove_empty_dimensions`.
+    #[inline]
+    #[must_use]
+    pub const fn with_remove_empty_dimensions(mut self, remove: bool) -> Self {
+        self.remove_empty_dimensions = remove;
+        self
+    }
+
+    /// Builder-style setter for `old_3d`.
+    #[inline]
+    #[must_use]
+    pub const fn with_old_3d(mut self, use_old_3d: bool) -> Self {
+        self.old_3d = use_old_3d;
+        self
+    }
+
+    /// Builder-style setter for `output_dimension` (`2`, `3`, or `4`).
+    pub fn with_output_dimension(mut self, dims: u8) -> GeosResult<Self> {
+        self.set_output_dimension(dims)?;
+        Ok(self)
     }
 
     /// Serializes `geometry` to a compact WKT string.
@@ -181,7 +230,7 @@ impl WKTWriter {
 
     /// Generates compact WKT for a 2D `LineString` from a [`CoordinateSequence`].
     ///
-    /// Mirrors `WKTWriter::toLineString(const CoordinateSequence&)`.
+    /// Mirrors `WktWriter::toLineString(const CoordinateSequence&)`.
     pub fn to_line_string(seq: &CoordinateSequence) -> String {
         let mut buf = String::from("LINESTRING ");
         if seq.is_empty() {
@@ -203,7 +252,7 @@ impl WKTWriter {
 
     /// Generates compact WKT for a 2-point 2D `LineString`.
     ///
-    /// Mirrors `WKTWriter::toLineString(const CoordinateXY&, const CoordinateXY&)`.
+    /// Mirrors `WktWriter::toLineString(const CoordinateXY&, const CoordinateXY&)`.
     pub fn to_line_string_xy(p0: CoordinateXY, p1: CoordinateXY) -> String {
         format!(
             "LINESTRING ({} {}, {} {})",
@@ -216,14 +265,14 @@ impl WKTWriter {
 
     /// Generates WKT for a `Point` from a [`Coordinate`] (2D output, matching GEOS).
     ///
-    /// Mirrors `WKTWriter::toPoint(const Coordinate&)`.
+    /// Mirrors `WktWriter::toPoint(const Coordinate&)`.
     pub fn to_point(p0: Coordinate) -> String {
         format!("POINT ({} {} )", normalize_zero(p0.x), normalize_zero(p0.y))
     }
 
     /// Generates WKT for a `Point` from a [`CoordinateXY`].
     ///
-    /// Mirrors `WKTWriter::toPoint(const CoordinateXY&)`.
+    /// Mirrors `WktWriter::toPoint(const CoordinateXY&)`.
     pub fn to_point_xy(p0: CoordinateXY) -> String {
         format!("POINT ({} {} )", normalize_zero(p0.x), normalize_zero(p0.y))
     }
@@ -868,7 +917,7 @@ impl WKTWriter {
     }
 }
 
-impl Default for WKTWriter {
+impl Default for WktWriter {
     #[inline]
     fn default() -> Self {
         Self::new()
@@ -949,12 +998,12 @@ mod tests {
     use super::*;
     use crate::core::{CoordinateXY, CoordinateXYZM, PrecisionModel};
     use crate::geom::GeometryFactory;
-    use crate::io::wkt::WKTReader;
+    use crate::io::wkt::WktReader;
 
     #[test]
     fn write_all_13_geometry_types_roundtrip() {
-        let reader = WKTReader::new();
-        let writer = WKTWriter::new();
+        let reader = WktReader::new();
+        let writer = WktWriter::new();
 
         let cases = [
             "POINT (1 2)",
@@ -1004,59 +1053,59 @@ mod tests {
     #[test]
     fn write_number_trimmed_untrimmed_special_and_negative_zero() {
         // -0.0 normalization
-        assert_eq!(WKTWriter::write_number(-0.0, true, 16), "0");
-        assert_eq!(WKTWriter::write_number(0.0, true, 16), "0");
-        assert_eq!(WKTWriter::write_number(-0.0, false, 2), "0.00");
-        assert_eq!(WKTWriter::write_number(-0.0, false, 0), "0");
+        assert_eq!(WktWriter::write_number(-0.0, true, 16), "0");
+        assert_eq!(WktWriter::write_number(0.0, true, 16), "0");
+        assert_eq!(WktWriter::write_number(-0.0, false, 2), "0.00");
+        assert_eq!(WktWriter::write_number(-0.0, false, 0), "0");
 
         // Special IEEE-754 values
-        assert_eq!(WKTWriter::write_number(f64::NAN, true, 16), "NaN");
-        assert_eq!(WKTWriter::write_number(f64::INFINITY, true, 16), "Inf");
-        assert_eq!(WKTWriter::write_number(f64::NEG_INFINITY, true, 16), "-Inf");
-        assert_eq!(WKTWriter::write_number(f64::NAN, false, 2), "NaN");
-        assert_eq!(WKTWriter::write_number(f64::INFINITY, false, 2), "Inf");
-        assert_eq!(WKTWriter::write_number(f64::NEG_INFINITY, false, 2), "-Inf");
+        assert_eq!(WktWriter::write_number(f64::NAN, true, 16), "NaN");
+        assert_eq!(WktWriter::write_number(f64::INFINITY, true, 16), "Inf");
+        assert_eq!(WktWriter::write_number(f64::NEG_INFINITY, true, 16), "-Inf");
+        assert_eq!(WktWriter::write_number(f64::NAN, false, 2), "NaN");
+        assert_eq!(WktWriter::write_number(f64::INFINITY, false, 2), "Inf");
+        assert_eq!(WktWriter::write_number(f64::NEG_INFINITY, false, 2), "-Inf");
 
         // Clean shortest decimal (no binary64 artifact tails)
-        assert_eq!(WKTWriter::write_number(123.456, true, 16), "123.456");
-        assert_eq!(WKTWriter::write_number(0.1, true, 16), "0.1");
-        assert_eq!(WKTWriter::write_number(0.1 + 0.2, true, 16), "0.3");
-        assert_eq!(WKTWriter::write_number(1200.0, true, 16), "1200");
-        assert_eq!(WKTWriter::write_number(-10.5, true, 16), "-10.5");
+        assert_eq!(WktWriter::write_number(123.456, true, 16), "123.456");
+        assert_eq!(WktWriter::write_number(0.1, true, 16), "0.1");
+        assert_eq!(WktWriter::write_number(0.1 + 0.2, true, 16), "0.3");
+        assert_eq!(WktWriter::write_number(1200.0, true, 16), "1200");
+        assert_eq!(WktWriter::write_number(-10.5, true, 16), "-10.5");
 
         // Rounding precision with trim=true
-        assert_eq!(WKTWriter::write_number(1.23456, true, 2), "1.23");
-        assert_eq!(WKTWriter::write_number(1.23556, true, 2), "1.24");
-        assert_eq!(WKTWriter::write_number(1.999, true, 2), "2");
-        assert_eq!(WKTWriter::write_number(9.999, true, 2), "10");
-        assert_eq!(WKTWriter::write_number(0.999, true, 2), "1");
-        assert_eq!(WKTWriter::write_number(0.125, true, 2), "0.12");
-        assert_eq!(WKTWriter::write_number(0.375, true, 2), "0.38");
+        assert_eq!(WktWriter::write_number(1.23456, true, 2), "1.23");
+        assert_eq!(WktWriter::write_number(1.23556, true, 2), "1.24");
+        assert_eq!(WktWriter::write_number(1.999, true, 2), "2");
+        assert_eq!(WktWriter::write_number(9.999, true, 2), "10");
+        assert_eq!(WktWriter::write_number(0.999, true, 2), "1");
+        assert_eq!(WktWriter::write_number(0.125, true, 2), "0.12");
+        assert_eq!(WktWriter::write_number(0.375, true, 2), "0.38");
 
         // Precision adjustment for 1e-4 <= |d| < 1 when precision < 4
-        assert_eq!(WKTWriter::write_number(0.0005, true, 1), "0.0005");
-        assert_eq!(WKTWriter::write_number(0.0001, true, 0), "0.0001");
-        assert_eq!(WKTWriter::write_number(0.005, true, 1), "0.005");
+        assert_eq!(WktWriter::write_number(0.0005, true, 1), "0.0005");
+        assert_eq!(WktWriter::write_number(0.0001, true, 0), "0.0001");
+        assert_eq!(WktWriter::write_number(0.005, true, 1), "0.005");
 
         // Scientific notation thresholds (< 1e-4 and >= 1e+17)
-        assert_eq!(WKTWriter::write_number(1e-4, true, 16), "0.0001");
-        assert_eq!(WKTWriter::write_number(1e-5, true, 16), "1e-5");
-        assert_eq!(WKTWriter::write_number(-1.25e-5, true, 16), "-1.25e-5");
-        assert_eq!(WKTWriter::write_number(1.23456e-5, true, 3), "1.235e-5");
-        assert_eq!(WKTWriter::write_number(1e+17, true, 16), "1e+17");
-        assert_eq!(WKTWriter::write_number(1.5e+17, true, 16), "1.5e+17");
-        assert_eq!(WKTWriter::write_number(1e+100, true, 16), "1e+100");
-        assert_eq!(WKTWriter::write_number(1e-100, true, 16), "1e-100");
+        assert_eq!(WktWriter::write_number(1e-4, true, 16), "0.0001");
+        assert_eq!(WktWriter::write_number(1e-5, true, 16), "1e-5");
+        assert_eq!(WktWriter::write_number(-1.25e-5, true, 16), "-1.25e-5");
+        assert_eq!(WktWriter::write_number(1.23456e-5, true, 3), "1.235e-5");
+        assert_eq!(WktWriter::write_number(1e+17, true, 16), "1e+17");
+        assert_eq!(WktWriter::write_number(1.5e+17, true, 16), "1.5e+17");
+        assert_eq!(WktWriter::write_number(1e+100, true, 16), "1e+100");
+        assert_eq!(WktWriter::write_number(1e-100, true, 16), "1e-100");
 
         // Untrimmed fixed-point
-        assert_eq!(WKTWriter::write_number(1.5, false, 4), "1.5000");
-        assert_eq!(WKTWriter::write_number(1.23456, false, 2), "1.23");
+        assert_eq!(WktWriter::write_number(1.5, false, 4), "1.5000");
+        assert_eq!(WktWriter::write_number(1.23456, false, 2), "1.23");
     }
 
     #[test]
     fn write_options_old3d_output_dim_precision_trim_and_remove_empty_dims() {
-        let reader = WKTReader::new();
-        let mut writer = WKTWriter::new();
+        let reader = WktReader::new();
+        let mut writer = WktWriter::new();
 
         // Output dimension validation
         assert!(writer.set_output_dimension(1).is_err());
@@ -1090,7 +1139,7 @@ mod tests {
         let nan_z_seq =
             CoordinateSequence::from_xyzm(&[CoordinateXYZM::new(1.0, 2.0, f64::NAN, 5.0)]);
         let pt_nan_z: Geometry = gf.create_point_from_sequence(nan_z_seq).unwrap().into();
-        let mut w_clean = WKTWriter::new();
+        let mut w_clean = WktWriter::new();
         assert_eq!(w_clean.write(&pt_nan_z), "POINT ZM (1 2 NaN 5)");
         w_clean.set_remove_empty_dimensions(true);
         assert_eq!(w_clean.write(&pt_nan_z), "POINT M (1 2 5)");
@@ -1104,7 +1153,7 @@ mod tests {
         let fixed_pt: Geometry = fixed_gf
             .create_point_xy(CoordinateXY::new(1.23, 4.5))
             .into();
-        let mut w_fixed = WKTWriter::new();
+        let mut w_fixed = WktWriter::new();
         w_fixed.set_trim(false);
         assert_eq!(w_fixed.write(&fixed_pt), "POINT (1.23 4.50)");
         w_fixed.set_rounding_precision(3);
@@ -1116,8 +1165,8 @@ mod tests {
 
     #[test]
     fn write_formatted_indents_and_roundtrips() {
-        let reader = WKTReader::new();
-        let writer = WKTWriter::new();
+        let reader = WktReader::new();
+        let writer = WktWriter::new();
 
         let poly = reader
             .read("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2))")
@@ -1128,7 +1177,7 @@ mod tests {
             formatted,
             "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), \n  (2 2, 2 8, 8 8, 8 2, 2 2))"
         );
-        // Round-trip formatted WKT back through WKTReader
+        // Round-trip formatted WKT back through WktReader
         let reparsed = reader.read(&formatted).unwrap();
         assert!(poly.equals_identical(&reparsed));
 
@@ -1144,30 +1193,30 @@ mod tests {
     #[test]
     fn static_helpers_to_point_and_to_line_string() {
         assert_eq!(
-            WKTWriter::to_point_xy(CoordinateXY::new(-0.0, 2.5)),
+            WktWriter::to_point_xy(CoordinateXY::new(-0.0, 2.5)),
             "POINT (0 2.5 )"
         );
         assert_eq!(
-            WKTWriter::to_point(Coordinate::new_xyz(1.0, 2.0, 3.0)),
+            WktWriter::to_point(Coordinate::new_xyz(1.0, 2.0, 3.0)),
             "POINT (1 2 )"
         );
         assert_eq!(
-            WKTWriter::to_line_string_xy(CoordinateXY::new(0.0, 0.0), CoordinateXY::new(3.0, 4.0)),
+            WktWriter::to_line_string_xy(CoordinateXY::new(0.0, 0.0), CoordinateXY::new(3.0, 4.0)),
             "LINESTRING (0 0, 3 4)"
         );
         let empty = CoordinateSequence::xy(0);
-        assert_eq!(WKTWriter::to_line_string(&empty), "LINESTRING EMPTY");
+        assert_eq!(WktWriter::to_line_string(&empty), "LINESTRING EMPTY");
         let seq = CoordinateSequence::from_xy(&[
             CoordinateXY::new(1.0, 2.0),
             CoordinateXY::new(3.0, 4.0),
         ]);
-        assert_eq!(WKTWriter::to_line_string(&seq), "LINESTRING (1 2, 3 4)");
+        assert_eq!(WktWriter::to_line_string(&seq), "LINESTRING (1 2, 3 4)");
     }
 
     #[test]
     fn write_negative_zero_and_special_values_roundtrip() {
-        let reader = WKTReader::new();
-        let writer = WKTWriter::new();
+        let reader = WktReader::new();
+        let writer = WktWriter::new();
 
         let p_neg_zero = reader.read("POINT (-0.0 -0)").unwrap();
         assert_eq!(writer.write(&p_neg_zero), "POINT (0 0)");

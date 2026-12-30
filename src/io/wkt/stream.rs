@@ -1,58 +1,58 @@
-//! Streaming WKT reader over `std::io::Read` mirroring `geos::io::WKTStreamReader`.
+//! Streaming WKT reader over `std::io::Read` mirroring `geos::io::WktStreamReader`.
 //!
-//! Ports `include/geos/io/WKTStreamReader.h` and `src/io/WKTStreamReader.cpp`.
+//! Ports `include/geos/io/WktStreamReader.h` and `src/io/WktStreamReader.cpp`.
 
 use std::io::{BufRead, BufReader, Read};
 
 use crate::core::{GeosError, GeosResult};
 use crate::geom::{Geometry, GeometryFactory};
 
-use crate::io::wkt::reader::WKTReader;
+use crate::io::wkt::reader::WktReader;
 
 /// Reads a sequence of Well-Known Text (WKT) geometries (single-line or multi-line)
 /// from any [`std::io::Read`] source.
 ///
-/// Mirrors `geos::io::WKTStreamReader` without depending on `std::fs` (wasm32-compatible).
+/// Mirrors `geos::io::WktStreamReader` without depending on `std::fs` (wasm32-compatible).
 #[derive(Debug)]
-pub struct WKTStreamReader<R: Read> {
+pub struct WktStreamReader<R: Read> {
     instr: BufReader<R>,
-    reader: WKTReader,
+    reader: WktReader,
 }
 
-impl<R: Read> WKTStreamReader<R> {
-    /// Creates a `WKTStreamReader` with the default [`WKTReader`].
+impl<R: Read> WktStreamReader<R> {
+    /// Creates a `WktStreamReader` with the default [`WktReader`].
     pub fn new(reader: R) -> Self {
         Self {
             instr: BufReader::new(reader),
-            reader: WKTReader::new(),
+            reader: WktReader::new(),
         }
     }
 
-    /// Creates a `WKTStreamReader` backed by a custom [`WKTReader`].
-    pub fn with_reader(instr: R, reader: WKTReader) -> Self {
+    /// Creates a `WktStreamReader` backed by a custom [`WktReader`].
+    pub fn with_reader(instr: R, reader: WktReader) -> Self {
         Self {
             instr: BufReader::new(instr),
             reader,
         }
     }
 
-    /// Creates a `WKTStreamReader` using a custom [`GeometryFactory`].
+    /// Creates a `WktStreamReader` using a custom [`GeometryFactory`].
     pub fn with_factory(instr: R, factory: GeometryFactory) -> Self {
         Self {
             instr: BufReader::new(instr),
-            reader: WKTReader::with_factory(factory),
+            reader: WktReader::with_factory(factory),
         }
     }
 
-    /// Enables or disables automatic structural repair on the underlying [`WKTReader`].
+    /// Enables or disables automatic structural repair on the underlying [`WktReader`].
     #[inline]
     pub fn set_fix_structure(&mut self, do_fix_structure: bool) {
         self.reader.set_fix_structure(do_fix_structure);
     }
 
-    /// Returns a reference to the underlying [`WKTReader`].
+    /// Returns a reference to the underlying [`WktReader`].
     #[inline]
-    pub const fn wkt_reader(&self) -> &WKTReader {
+    pub const fn wkt_reader(&self) -> &WktReader {
         &self.reader
     }
 
@@ -76,7 +76,7 @@ impl<R: Read> WKTStreamReader<R> {
                 if wkt.trim().is_empty() {
                     return Ok(None);
                 }
-                // Trailing incomplete/malformed WKT at EOF: let WKTReader report the parse error
+                // Trailing incomplete/malformed WKT at EOF: let WktReader report the parse error
                 break;
             }
 
@@ -98,7 +98,7 @@ impl<R: Read> WKTStreamReader<R> {
                 break;
             }
             if r_paren > l_paren {
-                // Unbalanced closing parenthesis; stop immediately and let WKTReader report error
+                // Unbalanced closing parenthesis; stop immediately and let WktReader report error
                 break;
             }
             if l_paren == 0
@@ -121,7 +121,7 @@ impl<R: Read> WKTStreamReader<R> {
     }
 }
 
-impl<R: Read> Iterator for WKTStreamReader<R> {
+impl<R: Read> Iterator for WktStreamReader<R> {
     type Item = GeosResult<Geometry>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -139,7 +139,7 @@ mod tests {
 
     use super::*;
     use crate::geom::GeometryTypeId;
-    use crate::io::wkt::WKTWriter;
+    use crate::io::wkt::WktWriter;
 
     #[test]
     fn stream_reads_single_line_multiline_and_empty_wkts() {
@@ -155,7 +155,7 @@ mod tests {
             EMPTY\n\
             CIRCULARSTRING (0 0, 1 1, 2 0)";
 
-        let mut stream = WKTStreamReader::new(Cursor::new(input.as_bytes()));
+        let mut stream = WktStreamReader::new(Cursor::new(input.as_bytes()));
         let geoms: Vec<Geometry> = stream
             .by_ref()
             .collect::<GeosResult<Vec<_>>>()
@@ -176,8 +176,8 @@ mod tests {
 
     #[test]
     fn stream_roundtrips_formatted_writer_output() {
-        let reader = WKTReader::new();
-        let writer = WKTWriter::new();
+        let reader = WktReader::new();
+        let writer = WktWriter::new();
         let orig = [
             reader.read("POINT Z (1 2 3)").unwrap(),
             reader
@@ -194,7 +194,7 @@ mod tests {
             payload.push('\n');
         }
 
-        let stream = WKTStreamReader::new(Cursor::new(payload.into_bytes()));
+        let stream = WktStreamReader::new(Cursor::new(payload.into_bytes()));
         let parsed: Vec<Geometry> = stream.collect::<GeosResult<Vec<_>>>().unwrap();
         assert_eq!(parsed.len(), orig.len());
         for (a, b) in orig.iter().zip(parsed.iter()) {
@@ -204,17 +204,17 @@ mod tests {
 
     #[test]
     fn stream_reports_errors_and_handles_empty_input() {
-        let mut empty = WKTStreamReader::new(Cursor::new(b"   \n\t\n".as_slice()));
+        let mut empty = WktStreamReader::new(Cursor::new(b"   \n\t\n".as_slice()));
         assert!(empty.next_geometry().unwrap().is_none());
 
-        let mut truncated = WKTStreamReader::new(Cursor::new(b"POLYGON ((0 0, 1 0".as_slice()));
+        let mut truncated = WktStreamReader::new(Cursor::new(b"POLYGON ((0 0, 1 0".as_slice()));
         assert!(truncated.next_geometry().is_err());
 
-        let mut extra_close = WKTStreamReader::new(Cursor::new(b"POINT (1 2))\n".as_slice()));
+        let mut extra_close = WktStreamReader::new(Cursor::new(b"POINT (1 2))\n".as_slice()));
         assert!(extra_close.next_geometry().is_err());
 
         let mut fixer =
-            WKTStreamReader::new(Cursor::new(b"POLYGON ((0 0, 2 0, 2 2, 0 2))\n".as_slice()));
+            WktStreamReader::new(Cursor::new(b"POLYGON ((0 0, 2 0, 2 2, 0 2))\n".as_slice()));
         fixer.set_fix_structure(true);
         let poly = fixer.next_geometry().unwrap().unwrap();
         assert_eq!(poly.as_polygon().unwrap().exterior_ring().num_points(), 5);

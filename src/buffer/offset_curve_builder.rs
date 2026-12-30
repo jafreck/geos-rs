@@ -337,9 +337,9 @@ impl OffsetCurveBuilder {
 
     fn compute_point_curve(&self, pt: Coordinate, seg_gen: &mut OffsetSegmentGenerator) {
         match self.buf_params.end_cap_style() {
-            EndCapStyle::CapRound => seg_gen.create_circle(pt, self.distance),
-            EndCapStyle::CapSquare => seg_gen.create_square(pt, self.distance),
-            EndCapStyle::CapFlat => {
+            EndCapStyle::Round => seg_gen.create_circle(pt, self.distance),
+            EndCapStyle::Square => seg_gen.create_square(pt, self.distance),
+            EndCapStyle::Flat => {
                 // Otherwise curve is empty (e.g. for a butt/flat cap)
             }
         }
@@ -492,7 +492,7 @@ mod tests {
             CoordinateXY::new(10.0, 0.0),
         ]);
 
-        let flat_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::CapFlat);
+        let flat_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::Flat);
         let mut ocb = OffsetCurveBuilder::new(PrecisionModel::floating(), flat_params);
         let curve = ocb.get_line_curve(&line, 2.0).unwrap();
         assert_eq!(curve.len(), 5);
@@ -503,7 +503,7 @@ mod tests {
         }
         assert_eq!(env, Envelope::from_xy(0.0, 10.0, -2.0, 2.0));
 
-        let sq_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::CapSquare);
+        let sq_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::Square);
         let mut ocb_sq = OffsetCurveBuilder::new(PrecisionModel::floating(), sq_params);
         let sq_curve = ocb_sq.get_line_curve(&line, 2.0).unwrap();
         let mut sq_env = Envelope::new();
@@ -523,8 +523,7 @@ mod tests {
             CoordinateXY::new(10.0, 0.0),
             CoordinateXY::new(0.0, 0.0),
         ]);
-        let params =
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinMitre, 5.0);
+        let params = BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Mitre, 5.0);
         let mut ocb = OffsetCurveBuilder::new(PrecisionModel::floating(), params);
 
         let zero = ocb.get_ring_curve(&ring, Position::Left, 0.0).unwrap();

@@ -10,7 +10,7 @@ use crate::algorithm::LineToCurveConverter;
 use crate::core::{CurveToLineParams, GeosError, GeosResult, LineToCurveParams, PrecisionModel};
 use crate::geom::{Geometry, GeometryFactory};
 use crate::io::{
-    ByteOrder, GeoJSONReader, GeoJSONWriter, WKBReader, WKBWriter, WKTReader, WKTWriter,
+    ByteOrder, GeoJsonReader, GeoJsonWriter, WkbReader, WkbWriter, WktReader, WktWriter,
 };
 
 pub use crate::core::constants::{
@@ -93,8 +93,8 @@ pub const fn version_info() -> VersionInfo {
 /// dimensionality and byte order, and optional automatic curve linearization / reconstruction
 /// parameters (`convertToLineIfNeeded` / `convertToCurveIfNeeded`).
 ///
-/// Because `GeosContext` is a plain `Copy` value with no shared global mutable state, contexts
-/// can be created freely per thread or shared immutably across threads (`Send + Sync`).
+/// Contexts are lightweight, `Copy`, contain no shared mutable global state, and can be
+/// created freely per thread or shared immutably across threads (`Send + Sync`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GeosContext {
     factory: GeometryFactory,
@@ -242,6 +242,36 @@ impl GeosContext {
         self.line_to_curve_params = params;
     }
 
+    /// Builder-style setter for `wkb_output_dims` (`2`, `3`, or `4`).
+    pub fn with_wkb_output_dims(mut self, dims: u8) -> GeosResult<Self> {
+        self.set_wkb_output_dims(dims)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `wkb_byte_order`.
+    #[inline]
+    #[must_use]
+    pub const fn with_wkb_byte_order(mut self, byte_order: ByteOrder) -> Self {
+        self.wkb_byte_order = byte_order;
+        self
+    }
+
+    /// Builder-style setter for automatic curve-to-line conversion parameters.
+    #[inline]
+    #[must_use]
+    pub const fn with_curve_to_line_params(mut self, params: CurveToLineParams) -> Self {
+        self.curve_to_line_params = Some(params);
+        self
+    }
+
+    /// Builder-style setter for automatic line-to-curve conversion parameters.
+    #[inline]
+    #[must_use]
+    pub const fn with_line_to_curve_params(mut self, params: LineToCurveParams) -> Self {
+        self.line_to_curve_params = Some(params);
+        self
+    }
+
     /// Linearizes `geom` if this context has `curve_to_line_params` configured and `geom`
     /// contains curved types or components, mirroring C-API `convertToLineIfNeeded`.
     pub fn convert_to_line_if_needed<'a>(
@@ -265,44 +295,44 @@ impl GeosContext {
         Ok(geom)
     }
 
-    /// Creates a [`WKTReader`] bound to this context's [`GeometryFactory`].
+    /// Creates a [`WktReader`] bound to this context's [`GeometryFactory`].
     #[inline]
-    pub const fn wkt_reader(&self) -> WKTReader {
-        WKTReader::with_factory(self.factory)
+    pub const fn wkt_reader(&self) -> WktReader {
+        WktReader::with_factory(self.factory)
     }
 
-    /// Creates a [`WKTWriter`] with default GEOS 3.15.1 settings.
+    /// Creates a [`WktWriter`] with default GEOS 3.15.1 settings.
     #[inline]
-    pub const fn wkt_writer(&self) -> WKTWriter {
-        WKTWriter::new()
+    pub const fn wkt_writer(&self) -> WktWriter {
+        WktWriter::new()
     }
 
-    /// Creates a [`WKBReader`] bound to this context's [`GeometryFactory`].
+    /// Creates a [`WkbReader`] bound to this context's [`GeometryFactory`].
     #[inline]
-    pub const fn wkb_reader(&self) -> WKBReader {
-        WKBReader::with_factory(self.factory)
+    pub const fn wkb_reader(&self) -> WkbReader {
+        WkbReader::with_factory(self.factory)
     }
 
-    /// Creates a [`WKBWriter`] initialized with this context's `wkb_output_dims` and
+    /// Creates a [`WkbWriter`] initialized with this context's `wkb_output_dims` and
     /// `wkb_byte_order`.
     #[inline]
-    pub fn wkb_writer(&self) -> WKBWriter {
-        let mut writer = WKBWriter::new();
+    pub fn wkb_writer(&self) -> WkbWriter {
+        let mut writer = WkbWriter::new();
         let _ = writer.set_output_dimension(self.wkb_output_dims);
         writer.set_byte_order(self.wkb_byte_order);
         writer
     }
 
-    /// Creates a [`GeoJSONReader`] bound to this context's [`GeometryFactory`].
+    /// Creates a [`GeoJsonReader`] bound to this context's [`GeometryFactory`].
     #[inline]
-    pub const fn geojson_reader(&self) -> GeoJSONReader {
-        GeoJSONReader::with_factory(self.factory)
+    pub const fn geojson_reader(&self) -> GeoJsonReader {
+        GeoJsonReader::with_factory(self.factory)
     }
 
-    /// Creates a [`GeoJSONWriter`] with default GEOS 3.15.1 settings.
+    /// Creates a [`GeoJsonWriter`] with default GEOS 3.15.1 settings.
     #[inline]
-    pub const fn geojson_writer(&self) -> GeoJSONWriter {
-        GeoJSONWriter::new()
+    pub const fn geojson_writer(&self) -> GeoJsonWriter {
+        GeoJsonWriter::new()
     }
 }
 

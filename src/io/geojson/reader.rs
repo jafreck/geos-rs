@@ -9,25 +9,25 @@ use crate::geom::{
     MultiPoint, MultiPolygon, Point, Polygon,
 };
 
-use crate::io::geojson::types::{GeoJSONFeature, GeoJSONFeatureCollection, GeoJSONValue};
+use crate::io::geojson::types::{GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonValue};
 use crate::io::json::{parse_json, JsonObject, JsonValue};
 
 /// Maximum recursion depth for nested GeoJSON geometries and property containers,
-/// matching `MAX_PARSE_DEPTH = 100` in GEOS 3.15.1 `GeoJSONReader.cpp`.
+/// matching `MAX_PARSE_DEPTH = 100` in GEOS 3.15.1 `GeoJsonReader.cpp`.
 ///
 /// Raw JSON container nesting is additionally bounded at [`crate::io::json::MAX_JSON_DEPTH`] (500)
 /// during JSON parsing.
 pub const MAX_PARSE_DEPTH: usize = 100;
 
-/// Parser converting GeoJSON text into GEOS [`Geometry`] or [`GeoJSONFeatureCollection`] values,
+/// Parser converting GeoJSON text into GEOS [`Geometry`] or [`GeoJsonFeatureCollection`] values,
 /// mirroring `geos::io::GeoJSONReader`.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct GeoJSONReader {
+pub struct GeoJsonReader {
     factory: GeometryFactory,
 }
 
-impl GeoJSONReader {
-    /// Creates a `GeoJSONReader` using the default [`GeometryFactory`].
+impl GeoJsonReader {
+    /// Creates a `GeoJsonReader` using the default [`GeometryFactory`].
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -35,7 +35,7 @@ impl GeoJSONReader {
         }
     }
 
-    /// Creates a `GeoJSONReader` using the given [`GeometryFactory`].
+    /// Creates a `GeoJsonReader` using the given [`GeometryFactory`].
     #[inline]
     pub const fn with_factory(factory: GeometryFactory) -> Self {
         Self { factory }
@@ -70,29 +70,29 @@ impl GeoJSONReader {
     }
 
     /// Parses a GeoJSON string (Geometry, Feature, or FeatureCollection) into a
-    /// [`GeoJSONFeatureCollection`].
+    /// [`GeoJsonFeatureCollection`].
     ///
     /// - A bare Geometry is wrapped in a single-element feature collection with empty properties.
     /// - A `Feature` is wrapped in a single-element feature collection.
     /// - Enforces raw JSON nesting `<= MAX_JSON_DEPTH` (500) and geometry/property recursion `<= MAX_PARSE_DEPTH` (100).
-    pub fn read_features(&self, geojson_text: &str) -> GeosResult<GeoJSONFeatureCollection> {
+    pub fn read_features(&self, geojson_text: &str) -> GeosResult<GeoJsonFeatureCollection> {
         let j = parse_json(geojson_text)
             .map_err(|e| GeosError::parse(format!("Error parsing JSON: {e}")))?;
         self.read_features_value(&j)
     }
 
-    /// Parses a pre-parsed [`JsonValue`] into a [`GeoJSONFeatureCollection`].
-    pub fn read_features_value(&self, j: &JsonValue) -> GeosResult<GeoJSONFeatureCollection> {
+    /// Parses a pre-parsed [`JsonValue`] into a [`GeoJsonFeatureCollection`].
+    pub fn read_features_value(&self, j: &JsonValue) -> GeosResult<GeoJsonFeatureCollection> {
         let obj = require_object(j, "GeoJSON root")?;
         let type_str = require_type(obj)?;
         match type_str {
-            "Feature" => Ok(GeoJSONFeatureCollection::new(vec![
+            "Feature" => Ok(GeoJsonFeatureCollection::new(vec![
                 self.read_feature(obj, 0)?
             ])),
             "FeatureCollection" => self.read_feature_collection(obj, 0),
             _ => {
                 let geom = self.read_geometry(j, 0)?;
-                Ok(GeoJSONFeatureCollection::new(vec![GeoJSONFeature::new(
+                Ok(GeoJsonFeatureCollection::new(vec![GeoJsonFeature::new(
                     geom,
                     BTreeMap::new(),
                 )]))
@@ -105,7 +105,7 @@ impl GeoJSONReader {
         self.read_geometry(geometry_json, depth)
     }
 
-    fn read_feature(&self, obj: &JsonObject, depth: usize) -> GeosResult<GeoJSONFeature> {
+    fn read_feature(&self, obj: &JsonObject, depth: usize) -> GeosResult<GeoJsonFeature> {
         let geometry_json = require_field(obj, "geometry")?;
         let properties_json = require_field(obj, "properties")?;
 
@@ -117,7 +117,7 @@ impl GeoJSONReader {
 
         let geometry = self.read_geometry(geometry_json, depth)?;
         let properties = read_properties(properties_json, depth)?;
-        Ok(GeoJSONFeature::with_id(geometry, properties, id))
+        Ok(GeoJsonFeature::with_id(geometry, properties, id))
     }
 
     fn read_feature_collection_for_geometry(
@@ -140,14 +140,14 @@ impl GeoJSONReader {
         &self,
         obj: &JsonObject,
         depth: usize,
-    ) -> GeosResult<GeoJSONFeatureCollection> {
+    ) -> GeosResult<GeoJsonFeatureCollection> {
         let features_arr = require_array_field(obj, "features")?;
         let mut features = Vec::with_capacity(features_arr.len());
         for feature_val in features_arr {
             let feature_obj = require_object(feature_val, "Feature")?;
             features.push(self.read_feature(feature_obj, depth)?);
         }
-        Ok(GeoJSONFeatureCollection::new(features))
+        Ok(GeoJsonFeatureCollection::new(features))
     }
 
     fn read_geometry(&self, j: &JsonValue, depth: usize) -> GeosResult<Geometry> {
@@ -301,7 +301,7 @@ impl GeoJSONReader {
 fn read_properties(
     properties_val: &JsonValue,
     depth: usize,
-) -> GeosResult<BTreeMap<String, GeoJSONValue>> {
+) -> GeosResult<BTreeMap<String, GeoJsonValue>> {
     match properties_val {
         JsonValue::Object(obj) => {
             let mut map = BTreeMap::new();
@@ -317,7 +317,7 @@ fn read_properties(
     }
 }
 
-fn read_property(value: &JsonValue, depth: usize) -> GeosResult<GeoJSONValue> {
+fn read_property(value: &JsonValue, depth: usize) -> GeosResult<GeoJsonValue> {
     if depth >= MAX_PARSE_DEPTH {
         return Err(GeosError::parse(
             "Input property exceeds nesting depth limit",
@@ -325,24 +325,24 @@ fn read_property(value: &JsonValue, depth: usize) -> GeosResult<GeoJSONValue> {
     }
 
     match value {
-        JsonValue::String(s) => Ok(GeoJSONValue::String(s.clone())),
-        JsonValue::Number(n) => Ok(GeoJSONValue::Number(n.as_f64())),
-        JsonValue::Bool(b) => Ok(GeoJSONValue::Boolean(*b)),
+        JsonValue::String(s) => Ok(GeoJsonValue::String(s.clone())),
+        JsonValue::Number(n) => Ok(GeoJsonValue::Number(n.as_f64())),
+        JsonValue::Bool(b) => Ok(GeoJsonValue::Boolean(*b)),
         JsonValue::Array(arr) => {
             let mut out = Vec::with_capacity(arr.len());
             for elem in arr {
                 out.push(read_property(elem, depth + 1)?);
             }
-            Ok(GeoJSONValue::Array(out))
+            Ok(GeoJsonValue::Array(out))
         }
         JsonValue::Object(obj) => {
             let mut out = BTreeMap::new();
             for (k, v) in obj.iter() {
                 out.insert(k.clone(), read_property(v, depth + 1)?);
             }
-            Ok(GeoJSONValue::Object(out))
+            Ok(GeoJsonValue::Object(out))
         }
-        JsonValue::Null => Ok(GeoJSONValue::Null),
+        JsonValue::Null => Ok(GeoJsonValue::Null),
     }
 }
 
@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn read_points_2d_3d_and_empty() {
-        let reader = GeoJSONReader::new();
+        let reader = GeoJsonReader::new();
 
         let p2 = reader
             .read(r#"{"type":"Point","coordinates":[-117.0,33.0]}"#)
@@ -462,7 +462,7 @@ mod tests {
 
     #[test]
     fn read_linestring_polygon_and_multi_geometries() {
-        let reader = GeoJSONReader::new();
+        let reader = GeoJsonReader::new();
 
         // LineString with mixed 2D/3D
         let ls = reader
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn read_feature_and_feature_collection() {
-        let reader = GeoJSONReader::with_factory(GeometryFactory::with_srid(4326));
+        let reader = GeoJsonReader::with_factory(GeometryFactory::with_srid(4326));
 
         let feature_json = r#"{
             "type": "Feature",
@@ -572,20 +572,20 @@ mod tests {
         assert_eq!(feat.id(), "123");
         assert_eq!(
             feat.properties().get("name"),
-            Some(&GeoJSONValue::from("A"))
+            Some(&GeoJsonValue::from("A"))
         );
         assert_eq!(
             feat.properties().get("count"),
-            Some(&GeoJSONValue::from(5.0))
+            Some(&GeoJsonValue::from(5.0))
         );
         assert_eq!(
             feat.properties().get("active"),
-            Some(&GeoJSONValue::from(true))
+            Some(&GeoJsonValue::from(true))
         );
-        assert_eq!(feat.properties().get("nothing"), Some(&GeoJSONValue::Null));
+        assert_eq!(feat.properties().get("nothing"), Some(&GeoJsonValue::Null));
         assert_eq!(
             feat.properties().get("tags").unwrap().as_array().unwrap(),
-            &[GeoJSONValue::from("x"), GeoJSONValue::from(2.0)]
+            &[GeoJsonValue::from("x"), GeoJsonValue::from(2.0)]
         );
         assert_eq!(
             feat.properties()
@@ -594,7 +594,7 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .get("nested"),
-            Some(&GeoJSONValue::from(false))
+            Some(&GeoJsonValue::from(false))
         );
 
         // FeatureCollection with string id, null id, and null properties
@@ -636,7 +636,7 @@ mod tests {
 
     #[test]
     fn reject_invalid_geojson_and_nesting_limits() {
-        let reader = GeoJSONReader::new();
+        let reader = GeoJsonReader::new();
 
         let invalid_cases = [
             "",

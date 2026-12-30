@@ -9,13 +9,6 @@ pub mod reader;
 pub mod stream;
 pub mod writer;
 
-pub use reader::{WKBReader, MAX_PARSE_DEPTH};
-pub use stream::WKBStreamReader;
-pub use writer::WKBWriter;
-
-/// Lower-camel alias for [`WKBReader`].
-pub type WkbReader = WKBReader;
-/// Lower-camel alias for [`WKBWriter`].
-pub type WkbWriter = WKBWriter;
-/// Lower-camel alias for [`WKBStreamReader`].
-pub type WkbStreamReader<R> = WKBStreamReader<R>;
+pub use reader::{WkbReader, MAX_PARSE_DEPTH};
+pub use stream::WkbStreamReader;
+pub use writer::WkbWriter;

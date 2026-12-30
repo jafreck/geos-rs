@@ -13,7 +13,7 @@ use crate::io::byte_order::{
     wkb_constants, wkb_quiet_nan, ByteOrder, ByteOrderValues, WkbFlavor, WkbType,
 };
 use crate::io::ordinates::OrdinateSet;
-use crate::io::wkb::reader::WKBReader;
+use crate::io::wkb::reader::WkbReader;
 
 /// Serializes [`Geometry`] values into Well-Known Binary (WKB) and uppercase HEXWKB.
 ///
@@ -25,18 +25,18 @@ use crate::io::wkb::reader::WKBReader;
 /// - `POINT EMPTY` is emitted with canonical IEEE-754 quiet NaN (`0x7ff8000000000000`) ordinates.
 /// - `LinearRing` is written as `LineString` (WKB type `2`).
 ///
-/// Because per-call serialization state is kept on the stack, a single [`WKBWriter`]
+/// Because per-call serialization state is kept on the stack, a single [`WkbWriter`]
 /// instance is reusable and `Send + Sync`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WKBWriter {
+pub struct WkbWriter {
     default_output_dimension: u8,
     byte_order: ByteOrder,
     include_srid: bool,
     flavor: WkbFlavor,
 }
 
-impl WKBWriter {
-    /// Creates a `WKBWriter` with GEOS 3.15.1 defaults (`dims = 4`, machine byte order,
+impl WkbWriter {
+    /// Creates a `WkbWriter` with GEOS 3.15.1 defaults (`dims = 4`, machine byte order,
     /// `include_srid = false`, `flavor = WkbFlavor::Extended`).
     #[inline]
     pub const fn new() -> Self {
@@ -48,7 +48,7 @@ impl WKBWriter {
         }
     }
 
-    /// Creates a `WKBWriter` with explicit options, validating `dims` (`2`, `3`, or `4`).
+    /// Creates a `WkbWriter` with explicit options, validating `dims` (`2`, `3`, or `4`).
     pub fn with_options(
         dims: u8,
         byte_order: ByteOrder,
@@ -133,6 +133,36 @@ impl WKBWriter {
         Ok(())
     }
 
+    /// Builder-style setter for `output_dimension` (`2`, `3`, or `4`).
+    pub fn with_output_dimension(mut self, dims: u8) -> GeosResult<Self> {
+        self.set_output_dimension(dims)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `byte_order`.
+    #[inline]
+    #[must_use]
+    pub const fn with_byte_order(mut self, byte_order: ByteOrder) -> Self {
+        self.byte_order = byte_order;
+        self
+    }
+
+    /// Builder-style setter for `include_srid`.
+    #[inline]
+    #[must_use]
+    pub const fn with_include_srid(mut self, include_srid: bool) -> Self {
+        self.include_srid = include_srid;
+        self
+    }
+
+    /// Builder-style setter for `flavor`.
+    #[inline]
+    #[must_use]
+    pub const fn with_flavor(mut self, flavor: WkbFlavor) -> Self {
+        self.flavor = flavor;
+        self
+    }
+
     /// Returns the base [`WkbType`] code for `geom` (`LinearRing` maps to `WkbType::LineString`).
     #[inline]
     pub const fn wkb_type(geom: &Geometry) -> WkbType {
@@ -158,15 +188,15 @@ impl WKBWriter {
         }
     }
 
-    /// Returns the numeric base WKB type code (`1..=12`), mirroring `WKBWriter::getWkbType`.
+    /// Returns the numeric base WKB type code (`1..=12`), mirroring `WkbWriter::getWkbType`.
     #[inline]
-    pub const fn get_wkb_type(geom: &Geometry) -> u32 {
+    pub const fn wkb_type_code(geom: &Geometry) -> u32 {
         Self::wkb_type(geom).as_u32()
     }
 
     /// Returns the numeric base WKB type code (`1..=12`) for a [`GeometryRef`].
     #[inline]
-    pub const fn get_wkb_type_ref(geom: GeometryRef<'_>) -> u32 {
+    pub const fn wkb_type_code_ref(geom: GeometryRef<'_>) -> u32 {
         Self::wkb_type_ref(geom).as_u32()
     }
 
@@ -200,7 +230,7 @@ impl WKBWriter {
     /// Serializes a borrowed [`GeometryRef`] to an uppercase HEXWKB string.
     pub fn write_hex_ref(&self, geom: GeometryRef<'_>) -> GeosResult<String> {
         let bytes = self.write_ref(geom)?;
-        Ok(WKBReader::print_hex(&bytes))
+        Ok(WkbReader::print_hex(&bytes))
     }
 
     /// Serializes `geom` as uppercase HEXWKB ASCII bytes into `out`.
@@ -211,7 +241,7 @@ impl WKBWriter {
     /// Serializes a borrowed [`GeometryRef`] as uppercase HEXWKB ASCII bytes into `out`.
     pub fn write_hex_ref_to<W: Write>(&self, geom: GeometryRef<'_>, out: &mut W) -> GeosResult<()> {
         let bytes = self.write_ref(geom)?;
-        WKBReader::print_hex_to(&bytes, out)
+        WkbReader::print_hex_to(&bytes, out)
     }
 
     fn output_ordinates_for(&self, geom: GeometryRef<'_>) -> OrdinateSet {
@@ -333,7 +363,7 @@ impl WKBWriter {
         include_srid: bool,
         out: &mut W,
     ) -> GeosResult<()> {
-        let wkb_type = Self::get_wkb_type_ref(curve.as_geometry_ref());
+        let wkb_type = Self::wkb_type_code_ref(curve.as_geometry_ref());
         self.write_byte_order(out)?;
         self.write_geometry_type(wkb_type, curve.srid(), output_ordinates, include_srid, out)?;
         self.write_srid(curve.srid(), include_srid, out)?;
@@ -359,7 +389,7 @@ impl WKBWriter {
         self.write_count(curve.num_curves(), out)?;
 
         // Sections inherit the CompoundCurve's output_ordinates and suppress SRID,
-        // matching C++ WKBWriter::writeCompoundCurve.
+        // matching C++ WkbWriter::writeCompoundCurve.
         for section in curve.curves() {
             self.write_simple_curve(section.as_ref(), output_ordinates, false, out)?;
         }
@@ -446,7 +476,7 @@ impl WKBWriter {
         include_srid: bool,
         out: &mut W,
     ) -> GeosResult<()> {
-        let wkb_type = Self::get_wkb_type_ref(geom);
+        let wkb_type = Self::wkb_type_code_ref(geom);
         self.write_byte_order(out)?;
         self.write_geometry_type(wkb_type, geom.srid(), output_ordinates, include_srid, out)?;
         self.write_srid(geom.srid(), include_srid, out)?;
@@ -455,7 +485,7 @@ impl WKBWriter {
         self.write_count(ngeoms, out)?;
 
         // Children suppress SRID and recompute their own output_ordinates,
-        // matching C++ WKBWriter::writeGeometryCollection.
+        // matching C++ WkbWriter::writeGeometryCollection.
         for i in 0..ngeoms {
             if let Some(elem) = geom.geometry_n(i) {
                 self.write_geometry(elem, false, out)?;
@@ -561,7 +591,7 @@ impl WKBWriter {
     }
 }
 
-impl Default for WKBWriter {
+impl Default for WkbWriter {
     #[inline]
     fn default() -> Self {
         Self::new()
@@ -586,7 +616,7 @@ mod tests {
 
     #[test]
     fn writer_defaults_and_option_validation() {
-        let mut w = WKBWriter::new();
+        let mut w = WkbWriter::new();
         assert_eq!(w.output_dimension(), 4);
         assert_eq!(w.byte_order(), ByteOrder::machine());
         assert!(!w.include_srid());
@@ -610,7 +640,7 @@ mod tests {
         assert_eq!(w.flavor(), WkbFlavor::Iso);
         assert!(w.set_flavor_i32(99).is_err());
 
-        assert!(WKBWriter::with_options(1, ByteOrder::NDR, false, WkbFlavor::Extended).is_err());
+        assert!(WkbWriter::with_options(1, ByteOrder::NDR, false, WkbFlavor::Extended).is_err());
     }
 
     #[test]
@@ -618,7 +648,7 @@ mod tests {
         let gf = GeometryFactory::new();
 
         for bo in [ByteOrder::NDR, ByteOrder::XDR] {
-            let writer = WKBWriter::with_options(4, bo, false, WkbFlavor::Extended).unwrap();
+            let writer = WkbWriter::with_options(4, bo, false, WkbFlavor::Extended).unwrap();
 
             // 2D POINT EMPTY
             let pt_2d: Geometry = gf.create_empty_point(false, false).into();
@@ -679,10 +709,10 @@ mod tests {
             .create_point_xym(CoordinateXYM::new(1.0, 2.0, 4.0))
             .into();
 
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         // outputDim = 3 on XYZM -> drops M, keeps Z
-        let w3 = WKBWriter::with_options(3, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
+        let w3 = WkbWriter::with_options(3, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
         let g3 = reader.read(&w3.write(&pt_xyzm).unwrap()).unwrap();
         assert!(g3.has_z());
         assert!(!g3.has_m());
@@ -695,7 +725,7 @@ mod tests {
         assert_eq!(g3m.as_point().unwrap().coordinates_ro().get_xyzm(0).m, 4.0);
 
         // outputDim = 2 on XYZM -> drops M and Z
-        let w2 = WKBWriter::with_options(2, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
+        let w2 = WkbWriter::with_options(2, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
         let g2 = reader.read(&w2.write(&pt_xyzm).unwrap()).unwrap();
         assert!(!g2.has_z());
         assert!(!g2.has_m());
@@ -705,10 +735,10 @@ mod tests {
     fn srid_and_flavor_semantics() {
         let gf = GeometryFactory::with_srid(4326);
         let pt: Geometry = gf.create_point_xy(CoordinateXY::new(1.0, 2.0)).into();
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         // Extended with include_srid = true -> SRID preserved
-        let w_ext = WKBWriter::with_options(4, ByteOrder::NDR, true, WkbFlavor::Extended).unwrap();
+        let w_ext = WkbWriter::with_options(4, ByteOrder::NDR, true, WkbFlavor::Extended).unwrap();
         let g_ext = reader.read(&w_ext.write(&pt).unwrap()).unwrap();
         assert_eq!(g_ext.srid(), 4326);
 
@@ -723,7 +753,7 @@ mod tests {
         );
 
         // ISO with include_srid = true -> SRID NOT written
-        let w_iso = WKBWriter::with_options(4, ByteOrder::XDR, true, WkbFlavor::Iso).unwrap();
+        let w_iso = WkbWriter::with_options(4, ByteOrder::XDR, true, WkbFlavor::Iso).unwrap();
         let bytes_iso = w_iso.write(&pt).unwrap();
         assert_eq!(bytes_iso.len(), 21);
         let g_iso = reader.read(&bytes_iso).unwrap();
@@ -821,12 +851,12 @@ mod tests {
             gc.into(),
         ];
 
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         for bo in [ByteOrder::NDR, ByteOrder::XDR] {
             for flavor in [WkbFlavor::Extended, WkbFlavor::Iso] {
                 for include_srid in [false, true] {
-                    let writer = WKBWriter::with_options(4, bo, include_srid, flavor).unwrap();
+                    let writer = WkbWriter::with_options(4, bo, include_srid, flavor).unwrap();
                     for g in &geometries {
                         let wkb = writer.write(g).unwrap();
                         let decoded = reader.read(&wkb).unwrap();
@@ -853,10 +883,10 @@ mod tests {
 
         // LinearRing writes as WKB LineString
         let writer =
-            WKBWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
+            WkbWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
         let lr_geom: Geometry = lr.clone().into();
         assert_eq!(
-            WKBWriter::get_wkb_type(&lr_geom),
+            WkbWriter::wkb_type_code(&lr_geom),
             wkb_constants::WKB_LINE_STRING
         );
         let decoded_lr = reader.read(&writer.write(&lr_geom).unwrap()).unwrap();
@@ -916,8 +946,8 @@ mod tests {
             gf.create_empty_geometry_collection().into(),
         ];
 
-        let writer = WKBWriter::with_options(4, ByteOrder::XDR, false, WkbFlavor::Iso).unwrap();
-        let reader = WKBReader::new();
+        let writer = WkbWriter::with_options(4, ByteOrder::XDR, false, WkbFlavor::Iso).unwrap();
+        let reader = WkbReader::new();
 
         for g in std::iter::once(&cp_with_hole)
             .chain(std::iter::once(&mixed_gc))

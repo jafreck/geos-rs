@@ -64,13 +64,12 @@ impl OffsetSegmentGenerator {
         let fillet_angle_quantum = Angle::PI_OVER_2 / f64::from(quad_segs);
 
         // Non-round joins cause issues with short closing segments, so don't use them.
-        let closing_seg_length_factor = if buf_params.quadrant_segments() >= 8
-            && buf_params.join_style() == JoinStyle::JoinRound
-        {
-            Self::MAX_CLOSING_SEG_LEN_FACTOR
-        } else {
-            1
-        };
+        let closing_seg_length_factor =
+            if buf_params.quadrant_segments() >= 8 && buf_params.join_style() == JoinStyle::Round {
+                Self::MAX_CLOSING_SEG_LEN_FACTOR
+            } else {
+                1
+            };
 
         let mut gen = Self {
             max_curve_segment_error: 0.0,
@@ -225,7 +224,7 @@ impl OffsetSegmentGenerator {
         Self::compute_offset_segment(&seg_r, Position::Right, self.distance, &mut offset_r);
 
         match self.buf_params.end_cap_style() {
-            EndCapStyle::CapRound => {
+            EndCapStyle::Round => {
                 self.seg_list.add_pt(offset_l.p1);
                 self.add_directed_fillet_points(
                     p1,
@@ -236,11 +235,11 @@ impl OffsetSegmentGenerator {
                 );
                 self.seg_list.add_pt(offset_r.p1);
             }
-            EndCapStyle::CapFlat => {
+            EndCapStyle::Flat => {
                 self.seg_list.add_pt(offset_l.p1);
                 self.seg_list.add_pt(offset_r.p1);
             }
-            EndCapStyle::CapSquare => {
+            EndCapStyle::Square => {
                 // Take average in case angles of left and right sides differ
                 let dx = p1.x - p0.x / 2.0 - p2.x / 2.0;
                 let dy = p1.y - p0.y / 2.0 - p2.y / 2.0;
@@ -350,8 +349,8 @@ impl OffsetSegmentGenerator {
         // If num_int < 2, segments are parallel and in the same direction (ignore).
         // If num_int >= 2, segments are collinear and reversing: add a 180-degree turnaround.
         if num_int >= 2 {
-            if self.buf_params.join_style() == JoinStyle::JoinBevel
-                || self.buf_params.join_style() == JoinStyle::JoinMitre
+            if self.buf_params.join_style() == JoinStyle::Bevel
+                || self.buf_params.join_style() == JoinStyle::Mitre
             {
                 if add_start_point {
                     self.seg_list.add_pt(self.offset0.p1);
@@ -380,13 +379,13 @@ impl OffsetSegmentGenerator {
         }
 
         match self.buf_params.join_style() {
-            JoinStyle::JoinMitre => {
+            JoinStyle::Mitre => {
                 self.add_mitre_join(self.s1, self.offset0, self.offset1, self.distance);
             }
-            JoinStyle::JoinBevel => {
+            JoinStyle::Bevel => {
                 self.add_bevel_join(self.offset0, self.offset1);
             }
-            JoinStyle::JoinRound => {
+            JoinStyle::Round => {
                 if add_start_point {
                     self.seg_list.add_pt(self.offset0.p1);
                 }
@@ -554,7 +553,7 @@ mod tests {
     fn create_circle_and_square_for_point() {
         let mut gen_circle = OffsetSegmentGenerator::new(
             PrecisionModel::floating(),
-            BufferParameters::with_quadrant_segments(8),
+            BufferParameters::new().with_quadrant_segments(8),
             5.0,
         );
         gen_circle.create_circle(Coordinate::new(1.0, 2.0), 5.0);
@@ -569,7 +568,7 @@ mod tests {
 
         let mut gen_sq = OffsetSegmentGenerator::new(
             PrecisionModel::floating(),
-            BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::CapSquare),
+            BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::Square),
             3.0,
         );
         gen_sq.create_square(Coordinate::new(10.0, 20.0), 3.0);
@@ -587,7 +586,7 @@ mod tests {
         // 90-degree CW corner: (0,0) -> (0,10) -> (10,10), offset LEFT by 2
         // Expected exact mitre apex at (-2, 12) (distance sqrt(8) ~= 2.828 <= 5*2=10)
         let mitre_params =
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinMitre, 5.0);
+            BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Mitre, 5.0);
         let mut gen = OffsetSegmentGenerator::new(PrecisionModel::floating(), mitre_params, 2.0);
         gen.init_side_segments(
             Coordinate::new(0.0, 0.0),
@@ -605,7 +604,7 @@ mod tests {
 
         // Sharp hairpin CW corner where mitre exceeds limit => limited mitre bevel (2 bevel pts)
         let lim_params =
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinMitre, 2.0);
+            BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Mitre, 2.0);
         let mut gen_lim = OffsetSegmentGenerator::new(PrecisionModel::floating(), lim_params, 1.0);
         gen_lim.init_side_segments(
             Coordinate::new(0.0, 0.0),
@@ -625,7 +624,7 @@ mod tests {
 
         // Bevel join emits exact offset endpoints (-2, 10) and (0, 12)
         let bevel_params =
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinBevel, 5.0);
+            BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Bevel, 5.0);
         let mut gen_bevel =
             OffsetSegmentGenerator::new(PrecisionModel::floating(), bevel_params, 2.0);
         gen_bevel.init_side_segments(
@@ -681,7 +680,7 @@ mod tests {
         let p1 = Coordinate::new(10.0, 0.0);
 
         // Flat cap
-        let flat_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::CapFlat);
+        let flat_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::Flat);
         let mut gen_flat =
             OffsetSegmentGenerator::new(PrecisionModel::floating(), flat_params, 2.0);
         gen_flat.add_line_end_cap(p0, p1, p0);
@@ -690,7 +689,7 @@ mod tests {
         assert_eq!(flat.get_xy(1), CoordinateXY::new(10.0, -2.0));
 
         // Square cap
-        let sq_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::CapSquare);
+        let sq_params = BufferParameters::with_quadrant_segments_and_cap(8, EndCapStyle::Square);
         let mut gen_sq = OffsetSegmentGenerator::new(PrecisionModel::floating(), sq_params, 2.0);
         gen_sq.add_line_end_cap(p0, p1, p0);
         let sq = gen_sq.get_coordinates();
@@ -698,8 +697,7 @@ mod tests {
         assert_eq!(sq.get_xy(1), CoordinateXY::new(12.0, -2.0));
 
         // Round cap
-        let round_params =
-            BufferParameters::with_quadrant_segments_and_cap(4, EndCapStyle::CapRound);
+        let round_params = BufferParameters::with_quadrant_segments_and_cap(4, EndCapStyle::Round);
         let mut gen_round =
             OffsetSegmentGenerator::new(PrecisionModel::floating(), round_params, 2.0);
         gen_round.add_line_end_cap(p0, p1, p0);
@@ -728,8 +726,7 @@ mod tests {
         assert_eq!(fwd.len(), 3); // (0,2), (10,2), closing (0,2)
 
         // Collinear reversal: (0,0) -> (10,0) -> (0,0) with bevel join emits (10,2) and (10,-2)
-        let bevel =
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinBevel, 5.0);
+        let bevel = BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Bevel, 5.0);
         let mut gen_rev = OffsetSegmentGenerator::new(PrecisionModel::floating(), bevel, 2.0);
         gen_rev.init_side_segments(
             Coordinate::new(0.0, 0.0),
@@ -746,7 +743,7 @@ mod tests {
         assert_eq!(rev.get_xy(3), CoordinateXY::new(0.0, -2.0));
 
         // Collinear reversal with round join emits a 180-degree fillet
-        let round = BufferParameters::with_quadrant_segments(4);
+        let round = BufferParameters::new().with_quadrant_segments(4);
         let mut gen_round = OffsetSegmentGenerator::new(PrecisionModel::floating(), round, 2.0);
         gen_round.init_side_segments(
             Coordinate::new(0.0, 0.0),

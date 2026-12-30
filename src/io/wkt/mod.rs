@@ -9,6 +9,6 @@ mod ryu_tables;
 pub mod stream;
 pub mod writer;
 
-pub use reader::{WKTReader, MAX_PARSE_DEPTH};
-pub use stream::WKTStreamReader;
-pub use writer::WKTWriter;
+pub use reader::{WktReader, MAX_PARSE_DEPTH};
+pub use stream::WktStreamReader;
+pub use writer::WktWriter;

@@ -97,11 +97,11 @@ fn parse_optional_cap_style(req: &Request) -> GeosResult<Option<EndCapStyle>> {
         None | Some(JsonValue::Null) => Ok(None),
         Some(JsonValue::String(s)) => {
             if s.eq_ignore_ascii_case("round") {
-                Ok(Some(EndCapStyle::CapRound))
+                Ok(Some(EndCapStyle::Round))
             } else if s.eq_ignore_ascii_case("flat") || s.eq_ignore_ascii_case("butt") {
-                Ok(Some(EndCapStyle::CapFlat))
+                Ok(Some(EndCapStyle::Flat))
             } else if s.eq_ignore_ascii_case("square") {
-                Ok(Some(EndCapStyle::CapSquare))
+                Ok(Some(EndCapStyle::Square))
             } else {
                 Err(GeosError::illegal_argument(format!(
                     "unsupported param `capStyle` `{s}`"
@@ -124,11 +124,11 @@ fn parse_optional_join_style(req: &Request) -> GeosResult<Option<JoinStyle>> {
         None | Some(JsonValue::Null) => Ok(None),
         Some(JsonValue::String(s)) => {
             if s.eq_ignore_ascii_case("round") {
-                Ok(Some(JoinStyle::JoinRound))
+                Ok(Some(JoinStyle::Round))
             } else if s.eq_ignore_ascii_case("mitre") || s.eq_ignore_ascii_case("miter") {
-                Ok(Some(JoinStyle::JoinMitre))
+                Ok(Some(JoinStyle::Mitre))
             } else if s.eq_ignore_ascii_case("bevel") {
-                Ok(Some(JoinStyle::JoinBevel))
+                Ok(Some(JoinStyle::Bevel))
             } else {
                 Err(GeosError::illegal_argument(format!(
                     "unsupported param `joinStyle` `{s}`"
@@ -554,7 +554,7 @@ fn op_buffer_params(req: &Request) -> GeosResult<Response> {
     if let Some(ss) = req.param_bool("singleSided")? {
         params.set_single_sided(ss);
     }
-    let out = geos_rs::buffer_with_params(&a, &params, distance)?;
+    let out = geos_rs::buffer_with_params(&a, distance, &params)?;
     Ok(geometry_response(req, &out))
 }
 
@@ -562,7 +562,7 @@ fn op_offset_curve(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let width = req.require_param_f64("width")?;
     let quad_segs = req.param_i32_or("quadrantSegments", 8)?;
-    let join_style = parse_optional_join_style(req)?.unwrap_or(JoinStyle::JoinRound);
+    let join_style = parse_optional_join_style(req)?.unwrap_or(JoinStyle::Round);
     let mitre_limit = req.param_f64_or("mitreLimit", 5.0)?;
     let out = geos_rs::offset_curve(&a, width, quad_segs, join_style, mitre_limit)?;
     Ok(geometry_response(req, &out))

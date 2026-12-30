@@ -13,7 +13,7 @@ use geos_rs::{
     create_rectangle, delaunay_triangulation, difference, distance, distance_indexed,
     hausdorff_distance, intersection, intersects, is_valid, make_valid, polygonize, prepare,
     relate_string, simplify, topology_preserve_simplify, unary_union, voronoi_diagram, ByteOrder,
-    Geometry, PreparedGeometry, StrTree, WKBReader, WKBWriter, WKTReader, WKTWriter,
+    Geometry, PreparedGeometry, StrTree, WkbReader, WkbWriter, WktReader, WktWriter,
 };
 
 #[derive(Clone, Copy)]
@@ -132,7 +132,7 @@ fn read_wkb_list(dir: &Path, name: &str) -> Vec<Vec<u8>> {
 }
 
 fn parse_wkb(wkb: &[u8]) -> Geometry {
-    WKBReader::new().read(wkb).expect("WKB parse failed")
+    WkbReader::new().read(wkb).expect("WKB parse failed")
 }
 
 fn parse_wkb_list(wkbs: &[Vec<u8>]) -> Vec<Geometry> {
@@ -202,10 +202,10 @@ struct OwnedFixtures {
     warm_pt0: Geometry,
     warm_pt1: Geometry,
 
-    wkt_r: WKTReader,
-    wkt_w: WKTWriter,
-    wkb_r: WKBReader,
-    wkb_w: WKBWriter,
+    wkt_r: WktReader,
+    wkt_w: WktWriter,
+    wkb_r: WkbReader,
+    wkb_w: WkbWriter,
 
     str_item_geoms: Vec<Geometry>,
     str_query_geoms: Vec<Geometry>,
@@ -251,13 +251,13 @@ impl OwnedFixtures {
         let warm_pt0 = create_point_from_xy(500.0, 500.0);
         let warm_pt1 = create_point_from_xy(510.0, 510.0);
 
-        let wkt_r = WKTReader::new();
-        let mut wkt_w = WKTWriter::new();
+        let wkt_r = WktReader::new();
+        let mut wkt_w = WktWriter::new();
         wkt_w.set_trim(true);
         wkt_w.set_rounding_precision(-1);
 
-        let wkb_r = WKBReader::new();
-        let mut wkb_w = WKBWriter::new();
+        let wkb_r = WkbReader::new();
+        let mut wkb_w = WkbWriter::new();
         wkb_w.set_output_dimension(2).unwrap();
         wkb_w.set_byte_order(ByteOrder::LittleEndian);
         wkb_w.set_include_srid(false);
@@ -513,7 +513,7 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
             false,
         ),
 
-        "dist_polygon_pair" => dist_sink(distance(&st.dist_poly_a, &st.dist_poly_b).unwrap(), out),
+        "dist_polygon_pair" => dist_sink(distance(&st.dist_poly_a, &st.dist_poly_b), out),
         "dist_indexed_polygon_pair" => dist_sink(
             distance_indexed(&st.dist_poly_a, &st.dist_poly_b).unwrap(),
             out,

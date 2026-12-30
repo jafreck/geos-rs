@@ -260,15 +260,6 @@ pub fn equals_norm(g1: &Geometry, g2: &Geometry) -> bool {
     g1.normalized().equals_exact_zero(&g2.normalized())
 }
 
-/// Tests whether the minimum Euclidean distance between `g1` and `g2` is less than or equal
-/// to `distance` (`GEOSDistanceWithin` / XMLTester `iswithindistance`).
-///
-/// Returns `false` if either geometry is empty.
-#[inline]
-pub fn distance_within(g1: &Geometry, g2: &Geometry, distance: f64) -> bool {
-    DistanceOp::is_within_distance(g1, g2, distance)
-}
-
 // ============================================================================
 // Low-Level RelateNG & DE-9IM Pattern Matching
 // ============================================================================
@@ -668,10 +659,10 @@ mod tests {
     use super::*;
     use crate::core::{Coordinate, CoordinateSequence, CoordinateXY, CurveToLineParams};
     use crate::geom::GeometryFactory;
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
 
     fn wkt(s: &str) -> Geometry {
-        WKTReader::new().read(s).unwrap()
+        WktReader::new().read(s).unwrap()
     }
 
     #[test]
@@ -710,11 +701,6 @@ mod tests {
         let p2 = wkt("POINT (1.005 2.0)");
         assert!(!equals_exact(&p1, &p2, 0.001));
         assert!(equals_exact(&p1, &p2, 0.01));
-
-        // distance_within
-        assert!(distance_within(&p1, &wkt("POINT (4 6)"), 5.0));
-        assert!(!distance_within(&p1, &wkt("POINT (4 6)"), 4.99));
-        assert!(!distance_within(&p1, &wkt("POINT EMPTY"), 100.0));
     }
 
     #[test]

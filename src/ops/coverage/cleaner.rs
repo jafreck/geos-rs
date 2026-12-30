@@ -31,23 +31,23 @@ use super::edges::{is_polygonal_geom, CoverageElements, UndirectedSegKey};
 pub enum OverlapMergeStrategy {
     /// Merge overlap with the parent polygon sharing the longest border (`0`, default).
     #[default]
-    MergeLongestBorder = 0,
+    LongestBorder = 0,
     /// Merge overlap with the parent polygon having the largest area (`1`).
-    MergeMaxArea = 1,
+    MaxArea = 1,
     /// Merge overlap with the parent polygon having the smallest area (`2`).
-    MergeMinArea = 2,
+    MinArea = 2,
     /// Merge overlap with the parent polygon having the lowest input index (`3`).
-    MergeMinIndex = 3,
+    MinIndex = 3,
 }
 
 impl OverlapMergeStrategy {
     /// Converts a C-API integer strategy code (`0..=3`) into [`OverlapMergeStrategy`].
     pub fn from_i32(value: i32) -> GeosResult<Self> {
         match value {
-            0 => Ok(Self::MergeLongestBorder),
-            1 => Ok(Self::MergeMaxArea),
-            2 => Ok(Self::MergeMinArea),
-            3 => Ok(Self::MergeMinIndex),
+            0 => Ok(Self::LongestBorder),
+            1 => Ok(Self::MaxArea),
+            2 => Ok(Self::MinArea),
+            3 => Ok(Self::MinIndex),
             _ => Err(GeosError::illegal_argument(format!(
                 "Invalid overlapMergeStrategy: {value}"
             ))),
@@ -58,6 +58,58 @@ impl OverlapMergeStrategy {
     #[inline]
     pub const fn as_i32(self) -> i32 {
         self as i32
+    }
+}
+
+/// Snapping tolerance mode for [`CoverageCleanParams`], replacing C-API sentinel floats
+/// (`< 0.0` = automatic, `0.0` = disabled, `> 0.0` = explicit distance).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum SnappingDistance {
+    /// Automatic tolerance derived from the input extent (`extent / 1e8`, default).
+    #[default]
+    Auto,
+    /// Disable boundary snapping.
+    Disabled,
+    /// Explicit positive snapping distance.
+    Distance(f64),
+}
+
+impl SnappingDistance {
+    /// Converts a GEOS C-API floating-point snapping distance sentinel into [`SnappingDistance`].
+    ///
+    /// Rejects non-finite values (`NaN`, `+inf`, `-inf`).
+    pub fn from_raw(value: f64) -> GeosResult<Self> {
+        if !value.is_finite() {
+            return Err(GeosError::illegal_argument(
+                "snappingDistance must be finite",
+            ));
+        }
+        if value < 0.0 {
+            Ok(Self::Auto)
+        } else if value == 0.0 {
+            Ok(Self::Disabled)
+        } else {
+            Ok(Self::Distance(value))
+        }
+    }
+
+    /// Converts this snapping mode to its raw GEOS sentinel float (`-1.0`, `0.0`, or `d > 0.0`).
+    ///
+    /// Rejects non-finite or non-positive values in [`SnappingDistance::Distance`]
+    /// (use [`SnappingDistance::Disabled`] for `0.0` and [`SnappingDistance::Auto`] for automatic).
+    pub fn to_raw(self) -> GeosResult<f64> {
+        match self {
+            Self::Auto => Ok(-1.0),
+            Self::Disabled => Ok(0.0),
+            Self::Distance(d) => {
+                if !d.is_finite() || d <= 0.0 {
+                    return Err(GeosError::illegal_argument(
+                        "SnappingDistance::Distance must be strictly positive and finite",
+                    ));
+                }
+                Ok(d)
+            }
+        }
     }
 }
 
@@ -78,14 +130,14 @@ impl Default for CoverageCleanParams {
         Self {
             snapping_distance: -1.0,
             gap_maximum_width: 0.0,
-            overlap_merge_strategy: OverlapMergeStrategy::MergeLongestBorder,
+            overlap_merge_strategy: OverlapMergeStrategy::LongestBorder,
         }
     }
 }
 
 impl CoverageCleanParams {
     /// Creates default parameters (`snapping_distance = -1.0`, `gap_maximum_width = 0.0`,
-    /// `overlap_merge_strategy = MergeLongestBorder`).
+    /// `overlap_merge_strategy = LongestBorder`).
     #[inline]
     pub fn new() -> Self {
         Self::default()
@@ -93,9 +145,9 @@ impl CoverageCleanParams {
 
     /// Sets `snapping_distance` (`0.0` disables snapping, `< 0.0` uses automatic default).
     pub fn set_snapping_distance(&mut self, snapping_distance: f64) -> GeosResult<()> {
-        if snapping_distance.is_nan() {
+        if !snapping_distance.is_finite() {
             return Err(GeosError::illegal_argument(
-                "snappingDistance must not be NaN",
+                "snappingDistance must be finite",
             ));
         }
         self.snapping_distance = snapping_distance;
@@ -105,6 +157,25 @@ impl CoverageCleanParams {
     /// Builder-style setter for `snapping_distance`.
     pub fn with_snapping_distance(mut self, snapping_distance: f64) -> GeosResult<Self> {
         self.set_snapping_distance(snapping_distance)?;
+        Ok(self)
+    }
+
+    /// Returns the typed [`SnappingDistance`] mode corresponding to `self.snapping_distance`.
+    #[inline]
+    #[must_use]
+    pub fn snapping(&self) -> SnappingDistance {
+        if self.snapping_distance < 0.0 {
+            SnappingDistance::Auto
+        } else if self.snapping_distance == 0.0 {
+            SnappingDistance::Disabled
+        } else {
+            SnappingDistance::Distance(self.snapping_distance)
+        }
+    }
+
+    /// Builder-style setter using a typed [`SnappingDistance`].
+    pub fn with_snapping(mut self, snapping: SnappingDistance) -> GeosResult<Self> {
+        self.snapping_distance = snapping.to_raw()?;
         Ok(self)
     }
 
@@ -143,6 +214,7 @@ impl CoverageCleanParams {
 
     /// Builder-style setter for `overlap_merge_strategy`.
     #[inline]
+    #[must_use]
     pub fn with_overlap_merge_strategy(mut self, strategy: OverlapMergeStrategy) -> Self {
         self.overlap_merge_strategy = strategy;
         self
@@ -163,13 +235,13 @@ pub struct CoverageCleaner<'a> {
 
 impl<'a> CoverageCleaner<'a> {
     /// C-API constant for longest-border overlap merge (`0`).
-    pub const MERGE_LONGEST_BORDER: i32 = OverlapMergeStrategy::MergeLongestBorder as i32;
+    pub const MERGE_LONGEST_BORDER: i32 = OverlapMergeStrategy::LongestBorder as i32;
     /// C-API constant for maximum-area overlap merge (`1`).
-    pub const MERGE_MAX_AREA: i32 = OverlapMergeStrategy::MergeMaxArea as i32;
+    pub const MERGE_MAX_AREA: i32 = OverlapMergeStrategy::MaxArea as i32;
     /// C-API constant for minimum-area overlap merge (`2`).
-    pub const MERGE_MIN_AREA: i32 = OverlapMergeStrategy::MergeMinArea as i32;
+    pub const MERGE_MIN_AREA: i32 = OverlapMergeStrategy::MinArea as i32;
     /// C-API constant for minimum-index overlap merge (`3`).
-    pub const MERGE_MIN_INDEX: i32 = OverlapMergeStrategy::MergeMinIndex as i32;
+    pub const MERGE_MIN_INDEX: i32 = OverlapMergeStrategy::MinIndex as i32;
 
     /// Extent divisor used when `snapping_distance < 0.0` (matches GEOS 3.15.1 `1e8`).
     const DEFAULT_SNAPPING_DISTANCE_FACTOR: f64 = 1.0e8;
@@ -646,12 +718,12 @@ fn merge_overlaps(
     }
 
     match strategy {
-        OverlapMergeStrategy::MergeMinIndex => {
+        OverlapMergeStrategy::MinIndex => {
             for (f_idx, parents) in overlap_entries {
                 owner[*f_idx] = Some(parents[0]);
             }
         }
-        OverlapMergeStrategy::MergeMaxArea => {
+        OverlapMergeStrategy::MaxArea => {
             for (f_idx, parents) in overlap_entries {
                 let mut best = parents[0];
                 let mut best_area = input_areas[best];
@@ -664,7 +736,7 @@ fn merge_overlaps(
                 owner[*f_idx] = Some(best);
             }
         }
-        OverlapMergeStrategy::MergeMinArea => {
+        OverlapMergeStrategy::MinArea => {
             for (f_idx, parents) in overlap_entries {
                 let mut best = parents[0];
                 let mut best_area = input_areas[best];
@@ -677,7 +749,7 @@ fn merge_overlaps(
                 owner[*f_idx] = Some(best);
             }
         }
-        OverlapMergeStrategy::MergeLongestBorder => {
+        OverlapMergeStrategy::LongestBorder => {
             // Sequential assignment matching GEOS 3.15.1 CoverageCleaner / CleanCoverage:
             // each overlap polygon is immediately merged into its winning parent CleanArea
             // so subsequent adjacent overlaps see the updated shared border lengths.

@@ -15,6 +15,20 @@ use crate::core::coord::{
 use crate::core::coord_filter::{CoordinateFilter, CoordinateMutator, CoordinateSequenceFilter};
 use crate::core::error::{GeosError, GeosResult};
 
+/// Structure-of-Arrays (SoA) ordinate buffers returned by [`CoordinateSequence::to_arrays`],
+/// matching `GEOSCoordSeq_copyToArrays`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoordinateArrays {
+    /// X ordinates.
+    pub xs: Vec<f64>,
+    /// Y ordinates.
+    pub ys: Vec<f64>,
+    /// Optional Z ordinates (`Some` when `has_z()` is `true`).
+    pub zs: Option<Vec<f64>>,
+    /// Optional M ordinates (`Some` when `has_m()` is `true`).
+    pub ms: Option<Vec<f64>>,
+}
+
 /// Packed, contiguous storage for a sequence of `XY`, `XYZ`, `XYM`, or `XYZM` coordinates.
 ///
 /// Mirrors `geos::geom::CoordinateSequence` using safe packed `Vec<f64>` storage with
@@ -251,6 +265,278 @@ impl CoordinateSequence {
             has_z,
             has_m,
         })
+    }
+
+    /// Constructs a `CoordinateSequence` from separate Structure-of-Arrays (SoA) ordinate slices
+    /// (`GEOSCoordSeq_copyFromArrays`).
+    ///
+    /// Returns [`GeosError::IllegalArgument`] if `ys`, `zs`, or `ms` (when provided) do not
+    /// have the same length as `xs`.
+    pub fn from_arrays(
+        xs: &[f64],
+        ys: &[f64],
+        zs: Option<&[f64]>,
+        ms: Option<&[f64]>,
+    ) -> GeosResult<Self> {
+        let n = xs.len();
+        if ys.len() != n {
+            return Err(GeosError::illegal_argument(format!(
+                "Coordinate array length mismatch: xs has {n} elements, ys has {}",
+                ys.len()
+            )));
+        }
+        if let Some(z) = zs {
+            if z.len() != n {
+                return Err(GeosError::illegal_argument(format!(
+                    "Coordinate array length mismatch: xs has {n} elements, zs has {}",
+                    z.len()
+                )));
+            }
+        }
+        if let Some(m) = ms {
+            if m.len() != n {
+                return Err(GeosError::illegal_argument(format!(
+                    "Coordinate array length mismatch: xs has {n} elements, ms has {}",
+                    m.len()
+                )));
+            }
+        }
+
+        let has_z = zs.is_some();
+        let has_m = ms.is_some();
+        let stride = 2u8 + u8::from(has_z) + u8::from(has_m);
+        let cap = n
+            .checked_mul(usize::from(stride))
+            .ok_or_else(|| GeosError::illegal_argument("Coordinate array size overflow"))?;
+        let mut data = Vec::with_capacity(cap);
+        match (zs, ms) {
+            (None, None) => {
+                for i in 0..n {
+                    data.push(xs[i]);
+                    data.push(ys[i]);
+                }
+            }
+            (Some(z), None) => {
+                for i in 0..n {
+                    data.push(xs[i]);
+                    data.push(ys[i]);
+                    data.push(z[i]);
+                }
+            }
+            (None, Some(m)) => {
+                for i in 0..n {
+                    data.push(xs[i]);
+                    data.push(ys[i]);
+                    data.push(m[i]);
+                }
+            }
+            (Some(z), Some(m)) => {
+                for i in 0..n {
+                    data.push(xs[i]);
+                    data.push(ys[i]);
+                    data.push(z[i]);
+                    data.push(m[i]);
+                }
+            }
+        }
+        Ok(Self {
+            data,
+            stride,
+            has_dim: true,
+            has_z,
+            has_m,
+        })
+    }
+
+    /// Exports coordinates into separate Structure-of-Arrays (SoA) vectors
+    /// ([`CoordinateArrays`]), matching `GEOSCoordSeq_copyToArrays`.
+    #[must_use]
+    pub fn to_arrays(&self) -> CoordinateArrays {
+        let n = self.len();
+        let s = self.stride as usize;
+        let mut xs = Vec::with_capacity(n);
+        let mut ys = Vec::with_capacity(n);
+        match self.coordinate_type() {
+            CoordinateType::XY => {
+                for c in self.data.chunks_exact(s) {
+                    xs.push(c[0]);
+                    ys.push(c[1]);
+                }
+                CoordinateArrays {
+                    xs,
+                    ys,
+                    zs: None,
+                    ms: None,
+                }
+            }
+            CoordinateType::XYZ => {
+                let mut zs = Vec::with_capacity(n);
+                for c in self.data.chunks_exact(s) {
+                    xs.push(c[0]);
+                    ys.push(c[1]);
+                    zs.push(c[2]);
+                }
+                CoordinateArrays {
+                    xs,
+                    ys,
+                    zs: Some(zs),
+                    ms: None,
+                }
+            }
+            CoordinateType::XYM => {
+                let mut ms = Vec::with_capacity(n);
+                for c in self.data.chunks_exact(s) {
+                    xs.push(c[0]);
+                    ys.push(c[1]);
+                    ms.push(c[2]);
+                }
+                CoordinateArrays {
+                    xs,
+                    ys,
+                    zs: None,
+                    ms: Some(ms),
+                }
+            }
+            CoordinateType::XYZM => {
+                let mut zs = Vec::with_capacity(n);
+                let mut ms = Vec::with_capacity(n);
+                for c in self.data.chunks_exact(s) {
+                    xs.push(c[0]);
+                    ys.push(c[1]);
+                    zs.push(c[2]);
+                    ms.push(c[3]);
+                }
+                CoordinateArrays {
+                    xs,
+                    ys,
+                    zs: Some(zs),
+                    ms: Some(ms),
+                }
+            }
+        }
+    }
+
+    /// Copies coordinates into caller-provided Structure-of-Arrays (SoA) output slices
+    /// (`GEOSCoordSeq_copyToArrays`).
+    ///
+    /// If `zs` or `ms` is `Some` when the corresponding dimension is absent on `self`, the
+    /// first `self.len()` elements of that slice are filled with `f64::NAN`, matching GEOS
+    /// C-API `GEOSCoordSeq_copyToArrays`.
+    ///
+    /// Returns [`GeosError::IllegalArgument`] if any provided slice has length `< self.len()`.
+    pub fn copy_to_arrays(
+        &self,
+        xs: &mut [f64],
+        ys: &mut [f64],
+        zs: Option<&mut [f64]>,
+        ms: Option<&mut [f64]>,
+    ) -> GeosResult<()> {
+        let n = self.len();
+        if xs.len() < n || ys.len() < n {
+            return Err(GeosError::illegal_argument(format!(
+                "Output coordinate slice too small: need at least {n} elements"
+            )));
+        }
+        if let Some(ref z) = zs {
+            if z.len() < n {
+                return Err(GeosError::illegal_argument(format!(
+                    "Output Z slice too small: need at least {n} elements"
+                )));
+            }
+        }
+        if let Some(ref m) = ms {
+            if m.len() < n {
+                return Err(GeosError::illegal_argument(format!(
+                    "Output M slice too small: need at least {n} elements"
+                )));
+            }
+        }
+        let s = self.stride as usize;
+        match self.coordinate_type() {
+            CoordinateType::XY => {
+                for (i, c) in self.data.chunks_exact(s).enumerate() {
+                    xs[i] = c[0];
+                    ys[i] = c[1];
+                }
+                if let Some(z) = zs {
+                    z[..n].fill(f64::NAN);
+                }
+                if let Some(m) = ms {
+                    m[..n].fill(f64::NAN);
+                }
+            }
+            CoordinateType::XYZ => {
+                match zs {
+                    Some(z) => {
+                        for (i, c) in self.data.chunks_exact(s).enumerate() {
+                            xs[i] = c[0];
+                            ys[i] = c[1];
+                            z[i] = c[2];
+                        }
+                    }
+                    None => {
+                        for (i, c) in self.data.chunks_exact(s).enumerate() {
+                            xs[i] = c[0];
+                            ys[i] = c[1];
+                        }
+                    }
+                }
+                if let Some(m) = ms {
+                    m[..n].fill(f64::NAN);
+                }
+            }
+            CoordinateType::XYM => {
+                match ms {
+                    Some(m) => {
+                        for (i, c) in self.data.chunks_exact(s).enumerate() {
+                            xs[i] = c[0];
+                            ys[i] = c[1];
+                            m[i] = c[2];
+                        }
+                    }
+                    None => {
+                        for (i, c) in self.data.chunks_exact(s).enumerate() {
+                            xs[i] = c[0];
+                            ys[i] = c[1];
+                        }
+                    }
+                }
+                if let Some(z) = zs {
+                    z[..n].fill(f64::NAN);
+                }
+            }
+            CoordinateType::XYZM => match (zs, ms) {
+                (Some(z), Some(m)) => {
+                    for (i, c) in self.data.chunks_exact(s).enumerate() {
+                        xs[i] = c[0];
+                        ys[i] = c[1];
+                        z[i] = c[2];
+                        m[i] = c[3];
+                    }
+                }
+                (Some(z), None) => {
+                    for (i, c) in self.data.chunks_exact(s).enumerate() {
+                        xs[i] = c[0];
+                        ys[i] = c[1];
+                        z[i] = c[2];
+                    }
+                }
+                (None, Some(m)) => {
+                    for (i, c) in self.data.chunks_exact(s).enumerate() {
+                        xs[i] = c[0];
+                        ys[i] = c[1];
+                        m[i] = c[3];
+                    }
+                }
+                (None, None) => {
+                    for (i, c) in self.data.chunks_exact(s).enumerate() {
+                        xs[i] = c[0];
+                        ys[i] = c[1];
+                    }
+                }
+            },
+        }
+        Ok(())
     }
 
     fn initialize_defaults(&mut self) {

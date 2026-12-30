@@ -9,8 +9,8 @@ use geos_rs::algorithm::DistanceOp;
 use geos_rs::core::{GeosResult, Orientation};
 use geos_rs::geom::{Geometry, GeometryFactory, GeometryTypeId};
 use geos_rs::io::{
-    ByteOrder, GeoJSONReader, GeoJSONType, GeoJSONWriter, WKBReader, WKBWriter, WKTReader,
-    WKTWriter, WkbFlavor,
+    ByteOrder, GeoJsonReader, GeoJsonType, GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter,
+    WktReader, WktWriter,
 };
 use geos_rs::{
     geom_get_extent, is_closed, is_ring, minimum_spanning_tree, prepare, prepared_contains,
@@ -36,8 +36,8 @@ pub struct WktRoundtripOptions {
 }
 
 impl WktRoundtripOptions {
-    pub fn build_writer(&self) -> GeosResult<WKTWriter> {
-        let mut writer = WKTWriter::new();
+    pub fn build_writer(&self) -> GeosResult<WktWriter> {
+        let mut writer = WktWriter::new();
         if let Some(dim) = self.output_dim {
             writer.set_output_dimension(dim)?;
         }
@@ -54,8 +54,8 @@ impl WktRoundtripOptions {
     }
 
     #[inline]
-    pub fn build_reader(&self, factory: GeometryFactory) -> WKTReader {
-        let mut reader = WKTReader::with_factory(factory);
+    pub fn build_reader(&self, factory: GeometryFactory) -> WktReader {
+        let mut reader = WktReader::with_factory(factory);
         reader.set_fix_structure(self.fix_structure);
         reader
     }
@@ -73,8 +73,8 @@ pub struct WkbRoundtripOptions {
 }
 
 impl WkbRoundtripOptions {
-    pub fn build_writer(&self) -> GeosResult<WKBWriter> {
-        let mut writer = WKBWriter::new();
+    pub fn build_writer(&self) -> GeosResult<WkbWriter> {
+        let mut writer = WkbWriter::new();
         if let Some(dim) = self.output_dim {
             writer.set_output_dimension(dim)?;
         }
@@ -91,8 +91,8 @@ impl WkbRoundtripOptions {
     }
 
     #[inline]
-    pub fn build_reader(&self, factory: GeometryFactory) -> WKBReader {
-        let mut reader = WKBReader::with_factory(factory);
+    pub fn build_reader(&self, factory: GeometryFactory) -> WkbReader {
+        let mut reader = WkbReader::with_factory(factory);
         reader.set_fix_structure(self.fix_structure);
         reader
     }
@@ -117,8 +117,8 @@ pub struct GeoJsonRoundtripOptions {
 }
 
 impl GeoJsonRoundtripOptions {
-    pub fn build_writer(&self) -> GeosResult<GeoJSONWriter> {
-        let mut writer = GeoJSONWriter::new();
+    pub fn build_writer(&self) -> GeosResult<GeoJsonWriter> {
+        let mut writer = GeoJsonWriter::new();
         if let Some(dim) = self.output_dim {
             writer.set_output_dimension(dim)?;
         }
@@ -149,7 +149,7 @@ pub fn wkb_roundtrip_with_factory(
         writer.write(geom)?
     };
 
-    let hexwkb = WKBReader::print_hex(&wkb);
+    let hexwkb = WkbReader::print_hex(&wkb);
     let roundtripped = reader.read_hex(&hexwkb)?;
     let wkt = write_canonical_wkt(&roundtripped);
 
@@ -169,9 +169,9 @@ pub fn geojson_roundtrip_with_factory(
     opts: &GeoJsonRoundtripOptions,
 ) -> GeosResult<GeoJsonRoundtripResult> {
     let writer = opts.build_writer()?;
-    let geojson = writer.write_formatted(geom, GeoJSONType::Geometry, opts.indent)?;
+    let geojson = writer.write_formatted(geom, GeoJsonType::Geometry, opts.indent)?;
 
-    let reader = GeoJSONReader::with_factory(read_factory);
+    let reader = GeoJsonReader::with_factory(read_factory);
     let roundtripped = reader.read(&geojson)?;
     let wkt = write_canonical_wkt(&roundtripped);
 

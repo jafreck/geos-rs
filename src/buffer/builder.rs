@@ -220,7 +220,7 @@ impl<'a> BufferBuilder<'a> {
 
         // First, generate the two-sided buffer using a flat (butt) cap.
         let mut mod_params = self.buf_params;
-        mod_params.set_end_cap_style(EndCapStyle::CapFlat);
+        mod_params.set_end_cap_style(EndCapStyle::Flat);
         mod_params.set_single_sided(false);
 
         let mut tmp_bb = BufferBuilder::new(mod_params);
@@ -536,14 +536,14 @@ mod tests {
             .unwrap()
             .into();
         let mut flat_params = BufferParameters::new();
-        flat_params.set_end_cap_style(EndCapStyle::CapFlat);
+        flat_params.set_end_cap_style(EndCapStyle::Flat);
         let mut bb_flat = BufferBuilder::new(flat_params);
         let rect = bb_flat.buffer(&line, 2.0).unwrap();
         assert!((rect.area() - 40.0).abs() < 1e-9);
 
         // Square-cap horizontal line of length 10 buffered by 2 => 14x4 = 56
         let mut sq_params = BufferParameters::new();
-        sq_params.set_end_cap_style(EndCapStyle::CapSquare);
+        sq_params.set_end_cap_style(EndCapStyle::Square);
         let mut bb_sq = BufferBuilder::new(sq_params);
         let sq_rect = bb_sq.buffer(&line, 2.0).unwrap();
         assert!((sq_rect.area() - 56.0).abs() < 1e-9);

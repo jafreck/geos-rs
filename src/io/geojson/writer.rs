@@ -7,13 +7,13 @@ use crate::geom::{
     Polygon,
 };
 
-use crate::io::geojson::types::{GeoJSONFeature, GeoJSONFeatureCollection, GeoJSONValue};
+use crate::io::geojson::types::{GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonValue};
 use crate::io::json::{JsonObject, JsonValue, MAX_JSON_DEPTH};
 
-/// Envelope kind emitted by [`GeoJSONWriter`] when serializing a [`Geometry`],
+/// Envelope kind emitted by [`GeoJsonWriter`] when serializing a [`Geometry`],
 /// mirroring `geos::io::GeoJSONType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum GeoJSONType {
+pub enum GeoJsonType {
     /// Emit a bare GeoJSON Geometry object.
     #[default]
     Geometry,
@@ -26,20 +26,20 @@ pub enum GeoJSONType {
 /// Serializer converting GEOS geometries and features into RFC 7946 GeoJSON text,
 /// mirroring `geos::io::GeoJSONWriter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GeoJSONWriter {
+pub struct GeoJsonWriter {
     default_output_dimension: u8,
     is_force_ccw: bool,
 }
 
-impl Default for GeoJSONWriter {
+impl Default for GeoJsonWriter {
     #[inline]
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl GeoJSONWriter {
-    /// Creates a `GeoJSONWriter` with default settings (`output_dimension = 3`, `force_ccw = false`),
+impl GeoJsonWriter {
+    /// Creates a `GeoJsonWriter` with default settings (`output_dimension = 3`, `force_ccw = false`),
     /// matching GEOS 3.12+ / 3.15.1.
     #[inline]
     pub const fn new() -> Self {
@@ -49,13 +49,13 @@ impl GeoJSONWriter {
         }
     }
 
-    /// Returns the output coordinate dimension (`2` or `3`) (`GeoJSONWriter::getOutputDimension`).
+    /// Returns the output coordinate dimension (`2` or `3`) (`GeoJsonWriter::getOutputDimension`).
     #[inline]
     pub const fn output_dimension(&self) -> u8 {
         self.default_output_dimension
     }
 
-    /// Sets the output coordinate dimension (`2` or `3`) (`GeoJSONWriter::setOutputDimension`).
+    /// Sets the output coordinate dimension (`2` or `3`) (`GeoJsonWriter::setOutputDimension`).
     ///
     /// Note that `3` writes up to 3 dimensions (X, Y, Z) while still emitting 2D coordinates
     /// for 2D geometries. Returns [`GeosError::IllegalArgument`] if `dims` is not `2` or `3`.
@@ -76,22 +76,36 @@ impl GeoJSONWriter {
     }
 
     /// Sets whether polygon rings should follow RFC 7946 counter-clockwise exterior / clockwise
-    /// interior orientation (`GeoJSONWriter::setForceCCW`).
+    /// interior orientation (`GeoJsonWriter::setForceCCW`).
     #[inline]
     pub fn set_force_ccw(&mut self, force_ccw: bool) {
         self.is_force_ccw = force_ccw;
     }
 
-    /// Serializes a [`Geometry`] as compact GeoJSON Geometry text.
-    pub fn write(&self, geometry: &Geometry) -> GeosResult<String> {
-        self.write_with_type(geometry, GeoJSONType::Geometry)
+    /// Builder-style setter for `output_dimension` (`2` or `3`).
+    pub fn with_output_dimension(mut self, dims: u8) -> GeosResult<Self> {
+        self.set_output_dimension(dims)?;
+        Ok(self)
     }
 
-    /// Serializes a [`Geometry`] as compact GeoJSON with the specified [`GeoJSONType`] wrapper.
+    /// Builder-style setter for `force_ccw`.
+    #[inline]
+    #[must_use]
+    pub const fn with_force_ccw(mut self, force_ccw: bool) -> Self {
+        self.is_force_ccw = force_ccw;
+        self
+    }
+
+    /// Serializes a [`Geometry`] as compact GeoJSON Geometry text.
+    pub fn write(&self, geometry: &Geometry) -> GeosResult<String> {
+        self.write_with_type(geometry, GeoJsonType::Geometry)
+    }
+
+    /// Serializes a [`Geometry`] as compact GeoJSON with the specified [`GeoJsonType`] wrapper.
     pub fn write_with_type(
         &self,
         geometry: &Geometry,
-        geojson_type: GeoJSONType,
+        geojson_type: GeoJsonType,
     ) -> GeosResult<String> {
         let j = self.to_json_value(geometry, geojson_type)?;
         Ok(j.to_json_string())
@@ -102,42 +116,57 @@ impl GeoJSONWriter {
     pub fn write_formatted(
         &self,
         geometry: &Geometry,
-        geojson_type: GeoJSONType,
+        geojson_type: GeoJsonType,
         indent: i32,
     ) -> GeosResult<String> {
         let j = self.to_json_value(geometry, geojson_type)?;
         Ok(j.dump(indent))
     }
 
-    /// Serializes a [`GeoJSONFeature`] as compact GeoJSON text.
-    pub fn write_feature(&self, feature: &GeoJSONFeature) -> GeosResult<String> {
+    /// Serializes a [`Geometry`] with optional indentation (`None` = compact single-line JSON,
+    /// `Some(spaces)` = pretty-printed JSON).
+    pub fn write_pretty(
+        &self,
+        geometry: &Geometry,
+        geojson_type: GeoJsonType,
+        indent: Option<usize>,
+    ) -> GeosResult<String> {
+        let j = self.to_json_value(geometry, geojson_type)?;
+        Ok(match indent {
+            None => j.to_json_string(),
+            Some(spaces) => j.to_json_string_pretty(spaces),
+        })
+    }
+
+    /// Serializes a [`GeoJsonFeature`] as compact GeoJSON text.
+    pub fn write_feature(&self, feature: &GeoJsonFeature) -> GeosResult<String> {
         let j = self.encode_feature_struct(feature)?;
         Ok(j.to_json_string())
     }
 
-    /// Serializes a [`GeoJSONFeature`] with `indent` formatting (`indent < 0` for compact).
+    /// Serializes a [`GeoJsonFeature`] with `indent` formatting (`indent < 0` for compact).
     pub fn write_feature_formatted(
         &self,
-        feature: &GeoJSONFeature,
+        feature: &GeoJsonFeature,
         indent: i32,
     ) -> GeosResult<String> {
         let j = self.encode_feature_struct(feature)?;
         Ok(j.dump(indent))
     }
 
-    /// Serializes a [`GeoJSONFeatureCollection`] as compact GeoJSON text.
+    /// Serializes a [`GeoJsonFeatureCollection`] as compact GeoJSON text.
     pub fn write_feature_collection(
         &self,
-        features: &GeoJSONFeatureCollection,
+        features: &GeoJsonFeatureCollection,
     ) -> GeosResult<String> {
         let j = self.encode_feature_collection_struct(features)?;
         Ok(j.to_json_string())
     }
 
-    /// Serializes a [`GeoJSONFeatureCollection`] with `indent` formatting (`indent < 0` for compact).
+    /// Serializes a [`GeoJsonFeatureCollection`] with `indent` formatting (`indent < 0` for compact).
     pub fn write_feature_collection_formatted(
         &self,
-        features: &GeoJSONFeatureCollection,
+        features: &GeoJsonFeatureCollection,
         indent: i32,
     ) -> GeosResult<String> {
         let j = self.encode_feature_collection_struct(features)?;
@@ -148,12 +177,12 @@ impl GeoJSONWriter {
     pub fn to_json_value(
         &self,
         geometry: &Geometry,
-        geojson_type: GeoJSONType,
+        geojson_type: GeoJsonType,
     ) -> GeosResult<JsonValue> {
         match geojson_type {
-            GeoJSONType::Geometry => self.encode_geometry(geometry),
-            GeoJSONType::Feature => self.encode_geometry_as_feature(geometry),
-            GeoJSONType::FeatureCollection => self.encode_geometry_as_feature_collection(geometry),
+            GeoJsonType::Geometry => self.encode_geometry(geometry),
+            GeoJsonType::Feature => self.encode_geometry_as_feature(geometry),
+            GeoJsonType::FeatureCollection => self.encode_geometry_as_feature_collection(geometry),
         }
     }
 
@@ -173,7 +202,7 @@ impl GeoJSONWriter {
         Ok(JsonValue::Object(obj))
     }
 
-    fn encode_feature_struct(&self, feature: &GeoJSONFeature) -> GeosResult<JsonValue> {
+    fn encode_feature_struct(&self, feature: &GeoJsonFeature) -> GeosResult<JsonValue> {
         let mut obj = JsonObject::with_capacity(4);
         obj.insert("type", JsonValue::from("Feature"));
         if !feature.id().is_empty() {
@@ -192,7 +221,7 @@ impl GeoJSONWriter {
 
     fn encode_feature_collection_struct(
         &self,
-        features: &GeoJSONFeatureCollection,
+        features: &GeoJsonFeatureCollection,
     ) -> GeosResult<JsonValue> {
         let mut obj = JsonObject::with_capacity(2);
         obj.insert("type", JsonValue::from("FeatureCollection"));
@@ -349,25 +378,25 @@ impl GeoJSONWriter {
     }
 }
 
-fn encode_geojson_value(value: &GeoJSONValue, depth: usize) -> GeosResult<JsonValue> {
+fn encode_geojson_value(value: &GeoJsonValue, depth: usize) -> GeosResult<JsonValue> {
     if depth >= MAX_JSON_DEPTH {
         return Err(GeosError::illegal_argument(format!(
             "GeoJSON property nesting depth exceeds maximum of {MAX_JSON_DEPTH}"
         )));
     }
     match value {
-        GeoJSONValue::Number(v) => Ok(JsonValue::from(*v)),
-        GeoJSONValue::String(s) => Ok(JsonValue::from(s.as_str())),
-        GeoJSONValue::Boolean(b) => Ok(JsonValue::from(*b)),
-        GeoJSONValue::Null => Ok(JsonValue::Null),
-        GeoJSONValue::Array(arr) => {
+        GeoJsonValue::Number(v) => Ok(JsonValue::from(*v)),
+        GeoJsonValue::String(s) => Ok(JsonValue::from(s.as_str())),
+        GeoJsonValue::Boolean(b) => Ok(JsonValue::from(*b)),
+        GeoJsonValue::Null => Ok(JsonValue::Null),
+        GeoJsonValue::Array(arr) => {
             let mut out = Vec::with_capacity(arr.len());
             for item in arr {
                 out.push(encode_geojson_value(item, depth + 1)?);
             }
             Ok(JsonValue::Array(out))
         }
-        GeoJSONValue::Object(map) => {
+        GeoJsonValue::Object(map) => {
             let mut obj = JsonObject::with_capacity(map.len());
             for (k, v) in map {
                 obj.insert(k.clone(), encode_geojson_value(v, depth + 1)?);
@@ -384,12 +413,12 @@ mod tests {
     use super::*;
     use crate::core::{CoordinateXY, CoordinateXYM, CoordinateXYZM};
     use crate::geom::GeometryFactory;
-    use crate::io::geojson::reader::GeoJSONReader;
+    use crate::io::geojson::reader::GeoJsonReader;
 
     #[test]
     fn write_all_standard_geometries_and_empty() {
         let gf = GeometryFactory::new();
-        let writer = GeoJSONWriter::new();
+        let writer = GeoJsonWriter::new();
 
         // Point 2D, 3D, XYM, XYZM, Empty
         let pt2: Geometry = gf.create_point_xy(CoordinateXY::new(-117.0, 33.0)).into();
@@ -488,7 +517,7 @@ mod tests {
     #[test]
     fn output_dimension_and_indentation() {
         let gf = GeometryFactory::new();
-        let mut writer = GeoJSONWriter::new();
+        let mut writer = GeoJsonWriter::new();
         assert_eq!(writer.output_dimension(), 3);
         assert!(writer.set_output_dimension(1).is_err());
         assert!(writer.set_output_dimension(4).is_err());
@@ -505,7 +534,7 @@ mod tests {
 
         // Indented formatting
         let formatted_2 = writer
-            .write_formatted(&pt3, GeoJSONType::Geometry, 2)
+            .write_formatted(&pt3, GeoJsonType::Geometry, 2)
             .unwrap();
         assert_eq!(
             formatted_2,
@@ -514,18 +543,18 @@ mod tests {
 
         // Negative indent produces compact output
         let compact = writer
-            .write_formatted(&pt3, GeoJSONType::Geometry, -1)
+            .write_formatted(&pt3, GeoJsonType::Geometry, -1)
             .unwrap();
         assert_eq!(compact, r#"{"type":"Point","coordinates":[1.0,2.0]}"#);
 
         // Feature and FeatureCollection wrappers
         assert_eq!(
-            writer.write_with_type(&pt3, GeoJSONType::Feature).unwrap(),
+            writer.write_with_type(&pt3, GeoJsonType::Feature).unwrap(),
             r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[1.0,2.0]}}"#
         );
         assert_eq!(
             writer
-                .write_with_type(&pt3, GeoJSONType::FeatureCollection)
+                .write_with_type(&pt3, GeoJsonType::FeatureCollection)
                 .unwrap(),
             r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[1.0,2.0]}}]}"#
         );
@@ -556,12 +585,12 @@ mod tests {
         let poly = gf.create_polygon(shell, vec![hole]).unwrap();
         let poly_geom: Geometry = poly.clone().into();
 
-        let mut writer = GeoJSONWriter::new();
+        let mut writer = GeoJsonWriter::new();
         writer.set_force_ccw(true);
         assert!(writer.is_force_ccw());
 
         let out = writer.write(&poly_geom).unwrap();
-        let reparsed = GeoJSONReader::new().read(&out).unwrap();
+        let reparsed = GeoJsonReader::new().read(&out).unwrap();
         let rp = reparsed.as_polygon().unwrap();
         assert!(crate::core::Orientation::is_ccw(
             rp.exterior_ring().coordinates_ro()
@@ -573,7 +602,7 @@ mod tests {
         // MultiPolygon also oriented
         let mp_geom: Geometry = gf.create_multi_polygon(vec![poly]).into();
         let mp_out = writer.write(&mp_geom).unwrap();
-        let mp_reparsed = GeoJSONReader::new().read(&mp_out).unwrap();
+        let mp_reparsed = GeoJsonReader::new().read(&mp_out).unwrap();
         let rmp = mp_reparsed.as_multi_polygon().unwrap();
         assert!(crate::core::Orientation::is_ccw(
             rmp.geometry_n(0).unwrap().exterior_ring().coordinates_ro()
@@ -583,22 +612,22 @@ mod tests {
     #[test]
     fn write_feature_and_feature_collection_structs_and_roundtrip() {
         let gf = GeometryFactory::new();
-        let writer = GeoJSONWriter::new();
-        let reader = GeoJSONReader::new();
+        let writer = GeoJsonWriter::new();
+        let reader = GeoJsonReader::new();
 
         let pt: Geometry = gf.create_point_xy(CoordinateXY::new(1.0, 2.0)).into();
         let mut props = BTreeMap::new();
-        props.insert("a_num".to_owned(), GeoJSONValue::from(3.5));
-        props.insert("b_str".to_owned(), GeoJSONValue::from("hi"));
-        props.insert("c_bool".to_owned(), GeoJSONValue::from(true));
-        props.insert("d_null".to_owned(), GeoJSONValue::Null);
+        props.insert("a_num".to_owned(), GeoJsonValue::from(3.5));
+        props.insert("b_str".to_owned(), GeoJsonValue::from("hi"));
+        props.insert("c_bool".to_owned(), GeoJsonValue::from(true));
+        props.insert("d_null".to_owned(), GeoJsonValue::Null);
         props.insert(
             "e_arr".to_owned(),
-            GeoJSONValue::from(vec![GeoJSONValue::from(1.0), GeoJSONValue::from("x")]),
+            GeoJsonValue::from(vec![GeoJsonValue::from(1.0), GeoJsonValue::from("x")]),
         );
 
-        let f1 = GeoJSONFeature::with_id(pt.clone(), props, "id-1");
-        let f2 = GeoJSONFeature::new(pt, BTreeMap::new());
+        let f1 = GeoJsonFeature::with_id(pt.clone(), props, "id-1");
+        let f2 = GeoJsonFeature::new(pt, BTreeMap::new());
 
         let f1_str = writer.write_feature(&f1).unwrap();
         assert_eq!(
@@ -612,14 +641,14 @@ mod tests {
             r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[1.0,2.0]},"properties":{}}"#
         );
 
-        let fc = GeoJSONFeatureCollection::new(vec![f1, f2]);
+        let fc = GeoJsonFeatureCollection::new(vec![f1, f2]);
         let fc_str = writer.write_feature_collection(&fc).unwrap();
         let parsed = reader.read_features(&fc_str).unwrap();
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed.features()[0].id(), "id-1");
         assert_eq!(
             parsed.features()[0].properties().get("b_str"),
-            Some(&GeoJSONValue::from("hi"))
+            Some(&GeoJsonValue::from("hi"))
         );
         assert_eq!(parsed.features()[1].id(), "");
         assert!(parsed.features()[1].properties().is_empty());
@@ -628,7 +657,7 @@ mod tests {
     #[test]
     fn reject_curved_geometries() {
         let gf = GeometryFactory::new();
-        let writer = GeoJSONWriter::new();
+        let writer = GeoJsonWriter::new();
 
         let cs: Geometry = gf
             .create_circular_string(CoordinateSequence::from_xy(&[
@@ -652,8 +681,8 @@ mod tests {
 
     #[test]
     fn full_roundtrip_all_geojson_types_2d_and_3d() {
-        let reader = GeoJSONReader::new();
-        let writer = GeoJSONWriter::new();
+        let reader = GeoJsonReader::new();
+        let writer = GeoJsonWriter::new();
 
         let samples = [
             r#"{"type":"Point","coordinates":[]}"#,
@@ -690,7 +719,7 @@ mod tests {
             .read(r#"{"type":"Polygon","coordinates":[[[0,0],[4,0],[4,4],[0,4],[0,0]]]}"#)
             .unwrap();
         let pretty = writer
-            .write_formatted(&poly, GeoJSONType::Geometry, 4)
+            .write_formatted(&poly, GeoJsonType::Geometry, 4)
             .unwrap();
         assert!(pretty.contains("\n    \"type\": \"Polygon\","));
         let reparsed = reader.read(&pretty).unwrap();

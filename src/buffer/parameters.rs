@@ -9,11 +9,11 @@ use crate::core::Angle;
 pub enum EndCapStyle {
     /// Specifies a round line buffer end cap style (`CAP_ROUND = 1`).
     #[default]
-    CapRound = 1,
+    Round = 1,
     /// Specifies a flat (butt) line buffer end cap style (`CAP_FLAT = 2`).
-    CapFlat = 2,
+    Flat = 2,
     /// Specifies a square line buffer end cap style (`CAP_SQUARE = 3`).
-    CapSquare = 3,
+    Square = 3,
 }
 
 impl EndCapStyle {
@@ -27,9 +27,9 @@ impl EndCapStyle {
     #[inline]
     pub const fn from_i32(value: i32) -> Option<Self> {
         match value {
-            1 => Some(Self::CapRound),
-            2 => Some(Self::CapFlat),
-            3 => Some(Self::CapSquare),
+            1 => Some(Self::Round),
+            2 => Some(Self::Flat),
+            3 => Some(Self::Square),
             _ => None,
         }
     }
@@ -41,11 +41,11 @@ impl EndCapStyle {
 pub enum JoinStyle {
     /// Specifies a round join style (`JOIN_ROUND = 1`).
     #[default]
-    JoinRound = 1,
+    Round = 1,
     /// Specifies a mitre join style (`JOIN_MITRE = 2`).
-    JoinMitre = 2,
+    Mitre = 2,
     /// Specifies a bevel join style (`JOIN_BEVEL = 3`).
-    JoinBevel = 3,
+    Bevel = 3,
 }
 
 impl JoinStyle {
@@ -59,9 +59,9 @@ impl JoinStyle {
     #[inline]
     pub const fn from_i32(value: i32) -> Option<Self> {
         match value {
-            1 => Some(Self::JoinRound),
-            2 => Some(Self::JoinMitre),
-            3 => Some(Self::JoinBevel),
+            1 => Some(Self::Round),
+            2 => Some(Self::Mitre),
+            3 => Some(Self::Bevel),
             _ => None,
         }
     }
@@ -101,19 +101,10 @@ impl BufferParameters {
     pub const fn new() -> Self {
         Self {
             quadrant_segments: Self::DEFAULT_QUADRANT_SEGMENTS,
-            end_cap_style: EndCapStyle::CapRound,
-            join_style: JoinStyle::JoinRound,
+            end_cap_style: EndCapStyle::Round,
+            join_style: JoinStyle::Round,
             mitre_limit: Self::DEFAULT_MITRE_LIMIT,
             is_single_sided: false,
-        }
-    }
-
-    /// Creates a set of parameters with the given `quadrant_segments` value.
-    #[inline]
-    pub const fn with_quadrant_segments(quadrant_segments: i32) -> Self {
-        Self {
-            quadrant_segments,
-            ..Self::new()
         }
     }
 
@@ -213,8 +204,49 @@ impl BufferParameters {
     /// Tests whether the buffer is to be generated on a single side only
     /// (`BufferParameters::isSingleSided`).
     #[inline]
+    #[must_use]
     pub const fn is_single_sided(&self) -> bool {
         self.is_single_sided
+    }
+
+    /// Builder-style setter for `quadrant_segments`.
+    #[inline]
+    #[must_use]
+    pub const fn with_quadrant_segments(mut self, quad_segs: i32) -> Self {
+        self.quadrant_segments = quad_segs;
+        self
+    }
+
+    /// Builder-style setter for `end_cap_style`.
+    #[inline]
+    #[must_use]
+    pub const fn with_end_cap_style(mut self, style: EndCapStyle) -> Self {
+        self.end_cap_style = style;
+        self
+    }
+
+    /// Builder-style setter for `join_style`.
+    #[inline]
+    #[must_use]
+    pub const fn with_join_style(mut self, style: JoinStyle) -> Self {
+        self.join_style = style;
+        self
+    }
+
+    /// Builder-style setter for `mitre_limit`.
+    #[inline]
+    #[must_use]
+    pub const fn with_mitre_limit(mut self, limit: f64) -> Self {
+        self.mitre_limit = limit;
+        self
+    }
+
+    /// Builder-style setter for `is_single_sided`.
+    #[inline]
+    #[must_use]
+    pub const fn with_single_sided(mut self, single_sided: bool) -> Self {
+        self.is_single_sided = single_sided;
+        self
     }
 }
 
@@ -226,25 +258,24 @@ mod tests {
     fn defaults_and_constructors() {
         let def = BufferParameters::default();
         assert_eq!(def.quadrant_segments(), 8);
-        assert_eq!(def.end_cap_style(), EndCapStyle::CapRound);
-        assert_eq!(def.join_style(), JoinStyle::JoinRound);
+        assert_eq!(def.end_cap_style(), EndCapStyle::Round);
+        assert_eq!(def.join_style(), JoinStyle::Round);
         assert_eq!(def.mitre_limit(), 5.0);
         assert!(!def.is_single_sided());
 
-        let qs = BufferParameters::with_quadrant_segments(12);
+        let qs = BufferParameters::new().with_quadrant_segments(12);
         assert_eq!(qs.quadrant_segments(), 12);
-        assert_eq!(qs.end_cap_style(), EndCapStyle::CapRound);
+        assert_eq!(qs.end_cap_style(), EndCapStyle::Round);
 
-        let cap = BufferParameters::with_quadrant_segments_and_cap(4, EndCapStyle::CapSquare);
+        let cap = BufferParameters::with_quadrant_segments_and_cap(4, EndCapStyle::Square);
         assert_eq!(cap.quadrant_segments(), 4);
-        assert_eq!(cap.end_cap_style(), EndCapStyle::CapSquare);
-        assert_eq!(cap.join_style(), JoinStyle::JoinRound);
+        assert_eq!(cap.end_cap_style(), EndCapStyle::Square);
+        assert_eq!(cap.join_style(), JoinStyle::Round);
 
-        let full =
-            BufferParameters::with_params(16, EndCapStyle::CapFlat, JoinStyle::JoinMitre, 2.5);
+        let full = BufferParameters::with_params(16, EndCapStyle::Flat, JoinStyle::Mitre, 2.5);
         assert_eq!(full.quadrant_segments(), 16);
-        assert_eq!(full.end_cap_style(), EndCapStyle::CapFlat);
-        assert_eq!(full.join_style(), JoinStyle::JoinMitre);
+        assert_eq!(full.end_cap_style(), EndCapStyle::Flat);
+        assert_eq!(full.join_style(), JoinStyle::Mitre);
         assert_eq!(full.mitre_limit(), 2.5);
         assert!(!full.is_single_sided());
     }
@@ -253,27 +284,27 @@ mod tests {
     fn setters_enums_and_distance_error() {
         let mut p = BufferParameters::new();
         p.set_quadrant_segments(0);
-        p.set_end_cap_style(EndCapStyle::CapFlat);
-        p.set_join_style(JoinStyle::JoinBevel);
+        p.set_end_cap_style(EndCapStyle::Flat);
+        p.set_join_style(JoinStyle::Bevel);
         p.set_mitre_limit(3.25);
         p.set_single_sided(true);
         assert_eq!(p.quadrant_segments(), 0);
-        assert_eq!(p.end_cap_style(), EndCapStyle::CapFlat);
-        assert_eq!(p.join_style(), JoinStyle::JoinBevel);
+        assert_eq!(p.end_cap_style(), EndCapStyle::Flat);
+        assert_eq!(p.join_style(), JoinStyle::Bevel);
         assert_eq!(p.mitre_limit(), 3.25);
         assert!(p.is_single_sided());
 
-        assert_eq!(EndCapStyle::from_i32(1), Some(EndCapStyle::CapRound));
-        assert_eq!(EndCapStyle::from_i32(2), Some(EndCapStyle::CapFlat));
-        assert_eq!(EndCapStyle::from_i32(3), Some(EndCapStyle::CapSquare));
+        assert_eq!(EndCapStyle::from_i32(1), Some(EndCapStyle::Round));
+        assert_eq!(EndCapStyle::from_i32(2), Some(EndCapStyle::Flat));
+        assert_eq!(EndCapStyle::from_i32(3), Some(EndCapStyle::Square));
         assert_eq!(EndCapStyle::from_i32(0), None);
-        assert_eq!(EndCapStyle::CapSquare.as_i32(), 3);
+        assert_eq!(EndCapStyle::Square.as_i32(), 3);
 
-        assert_eq!(JoinStyle::from_i32(1), Some(JoinStyle::JoinRound));
-        assert_eq!(JoinStyle::from_i32(2), Some(JoinStyle::JoinMitre));
-        assert_eq!(JoinStyle::from_i32(3), Some(JoinStyle::JoinBevel));
+        assert_eq!(JoinStyle::from_i32(1), Some(JoinStyle::Round));
+        assert_eq!(JoinStyle::from_i32(2), Some(JoinStyle::Mitre));
+        assert_eq!(JoinStyle::from_i32(3), Some(JoinStyle::Bevel));
         assert_eq!(JoinStyle::from_i32(4), None);
-        assert_eq!(JoinStyle::JoinMitre.as_i32(), 2);
+        assert_eq!(JoinStyle::Mitre.as_i32(), 2);
 
         let err8 = BufferParameters::buffer_distance_error(8);
         assert!(err8 > 0.0 && err8 < 0.02);

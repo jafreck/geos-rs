@@ -1,48 +1,48 @@
 //! Line-delimited HEXWKB stream reader matching GEOS 3.15.1
-//! (`include/geos/io/WKBStreamReader.h` and `src/io/WKBStreamReader.cpp`).
+//! (`include/geos/io/WkbStreamReader.h` and `src/io/WkbStreamReader.cpp`).
 
 use std::io::BufRead;
 
 use crate::core::{GeosError, GeosResult};
 use crate::geom::{Geometry, GeometryFactory};
 
-use crate::io::wkb::reader::WKBReader;
+use crate::io::wkb::reader::WkbReader;
 
 /// Reads a sequence of newline-delimited HEXWKB geometries from a buffered stream.
 ///
-/// Mirrors `geos::io::WKBStreamReader`. Each line in the input stream is decoded as one
-/// HEXWKB geometry using an internal [`WKBReader`].
+/// Mirrors `geos::io::WkbStreamReader`. Each line in the input stream is decoded as one
+/// HEXWKB geometry using an internal [`WkbReader`].
 #[derive(Debug)]
-pub struct WKBStreamReader<R> {
+pub struct WkbStreamReader<R> {
     input: R,
-    reader: WKBReader,
+    reader: WkbReader,
     line_buf: String,
 }
 
-impl<R> WKBStreamReader<R> {
-    /// Creates a `WKBStreamReader` over `input` using the default [`WKBReader`].
+impl<R> WkbStreamReader<R> {
+    /// Creates a `WkbStreamReader` over `input` using the default [`WkbReader`].
     #[inline]
     pub const fn new(input: R) -> Self {
         Self {
             input,
-            reader: WKBReader::new(),
+            reader: WkbReader::new(),
             line_buf: String::new(),
         }
     }
 
-    /// Creates a `WKBStreamReader` over `input` using a custom [`GeometryFactory`].
+    /// Creates a `WkbStreamReader` over `input` using a custom [`GeometryFactory`].
     #[inline]
     pub const fn with_factory(input: R, factory: GeometryFactory) -> Self {
         Self {
             input,
-            reader: WKBReader::with_factory(factory),
+            reader: WkbReader::with_factory(factory),
             line_buf: String::new(),
         }
     }
 
-    /// Creates a `WKBStreamReader` over `input` using an existing [`WKBReader`].
+    /// Creates a `WkbStreamReader` over `input` using an existing [`WkbReader`].
     #[inline]
-    pub const fn with_reader(input: R, reader: WKBReader) -> Self {
+    pub const fn with_reader(input: R, reader: WkbReader) -> Self {
         Self {
             input,
             reader,
@@ -50,15 +50,15 @@ impl<R> WKBStreamReader<R> {
         }
     }
 
-    /// Returns a reference to the underlying [`WKBReader`].
+    /// Returns a reference to the underlying [`WkbReader`].
     #[inline]
-    pub const fn reader(&self) -> &WKBReader {
+    pub const fn reader(&self) -> &WkbReader {
         &self.reader
     }
 
-    /// Returns a mutable reference to the underlying [`WKBReader`].
+    /// Returns a mutable reference to the underlying [`WkbReader`].
     #[inline]
-    pub fn reader_mut(&mut self) -> &mut WKBReader {
+    pub fn reader_mut(&mut self) -> &mut WkbReader {
         &mut self.reader
     }
 
@@ -69,7 +69,7 @@ impl<R> WKBStreamReader<R> {
     }
 }
 
-impl<R: BufRead> WKBStreamReader<R> {
+impl<R: BufRead> WkbStreamReader<R> {
     /// Reads the next HEXWKB line and parses it into a [`Geometry`].
     ///
     /// Returns `Ok(None)` at EOF, `Ok(Some(geom))` on success, or `Err(...)` if reading
@@ -92,7 +92,7 @@ impl<R: BufRead> WKBStreamReader<R> {
     }
 }
 
-impl<R: BufRead> Iterator for WKBStreamReader<R> {
+impl<R: BufRead> Iterator for WkbStreamReader<R> {
     type Item = GeosResult<Geometry>;
 
     #[inline]
@@ -109,8 +109,8 @@ mod tests {
     use crate::geom::{Geometry, GeometryFactory, GeometryTypeId};
 
     use crate::io::byte_order::{ByteOrder, WkbFlavor};
-    use crate::io::wkb::stream::WKBStreamReader;
-    use crate::io::wkb::writer::WKBWriter;
+    use crate::io::wkb::stream::WkbStreamReader;
+    use crate::io::wkb::writer::WkbWriter;
 
     #[test]
     fn stream_reader_reads_multiple_lines_and_eof() {
@@ -126,7 +126,7 @@ mod tests {
         let g3: Geometry = gf.create_empty_point(false, false).into();
 
         let writer =
-            WKBWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
+            WkbWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
         let payload = format!(
             "{}\n{}\r\n{}",
             writer.write_hex(&g1).unwrap(),
@@ -134,7 +134,7 @@ mod tests {
             writer.write_hex(&g3).unwrap(),
         );
 
-        let mut sr = WKBStreamReader::new(Cursor::new(payload.as_bytes()));
+        let mut sr = WkbStreamReader::new(Cursor::new(payload.as_bytes()));
         let r1 = sr.next_geometry().unwrap().unwrap();
         let r2 = sr.next_geometry().unwrap().unwrap();
         let r3 = sr.next_geometry().unwrap().unwrap();
@@ -149,10 +149,10 @@ mod tests {
     fn stream_reader_iterator_and_errors() {
         let gf = GeometryFactory::new();
         let pt: Geometry = gf.create_point_xy(CoordinateXY::new(7.0, 8.0)).into();
-        let writer = WKBWriter::with_options(4, ByteOrder::XDR, false, WkbFlavor::Iso).unwrap();
+        let writer = WkbWriter::with_options(4, ByteOrder::XDR, false, WkbFlavor::Iso).unwrap();
         let payload = format!("{}\nNOT_VALID_HEX\n", writer.write_hex(&pt).unwrap());
 
-        let sr = WKBStreamReader::new(Cursor::new(payload.as_bytes()));
+        let sr = WkbStreamReader::new(Cursor::new(payload.as_bytes()));
         let items: Vec<_> = sr.collect();
         assert_eq!(items.len(), 2);
         assert_eq!(
@@ -162,23 +162,23 @@ mod tests {
         assert!(items[1].is_err());
 
         // Empty stream yields 0 items
-        let mut empty = WKBStreamReader::new(Cursor::new(b"" as &[u8]));
+        let mut empty = WkbStreamReader::new(Cursor::new(b"" as &[u8]));
         assert!(empty.next_geometry().unwrap().is_none());
     }
 
     #[test]
     fn stream_reader_with_custom_reader_and_factory() {
         use crate::core::PrecisionModel;
-        use crate::io::wkb::reader::WKBReader;
+        use crate::io::wkb::reader::WkbReader;
 
         let gf = GeometryFactory::new();
         let pt: Geometry = gf.create_point_xy(CoordinateXY::new(1.234, 5.678)).into();
         let writer =
-            WKBWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
+            WkbWriter::with_options(4, ByteOrder::NDR, false, WkbFlavor::Extended).unwrap();
         let hex = writer.write_hex(&pt).unwrap();
 
         let fixed_factory = GeometryFactory::with_precision_model(PrecisionModel::fixed(10.0));
-        let mut sr = WKBStreamReader::with_factory(Cursor::new(hex.as_bytes()), fixed_factory);
+        let mut sr = WkbStreamReader::with_factory(Cursor::new(hex.as_bytes()), fixed_factory);
         sr.reader_mut().set_fix_structure(true);
         assert!(sr.reader().fix_structure());
 
@@ -186,8 +186,8 @@ mod tests {
         assert!((g.as_point().unwrap().x().unwrap() - 1.2).abs() < 1e-12);
         assert!((g.as_point().unwrap().y().unwrap() - 5.7).abs() < 1e-12);
 
-        let reader = WKBReader::with_factory(fixed_factory).with_fix_structure(true);
-        let mut sr2 = WKBStreamReader::with_reader(Cursor::new(hex.as_bytes()), reader);
+        let reader = WkbReader::with_factory(fixed_factory).with_fix_structure(true);
+        let mut sr2 = WkbStreamReader::with_reader(Cursor::new(hex.as_bytes()), reader);
         assert!(sr2.next_geometry().unwrap().is_some());
         let _inner = sr2.into_inner();
     }

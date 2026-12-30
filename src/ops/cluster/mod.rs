@@ -4,13 +4,13 @@
 //! - [`AbstractClusterFinder`]
 //! - [`EnvelopeIntersectsClusterFinder`], [`EnvelopeDistanceClusterFinder`]
 //! - [`GeometryIntersectsClusterFinder`], [`GeometryDistanceClusterFinder`]
-//! - [`DBSCANClusterFinder`]
+//! - [`DbscanClusterFinder`]
 
 pub mod dbscan;
 pub mod finders;
 pub mod union_find;
 
-pub use dbscan::DBSCANClusterFinder;
+pub use dbscan::DbscanClusterFinder;
 pub use finders::{
     AbstractClusterFinder, DisjointOperation, EnvelopeDistanceClusterFinder,
     EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder, GeometryFlattener,
