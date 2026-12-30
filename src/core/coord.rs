@@ -589,9 +589,12 @@ impl Coord for CoordinateXY {
 
 /// Lightweight 3D coordinate `(x, y, z)` mirroring `geos::geom::Coordinate`.
 ///
-/// The default Z ordinate is `NaN`. Standard equality (`==`) and ordering (`<`)
-/// compare only `x` and `y` to match GEOS C++ and JTS; use [`Coordinate::equals_3d`]
-/// to compare `z` as well.
+/// The default Z ordinate is `NaN`.
+///
+/// **Important:** Standard `PartialEq`, `PartialOrd`, and `Hash` compare and hash **only
+/// 2D `(x, y)`** to match GEOS C++ and JTS (so two coordinates with the same `(x, y)` but
+/// different `z` values compare equal and collide in `HashMap`/`HashSet`). Use
+/// [`Coordinate::equals_3d`] when Z must also be compared.
 #[derive(Debug, Clone, Copy)]
 pub struct Coordinate {
     /// X ordinate.
@@ -806,6 +809,10 @@ impl Coord for Coordinate {
 // ============================================================================
 
 /// Lightweight 2D + measure coordinate `(x, y, m)` mirroring `geos::geom::CoordinateXYM`.
+///
+/// **Important:** Standard `PartialEq`, `PartialOrd`, and `Hash` compare and hash **only
+/// 2D `(x, y)`** to match GEOS C++ and JTS. Use [`CoordinateXYM::equals_3d`] when M must
+/// also be compared.
 #[derive(Debug, Clone, Copy)]
 pub struct CoordinateXYM {
     /// X ordinate.
@@ -1011,6 +1018,10 @@ impl Coord for CoordinateXYM {
 // ============================================================================
 
 /// Lightweight 4D coordinate `(x, y, z, m)` mirroring `geos::geom::CoordinateXYZM`.
+///
+/// **Important:** Standard `PartialEq`, `PartialOrd`, and `Hash` compare and hash **only
+/// 2D `(x, y)`** to match GEOS C++ and JTS. Use [`CoordinateXYZM::equals_4d`] when Z and M
+/// must also be compared.
 #[derive(Debug, Clone, Copy)]
 pub struct CoordinateXYZM {
     /// X ordinate.

@@ -478,6 +478,26 @@ impl MultiCurve {
     }
 }
 
+impl<'a> IntoIterator for &'a MultiCurve {
+    type Item = &'a Curve;
+    type IntoIter = std::slice::Iter<'a, Curve>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MultiCurve {
+    type Item = Curve;
+    type IntoIter = std::vec::IntoIter<Curve>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
+    }
+}
+
 impl GeometryTypeName for MultiCurve {
     const NAME: &'static str = MULTI_CURVE_TYPE_NAME;
 }

@@ -785,7 +785,7 @@ where
 
 /// Extracts all unique vertices of `geom` (deduplicated by 2D `(x, y)` in first-seen order) as
 /// a `MultiPoint`, preserving SRID (`GEOSGeom_extractUniquePoints`).
-pub fn extract_unique_points(geom: &Geometry) -> Geometry {
+pub(crate) fn extract_unique_points_mp(geom: &Geometry) -> crate::geom::MultiPoint {
     let mut filter = UniqueCoordinateArrayFilter::new();
     geom.apply_ro(&mut filter);
 
@@ -802,9 +802,13 @@ pub fn extract_unique_points(geom: &Geometry) -> Geometry {
         })
         .collect();
 
-    let mut out = Geometry::MultiPoint(factory.create_multi_point(points));
+    let mut out = factory.create_multi_point(points);
     out.set_srid(geom.srid());
     out
+}
+
+pub fn extract_unique_points(geom: &Geometry) -> Geometry {
+    Geometry::MultiPoint(extract_unique_points_mp(geom))
 }
 
 /// Removes consecutive repeated (within `tolerance`) and invalid coordinates from `geom`,

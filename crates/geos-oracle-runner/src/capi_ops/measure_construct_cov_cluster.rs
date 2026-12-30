@@ -518,7 +518,7 @@ fn op_minimum_bounding_circle(req: &Request) -> GeosResult<Response> {
     obj.insert("radius", encode_f64(mbc.radius));
     obj.insert(
         "center",
-        JsonValue::String(format_wkt_normalized(&mbc.center)),
+        JsonValue::String(format_wkt_normalized(&mbc.center.into())),
     );
     obj.insert(
         "circle",

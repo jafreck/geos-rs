@@ -18,7 +18,7 @@ use crate::geom::{
 use crate::noding::{ContextData, PathString, SegmentString};
 
 use super::dimension_location::DimensionLocation;
-use super::locator::RelatePointLocator;
+use super::locator::{OwnedRelatePointLocatorCache, RelatePointLocator};
 use super::node::{NodeSection, PolygonalId};
 use super::topology_computer::TopologyGeometry;
 use super::{GEOM_A, GEOM_B};
@@ -294,6 +294,21 @@ impl SegmentString for RelateSegmentString {
 // RelateGeometry
 // ============================================================================
 
+/// Owned, `'static` cache of prepared [`RelateGeometry`] spatial indexes and metadata.
+#[derive(Debug, Clone)]
+pub(crate) struct OwnedRelateGeometryCache {
+    geom_env: Envelope,
+    geom_dim: Dimension,
+    is_line_zero_len: bool,
+    is_geom_empty: bool,
+    has_points: bool,
+    has_lines: bool,
+    has_areas: bool,
+    unique_points: Option<BTreeSet<CoordKey2D>>,
+    locator: Option<OwnedRelatePointLocatorCache>,
+    seg_string_perm_store: Option<Vec<RelateSegmentString>>,
+}
+
 /// Wraps an input geometry for `RelateNG`, caching dimension metadata, unique points,
 /// [`RelatePointLocator`], and (in prepared mode) conditioned segment strings
 /// (`geos::operation::relateng::RelateGeometry`).
@@ -365,6 +380,67 @@ impl<'a> RelateGeometry<'a> {
         };
         rg.analyze_dimensions();
         rg
+    }
+
+    /// Moves all cached prepared state out of `self` in O(1).
+    pub(crate) fn into_owned_cache(self) -> OwnedRelateGeometryCache {
+        OwnedRelateGeometryCache {
+            geom_env: self.geom_env,
+            geom_dim: self.geom_dim,
+            is_line_zero_len: self.is_line_zero_len,
+            is_geom_empty: self.is_geom_empty,
+            has_points: self.has_points,
+            has_lines: self.has_lines,
+            has_areas: self.has_areas,
+            unique_points: self.unique_points,
+            locator: self.locator.map(RelatePointLocator::into_owned_cache),
+            seg_string_perm_store: self.seg_string_perm_store,
+        }
+    }
+
+    /// Clones all cached prepared state out of `self`.
+    pub(crate) fn to_owned_cache(&self) -> OwnedRelateGeometryCache {
+        OwnedRelateGeometryCache {
+            geom_env: self.geom_env,
+            geom_dim: self.geom_dim,
+            is_line_zero_len: self.is_line_zero_len,
+            is_geom_empty: self.is_geom_empty,
+            has_points: self.has_points,
+            has_lines: self.has_lines,
+            has_areas: self.has_areas,
+            unique_points: self.unique_points.clone(),
+            locator: self
+                .locator
+                .as_ref()
+                .map(RelatePointLocator::to_owned_cache),
+            seg_string_perm_store: self.seg_string_perm_store.clone(),
+        }
+    }
+
+    /// Reconstructs a prepared `RelateGeometry` from a persisted [`OwnedRelateGeometryCache`].
+    pub(crate) fn from_owned_cache(
+        input: GeometryRef<'a>,
+        is_prepared: bool,
+        bn_rule: BoundaryNodeRule,
+        cache: OwnedRelateGeometryCache,
+    ) -> Self {
+        Self {
+            geom: input,
+            is_prepared,
+            geom_env: cache.geom_env,
+            boundary_node_rule: bn_rule,
+            geom_dim: cache.geom_dim,
+            is_line_zero_len: cache.is_line_zero_len,
+            is_geom_empty: cache.is_geom_empty,
+            unique_points: cache.unique_points,
+            locator: cache
+                .locator
+                .map(|lc| RelatePointLocator::from_owned_cache(input, is_prepared, bn_rule, lc)),
+            has_points: cache.has_points,
+            has_lines: cache.has_lines,
+            has_areas: cache.has_areas,
+            seg_string_perm_store: cache.seg_string_perm_store,
+        }
     }
 
     /// Returns `"A"` for `GEOM_A` and `"B"` for `GEOM_B` (`RelateGeometry::name`).

@@ -11,11 +11,12 @@ pub use classic::{
     RelateNodeGraph, RelateNodeMap, RelateOp,
 };
 pub use prep::{
-    AbstractPreparedPolygonContains, BasicPreparedGeometry, PolygonPointLocator, PreparedGeometry,
-    PreparedGeometryFactory, PreparedGeometryOps, PreparedLineString, PreparedLineStringDistance,
-    PreparedLineStringIntersects, PreparedLineStringNearestPoints, PreparedPoint, PreparedPolygon,
-    PreparedPolygonContains, PreparedPolygonContainsProperly, PreparedPolygonCovers,
-    PreparedPolygonDistance, PreparedPolygonIntersects, PreparedPolygonPredicate,
+    AbstractPreparedPolygonContains, BasicPreparedGeometry, OwnedPreparedGeometry,
+    PolygonPointLocator, PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps,
+    PreparedLineString, PreparedLineStringDistance, PreparedLineStringIntersects,
+    PreparedLineStringNearestPoints, PreparedPoint, PreparedPolygon, PreparedPolygonContains,
+    PreparedPolygonContainsProperly, PreparedPolygonCovers, PreparedPolygonDistance,
+    PreparedPolygonIntersects, PreparedPolygonPredicate,
 };
 pub use relateng::edge::RelateEdge;
 pub use relateng::engine::{PreparedRelateNG, RelateNG};
