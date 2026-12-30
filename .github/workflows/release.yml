@@ -100,7 +100,7 @@ jobs:
 
   publish:
     name: Publish geos-rs & Create GitHub Release
-    needs: [verify, verify-macos]
+    needs: verify
     if: needs.verify.outputs.dry_run != 'true'
     runs-on: ubuntu-latest
     environment: release
