@@ -54,10 +54,10 @@ pub use api::buffer::{
     GEOSBUF_JOIN_MITRE, GEOSBUF_JOIN_ROUND,
 };
 pub use api::context::{
-    geos_jts_port, geos_library_version, geos_version, version_info, GeosContext, VersionInfo,
-    GEOS_CAPI_FIRST_INTERFACE, GEOS_CAPI_LAST_INTERFACE, GEOS_CAPI_VERSION,
-    GEOS_CAPI_VERSION_MAJOR, GEOS_CAPI_VERSION_MINOR, GEOS_CAPI_VERSION_PATCH, GEOS_JTS_PORT,
-    GEOS_VERSION, GEOS_VERSION_MAJOR, GEOS_VERSION_MINOR, GEOS_VERSION_PATCH,
+    crate_version, geos_jts_port, geos_library_version, geos_version, version_info, GeosContext,
+    VersionInfo, CRATE_VERSION, GEOS_CAPI_FIRST_INTERFACE, GEOS_CAPI_LAST_INTERFACE,
+    GEOS_CAPI_VERSION, GEOS_CAPI_VERSION_MAJOR, GEOS_CAPI_VERSION_MINOR, GEOS_CAPI_VERSION_PATCH,
+    GEOS_JTS_PORT, GEOS_VERSION, GEOS_VERSION_MAJOR, GEOS_VERSION_MINOR, GEOS_VERSION_PATCH,
 };
 pub use api::distance::{
     distance, distance_indexed, distance_indexed_with_context, distance_with_context,
@@ -1485,6 +1485,7 @@ mod tests {
 
     #[test]
     fn geometry_ext_io_predicates_prepared_and_overlay_workflow() {
+        assert_eq!(crate_version(), env!("CARGO_PKG_VERSION"));
         assert_eq!(geos_version(), "3.15.1-CAPI-1.21.2");
         assert_eq!(geos_jts_port(), "1.20.0");
 

@@ -31,8 +31,8 @@ pub use curve::{
 pub use curve_polygon::CurvePolygon;
 pub use factory::GeometryFactory;
 pub use geometry::{
-    equal_coords, geos_version, jts_port, Geometry, GeometryMut, GeometryRef, GeometrySortIndex,
-    GeometryTypeId, GEOS_JTS_PORT, GEOS_VERSION,
+    equal_coords, Geometry, GeometryMut, GeometryRef, GeometrySortIndex, GeometryTypeId,
+    GEOS_JTS_PORT, GEOS_VERSION,
 };
 pub use line_string::LineString;
 pub use linear_ring::LinearRing;
