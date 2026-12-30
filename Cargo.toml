@@ -30,10 +30,3 @@ unsafe_code = "forbid"
 
 [lints]
 workspace = true
-
-[profile.max]
-inherits = "release"
-opt-level = 3
-lto = "fat"
-codegen-units = 1
-panic = "abort"

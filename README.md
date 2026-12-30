@@ -53,9 +53,9 @@ The crate root re-exports the high-level API and the `GeometryExt` trait, while 
 
 Native in-process benchmarks compare `geos-rs` directly against pinned C++ GEOS 3.15.1 (`libgeos` native C++ API) across **47 workloads in 11 categories** (4 interleaved rounds, 20 samples per workload) on an Apple M2 Max (macOS arm64, `rustc 1.100.1`, `Apple clang 21.0.0`). All 47/47 parity checks pass.
 
-Both engines are built with symmetric maximum optimization (static linking, full LTO, and native CPU tuning):
+Both engines are statically linked with full link-time optimization and native CPU tuning:
 
-- **Rust (`geos-rs`):** Cargo `--profile max` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`) with `-C target-cpu=native`.
+- **Rust (`geos-rs`):** Cargo `--release` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`) with `-C target-cpu=native`.
 - **C++ (GEOS 3.15.1):** Static `libgeos.a` (`-DBUILD_SHARED_LIBS=OFF`, `-DCMAKE_BUILD_TYPE=Release`) compiled with `-O3 -DNDEBUG -flto -mcpu=native` (`-march=native` on x86_64) and upstream `-ffp-contract=off`.
 
 Results below show the geometric mean speedup of `geos-rs` over C++ GEOS:

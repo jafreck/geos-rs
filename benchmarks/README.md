@@ -14,15 +14,15 @@ Two standalone native binaries are driven from a single authoritative workload s
 ## Methodology & Fairness Guarantees
 
 - **47 Workloads Across 11 Categories:** Covers I/O (WKT/WKB parse and write), Predicates (prepared build, point-in-polygon, unprepared `RelateNG`, polygon-polygon `relate`, prepared polygon-polygon batch), OverlayNG (`intersection`, `difference`, `unary_union`, `clip_by_rect`), Buffer (`BufferOp`), Distance (`DistanceOp`, `IndexedFacetDistance`, Hausdorff), Simplification (Douglas-Peucker, topology-preserving), Construction (`convex_hull`, `concave_hull`, `polygonize`), Triangulation (Delaunay, Voronoi), Spatial Indexing (`STRtree` build, range join, nearest-neighbor), Validation (complex valid polygon, mixed 50-valid/50-invalid batch, `make_valid`), and Multithreaded Scaling (1/4/8 threads).
-- **Symmetric Max-Optimization Build (`max` vs `max`):** Both engines are statically linked with full link-time optimization and native CPU tuning so neither side pays shared-library call overhead:
-  - **Rust (`geos-rs`):** Cargo `--profile max` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`) with `RUSTFLAGS="-C target-cpu=native"`.
+- **Symmetric Optimized Builds:** Both engines are statically linked with full link-time optimization and native CPU tuning so neither side pays shared-library call overhead:
+  - **Rust (`geos-rs`):** Cargo `--release` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`) with `RUSTFLAGS="-C target-cpu=native"`.
   - **C++ (GEOS 3.15.1):** Static `libgeos.a` (`-DBUILD_SHARED_LIBS=OFF`, `-DCMAKE_BUILD_TYPE=Release`) with `-O3 -DNDEBUG -flto -mcpu=native` (`-march=native` on x86_64) and upstream `-ffp-contract=off`.
 - **Bit-Identical Inputs:** `benchmarks/gen_fixtures.py` deterministically generates 24 WKB/WKT/binary fixtures and records `generator_sha256` plus file sizes/SHA-256s in `manifest.json`. `benchmarks/run.py` checks `generator_sha256` and fixture sizes before every run and auto-regenerates if stale.
 - **Symmetric Interleaved Rounds & Mandatory Parity:** Full runs execute 4 alternating rounds (`cpp -> rust`, `rust -> cpp`, `cpp -> rust`, `rust -> cpp`), pooling 20 samples per workload and reporting medians, IQR, p95, and deterministic 95% bootstrap confidence intervals. Every workload verifies lockstep metadata (`category`, `iters_per_sample`, sample count), exact `i64` counts, exact `u64` hashes (WKB/WKT FNV-1a, DE-9IM, mixed validity bitmasks), and `f64` parity within `1e-10`.
 
 ## Building the Pinned C++ GEOS 3.15.1 Baseline
 
-By default, `benchmarks/run.py` looks for the pinned C++ GEOS 3.15.1 checkout at `benchmarks/.baseline/geos` and the static full-LTO CMake build at `benchmarks/.baseline/geos-build` (also accepting `benchmarks/.baseline/geos-build-max`), all gitignored:
+By default, `benchmarks/run.py` looks for the pinned C++ GEOS 3.15.1 checkout at `benchmarks/.baseline/geos` and the static full-LTO CMake build at `benchmarks/.baseline/geos-build`, all gitignored:
 
 ```sh
 git clone https://github.com/libgeos/geos.git benchmarks/.baseline/geos

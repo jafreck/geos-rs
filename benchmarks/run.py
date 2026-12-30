@@ -27,6 +27,7 @@ BENCH_DIR = Path(__file__).resolve().parent
 REPO_DIR = BENCH_DIR.parent
 SPEC_PATH = BENCH_DIR / "workloads.tsv"
 DEFAULT_GEOS_SRC = Path(os.environ.get("GEOS_SRC", BENCH_DIR / ".baseline" / "geos"))
+DEFAULT_GEOS_BUILD = Path(os.environ.get("GEOS_BUILD", BENCH_DIR / ".baseline" / "geos-build"))
 CORE_GEOM_CATEGORIES = {
     "predicates",
     "overlay",
@@ -130,26 +131,28 @@ def is_static_geos(geos_build: Path) -> bool:
     return (lib_dir / "libgeos.a").exists() and not any((lib_dir / f).exists() for f in ("libgeos.dylib", "libgeos.so"))
 
 
-def default_geos_build() -> Path:
-    if os.environ.get("GEOS_BUILD", "").strip():
-        return Path(os.environ["GEOS_BUILD"].strip())
-    if os.environ.get("GEOS_BUILD_MAX", "").strip():
-        return Path(os.environ["GEOS_BUILD_MAX"].strip())
-    max_dir = BENCH_DIR / ".baseline" / "geos-build-max"
-    if max_dir.exists():
-        return max_dir
-    return BENCH_DIR / ".baseline" / "geos-build"
-
-
 def build_rust_bench() -> Tuple[Path, str]:
     env = os.environ.copy()
     exe = ".exe" if sys.platform == "win32" else ""
     existing = env.get("RUSTFLAGS", "").strip()
     env["RUSTFLAGS"] = f"{existing} -C target-cpu=native".strip()
-    cmd = ["cargo", "build", "--profile", "max", "-p", "geos-rs-bench", "--locked"]
-    bin_path = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
+    cmd = [
+        "cargo",
+        "build",
+        "--release",
+        "-p",
+        "geos-rs-bench",
+        "--locked",
+        "--config",
+        'profile.release.lto="fat"',
+        "--config",
+        "profile.release.codegen-units=1",
+        "--config",
+        'profile.release.panic="abort"',
+    ]
+    bin_path = REPO_DIR / "target" / "release" / f"geos-rs-bench{exe}"
     cmd_str = f"RUSTFLAGS='{env['RUSTFLAGS']}' {' '.join(cmd)}"
-    print(f"[build] geos-rs-bench (max): {cmd_str}")
+    print(f"[build] geos-rs-bench: {cmd_str}")
     run_cmd(cmd, cwd=REPO_DIR, env=env)
     return bin_path, cmd_str
 
@@ -181,7 +184,7 @@ def build_cpp_bench(cxx: str, geos_build: Path, geos_src: Path, out_bin: Path) -
     ]
 
     cmd_str = " ".join(cmd)
-    print(f"[build] cpp-bench (max, static): {cmd_str}")
+    print(f"[build] cpp-bench (static): {cmd_str}")
     run_cmd(cmd)
     return cmd_str
 
@@ -317,7 +320,6 @@ def collect_env_info(
     geos_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=geos_src) if (geos_src / ".git").exists() else "unknown"
     info: Dict[str, Any] = {
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "profile": "max",
         "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
         "cpu": cpu,
         "logical_cpus": os.cpu_count(),
@@ -367,7 +369,7 @@ def render_markdown(
     max_f64_rel: float,
 ) -> str:
     lines = [
-        f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode}, max vs max)",
+        f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode})",
         "",
         "## Environment",
         "",
@@ -454,7 +456,7 @@ def render_markdown(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run geos-rs vs C++ GEOS 3.15.1 benchmarks (max vs max).")
+    parser = argparse.ArgumentParser(description="Run geos-rs vs C++ GEOS 3.15.1 benchmarks.")
     parser.add_argument("--smoke", action="store_true", help="Fast smoke test + parity verification")
     parser.add_argument("--build-only", action="store_true", help="Verify fixtures and compile binaries only")
     parser.add_argument("--skip-build", action="store_true", help="Skip compilation (still verifies fixtures)")
@@ -462,12 +464,12 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=None, help="Override warmup count per round")
     parser.add_argument("--samples", type=int, default=None, help="Override sample count per round")
     parser.add_argument("--filter", type=str, default="", help="Substring filter for benchmark names")
-    parser.add_argument("--geos-build", type=Path, default=None)
+    parser.add_argument("--geos-build", type=Path, default=DEFAULT_GEOS_BUILD)
     parser.add_argument("--geos-src", type=Path, default=DEFAULT_GEOS_SRC)
     parser.add_argument("--out-dir", type=Path, default=BENCH_DIR / "results")
     args = parser.parse_args()
 
-    geos_build = args.geos_build or default_geos_build()
+    geos_build = args.geos_build
     mode = "smoke" if args.smoke else "full"
     rounds = args.rounds if args.rounds is not None else (1 if args.smoke else 4)
     if rounds < 1:
@@ -480,7 +482,7 @@ def main() -> None:
     fixtures_dir = BENCH_DIR / "fixtures"
     exe = ".exe" if sys.platform == "win32" else ""
     cpp_bin = BENCH_DIR / "build" / f"cpp-bench{exe}"
-    rust_bin = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
+    rust_bin = REPO_DIR / "target" / "release" / f"geos-rs-bench{exe}"
 
     fixture_status = ensure_fixtures(fixtures_dir)
 
@@ -553,7 +555,6 @@ def main() -> None:
 
     payload = {
         "mode": mode,
-        "profile": "max",
         "env": env_info,
         "all_parity_ok": all_parity_ok,
         "max_f64_rel_err": max_f64_rel,
