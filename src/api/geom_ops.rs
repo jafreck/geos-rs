@@ -1,7 +1,7 @@
 //! Geometry inspection, construction, normalization, reversal, orientation, coordinate
 //! transforms, point extraction/deduplication, densification, curve conversion, low-level
 //! predicates (`orientation_index`, `segment_intersection`), space-filling curves
-//! (`hilbert_code`, `morton_code`), and Kruskal `minimum_spanning_tree`.
+//! (`hilbert_code`, `morton_encode`, `morton_decode`), and Kruskal `minimum_spanning_tree`.
 //!
 //! Mirrors the corresponding C-API (`capi/geos_ts_c.cpp`) and `geos::geom::Geometry`
 //! convenience operations in 100% safe, stateless Rust.
@@ -22,102 +22,8 @@ use crate::planargraph::SpanningTree;
 use crate::valid::{IsSimpleOp, IsValidOp};
 
 // ============================================================================
-// Geometry Info & Inspection
+// Geometry Inspection
 // ============================================================================
-
-/// Summary metadata for a [`Geometry`], matching the `geom_info` C-API inspection suite.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GeometryInfo {
-    /// Numeric GEOS geometry type identifier (`0..=12`).
-    pub type_id: GeometryTypeId,
-    /// Canonical GEOS / OGC geometry type name (`"Point"`, `"Polygon"`, etc.).
-    pub type_name: &'static str,
-    /// Topological dimension (`-1` empty collection, `0` puntal, `1` lineal, `2` areal).
-    pub dim: i32,
-    /// Coordinate dimension (`2`, `3`, or `4`).
-    pub coord_dim: u8,
-    /// Whether the geometry carries Z ordinates.
-    pub has_z: bool,
-    /// Whether the geometry carries M ordinates.
-    pub has_m: bool,
-    /// Whether the geometry is empty.
-    pub is_empty: bool,
-    /// Total number of coordinates (`GEOSGetNumCoordinates`).
-    pub num_coords: usize,
-    /// Number of sub-geometries (`GEOSGetNumGeometries`: `1` for atomic types).
-    pub num_geometries: usize,
-    /// Spatial reference ID (`GEOSGetSRID`).
-    pub srid: i32,
-    /// Planar area (`GEOSArea`).
-    pub area: f64,
-    /// Planar length or perimeter (`GEOSLength`).
-    pub length: f64,
-    /// Bounding box `[xmin, ymin, xmax, ymax]`, or `None` if empty (`GEOSGeom_getExtent`).
-    pub extent: Option<[f64; 4]>,
-    /// Closedness for `Curve`, `MultiLineString`, and `MultiCurve` (`GEOSisClosed`).
-    pub is_closed: Option<bool>,
-    /// Ring check for `Curve` geometries (`GEOSisRing`: `is_closed && is_simple`).
-    pub is_ring: Option<bool>,
-    /// Counter-clockwise ring orientation (`GEOSCoordSeq_isCCW`) for closed linear rings /
-    /// closed `LineString`s or non-empty `Polygon` exterior rings.
-    pub is_ccw: Option<bool>,
-    /// Number of interior rings (holes) for `Surface` (`Polygon` / `CurvePolygon`) geometries.
-    pub num_interior_rings: Option<usize>,
-}
-
-/// Computes comprehensive [`GeometryInfo`] metadata for `geom`.
-///
-/// If `srid_override` is `Some(srid)`, the reported `srid` reflects that value (matching
-/// `geom_info({sridA?})` after `GEOSSetSRID`).
-pub fn geom_info(geom: &Geometry, srid_override: Option<i32>) -> GeometryInfo {
-    let srid = srid_override.unwrap_or_else(|| geom.srid());
-    let is_closed_val = match geom {
-        Geometry::LineString(_)
-        | Geometry::LinearRing(_)
-        | Geometry::CircularString(_)
-        | Geometry::CompoundCurve(_)
-        | Geometry::MultiLineString(_)
-        | Geometry::MultiCurve(_) => is_closed(geom).ok(),
-        _ => None,
-    };
-
-    let is_ring_val = match geom {
-        Geometry::LineString(_) | Geometry::LinearRing(_) => is_ring(geom).ok(),
-        _ => None,
-    };
-
-    let is_ccw_val = match geom {
-        Geometry::LinearRing(lr) if !lr.is_empty() => {
-            Some(Orientation::is_ccw(lr.coordinates_ro()))
-        }
-        Geometry::LineString(ls) if ls.is_closed() && !ls.is_empty() => {
-            Some(Orientation::is_ccw(ls.coordinates_ro()))
-        }
-        _ => None,
-    };
-
-    let num_interior_rings = geom.as_surface().map(|s| s.num_interior_rings());
-
-    GeometryInfo {
-        type_id: geom.geometry_type_id(),
-        type_name: geom.geometry_type(),
-        dim: geom.dimension().as_i32(),
-        coord_dim: geom.coordinate_dimension(),
-        has_z: geom.has_z(),
-        has_m: geom.has_m(),
-        is_empty: geom.is_empty(),
-        num_coords: geom.num_points(),
-        num_geometries: geom.num_geometries(),
-        srid,
-        area: geom.area(),
-        length: geom.length(),
-        extent: geom_get_extent(geom),
-        is_closed: is_closed_val,
-        is_ring: is_ring_val,
-        is_ccw: is_ccw_val,
-        num_interior_rings,
-    }
-}
 
 /// Returns the canonical GEOS type name (`GEOSGeomType`).
 #[inline]
@@ -812,22 +718,6 @@ where
     Ok(ret)
 }
 
-/// Applies an affine 2D coordinate transform `x' = ax * x + bx`, `y' = cy * y + dy` to a clone
-/// of `geom`, preserving Z/M ordinates and SRID.
-pub fn transform_xy_affine(
-    geom: &Geometry,
-    ax: f64,
-    bx: f64,
-    cy: f64,
-    dy: f64,
-) -> GeosResult<Geometry> {
-    transform_xy(geom, |x, y| {
-        *x = ax * *x + bx;
-        *y = cy * *y + dy;
-        Ok(())
-    })
-}
-
 struct TransformXyzMutator<F> {
     callback: F,
     error: Option<GeosError>,
@@ -887,25 +777,6 @@ where
     }
     ret.geometry_changed();
     Ok(ret)
-}
-
-/// Applies an affine 3D coordinate transform `x' = ax * x + bx`, `y' = cy * y + dy`,
-/// `z' = ez * z + fz` to Z-bearing vertices in a clone of `geom`, preserving M ordinates and SRID.
-pub fn transform_xyz_affine(
-    geom: &Geometry,
-    ax: f64,
-    bx: f64,
-    cy: f64,
-    dy: f64,
-    ez: f64,
-    fz: f64,
-) -> GeosResult<Geometry> {
-    transform_xyz(geom, |x, y, z| {
-        *x = ax * *x + bx;
-        *y = cy * *y + dy;
-        *z = ez * *z + fz;
-        Ok(())
-    })
 }
 
 // ============================================================================
@@ -1059,29 +930,6 @@ pub fn hilbert_decode(level: u32, code: u32) -> GeosResult<CoordinateXY> {
     HilbertCode::decode(level, code).map(|c| c.to_xy())
 }
 
-/// Result of encoding and decoding a 2D Morton (Z-order) curve code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct MortonCodeResult {
-    /// Interleaved 32-bit Morton code.
-    pub code: u32,
-    /// Decoded X ordinate (`0..=65535`).
-    pub x: u32,
-    /// Decoded Y ordinate (`0..=65535`).
-    pub y: u32,
-}
-
-/// Encodes `(x, y)` into its Morton (Z-order) code and decodes back `(x, y)`.
-#[inline]
-pub fn morton_code(x: u32, y: u32) -> MortonCodeResult {
-    let code = MortonCode::encode_u32(x, y);
-    let decoded = MortonCode::decode(code);
-    MortonCodeResult {
-        code,
-        x: decoded.x as u32,
-        y: decoded.y as u32,
-    }
-}
-
 /// Encodes integer grid point `(x, y)` into its Morton (Z-order) code.
 #[inline]
 pub fn morton_encode(x: i32, y: i32) -> u32 {
@@ -1098,21 +946,6 @@ pub fn morton_decode(code: u32) -> CoordinateXY {
 // Minimum Spanning Tree (Kruskal)
 // ============================================================================
 
-/// Detailed summary of Kruskal's Minimum Spanning Tree / Forest over curve geometries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MinimumSpanningTreeResult {
-    /// Per-input 1-based component ID (`0` if not selected, non-curve, empty, or closed).
-    pub component_ids: Vec<usize>,
-    /// Number of edges selected in the MST / forest.
-    pub selected_count: usize,
-    /// Original input indices of selected edges (in ascending input order).
-    pub selected: Vec<usize>,
-    /// Input indices grouped by 1-based component ID (`component_groups[cid - 1]`).
-    pub component_groups: Vec<Vec<usize>>,
-    /// Total length of all selected MST edges.
-    pub total_length: f64,
-}
-
 /// Computes Kruskal's Minimum Spanning Tree / Forest over `geoms` (`GEOSMinimumSpanningTree`).
 ///
 /// Only `LineString`, `CircularString`, and `CompoundCurve` geometries participate as graph
@@ -1122,64 +955,30 @@ pub fn minimum_spanning_tree(geoms: &[Geometry]) -> Vec<usize> {
     SpanningTree::mst_geometries(geoms)
 }
 
-/// Computes Kruskal's Minimum Spanning Tree / Forest and returns a structured
-/// [`MinimumSpanningTreeResult`] summary (`selectedCount`, `selected`, `componentGroups`,
-/// `totalLength`).
-pub fn minimum_spanning_tree_summary(geoms: &[Geometry]) -> MinimumSpanningTreeResult {
-    let component_ids = SpanningTree::mst_geometries(geoms);
-    let max_cid = component_ids.iter().copied().max().unwrap_or(0);
-    let mut component_groups = vec![Vec::new(); max_cid];
-    let mut selected = Vec::new();
-    let mut total_length = 0.0;
-
-    for (idx, &cid) in component_ids.iter().enumerate() {
-        if cid > 0 {
-            selected.push(idx);
-            component_groups[cid - 1].push(idx);
-            total_length += geoms[idx].length();
-        }
-    }
-
-    MinimumSpanningTreeResult {
-        selected_count: selected.len(),
-        selected,
-        component_groups,
-        total_length,
-        component_ids,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::api::io::{geom_from_wkt, geom_to_wkt};
 
     #[test]
-    fn geom_info_and_inspection_cover_all_categories() {
+    fn inspection_covers_all_categories() {
         let mut poly =
             geom_from_wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 4, 4 4, 4 2, 2 2))")
                 .unwrap();
         set_srid(&mut poly, 4326);
         assert_eq!(get_srid(&poly), 4326);
-
-        let info = geom_info(&poly, None);
-        assert_eq!(info.type_id, GeometryTypeId::Polygon);
-        assert_eq!(info.type_name, "Polygon");
-        assert_eq!(info.dim, 2);
-        assert_eq!(info.coord_dim, 2);
-        assert!(!info.has_z);
-        assert!(!info.has_m);
-        assert!(!info.is_empty);
-        assert_eq!(info.num_coords, 10);
-        assert_eq!(info.num_geometries, 1);
-        assert_eq!(info.srid, 4326);
-        assert!((info.area - 96.0).abs() < 1e-12);
-        assert!((info.length - 48.0).abs() < 1e-12);
-        assert_eq!(info.extent, Some([0.0, 0.0, 10.0, 10.0]));
-        assert_eq!(info.is_closed, None);
-        assert_eq!(info.is_ring, None);
-        assert_eq!(info.is_ccw, None);
-        assert_eq!(info.num_interior_rings, Some(1));
+        assert_eq!(geom_type_id(&poly), GeometryTypeId::Polygon);
+        assert_eq!(geom_type(&poly), "Polygon");
+        assert_eq!(geom_get_dimensions(&poly), 2);
+        assert_eq!(geom_get_coordinate_dimension(&poly), 2);
+        assert!(!has_z(&poly));
+        assert!(!has_m(&poly));
+        assert!(!is_empty(&poly));
+        assert_eq!(get_num_coordinates(&poly), 10);
+        assert_eq!(get_num_geometries(&poly), 1);
+        assert!((area(&poly) - 96.0).abs() < 1e-12);
+        assert!((length(&poly) - 48.0).abs() < 1e-12);
+        assert_eq!(geom_get_extent(&poly), Some([0.0, 0.0, 10.0, 10.0]));
 
         assert_eq!(get_num_interior_rings(&poly).unwrap(), 1);
         assert_eq!(get_exterior_ring(&poly).unwrap().num_points(), 5);
@@ -1197,10 +996,9 @@ mod tests {
 
         // Curve inspection: closed simple ring vs self-intersecting bowtie vs open line
         let ring = geom_from_wkt("LINESTRING (0 0, 4 0, 4 4, 0 4, 0 0)").unwrap();
-        let ring_info = geom_info(&ring, None);
-        assert_eq!(ring_info.is_closed, Some(true));
-        assert_eq!(ring_info.is_ring, Some(true));
-        assert_eq!(ring_info.is_ccw, Some(true));
+        assert!(is_closed(&ring).unwrap());
+        assert!(is_ring(&ring).unwrap());
+        assert!(coord_seq_is_ccw(geom_get_coord_seq(&ring).unwrap()));
         assert_eq!(geom_get_num_points(&ring).unwrap(), 5);
         assert_eq!(
             geom_get_point_n(&ring, 2).unwrap().coordinate().unwrap(),
@@ -1314,11 +1112,22 @@ mod tests {
         let mut pt_zm = geom_from_wkt("POINT ZM (2 3 4 99)").unwrap();
         set_srid(&mut pt_zm, 4326);
 
-        let moved_xy = transform_xy_affine(&pt_zm, 2.0, 10.0, 3.0, -1.0).unwrap();
+        let moved_xy = transform_xy(&pt_zm, |x, y| {
+            *x = 2.0 * *x + 10.0;
+            *y = 3.0 * *y - 1.0;
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(moved_xy.srid(), 4326);
         assert_eq!(geom_to_wkt(&moved_xy), "POINT ZM (14 8 4 99)");
 
-        let moved_xyz = transform_xyz_affine(&pt_zm, 2.0, 1.0, 3.0, 2.0, 10.0, 5.0).unwrap();
+        let moved_xyz = transform_xyz(&pt_zm, |x, y, z| {
+            *x = 2.0 * *x + 1.0;
+            *y = 3.0 * *y + 2.0;
+            *z = 10.0 * *z + 5.0;
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(moved_xyz.srid(), 4326);
         assert_eq!(geom_to_wkt(&moved_xyz), "POINT ZM (5 11 45 99)");
 
@@ -1328,7 +1137,12 @@ mod tests {
 
         // Curved geometry supported in transform_xy
         let arc = geom_from_wkt("CIRCULARSTRING (0 0, 1 1, 2 0)").unwrap();
-        let shifted = transform_xy_affine(&arc, 1.0, 5.0, 1.0, 10.0).unwrap();
+        let shifted = transform_xy(&arc, |x, y| {
+            *x += 5.0;
+            *y += 10.0;
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(geom_to_wkt(&shifted), "CIRCULARSTRING (5 10, 6 11, 7 10)");
     }
 
@@ -1376,7 +1190,7 @@ mod tests {
             None
         );
 
-        // hilbert_code & morton_code
+        // hilbert_code & morton_encode/decode
         let extent = create_rectangle(0.0, 0.0, 10.0, 10.0);
         let p_low = create_point_from_xy(0.5, 0.5);
         let p_high = create_point_from_xy(9.5, 0.5);
@@ -1385,25 +1199,17 @@ mod tests {
         assert!(c_low < c_high);
         assert!(hilbert_code(&p_low, &extent, 17).is_err());
 
-        let m = morton_code(5, 9);
-        assert_eq!(m.x, 5);
-        assert_eq!(m.y, 9);
-        assert_eq!(m.code, morton_encode(5, 9));
-        assert_eq!(morton_decode(m.code), CoordinateXY::new(5.0, 9.0));
+        let m_code = morton_encode(5, 9);
+        assert_eq!(morton_decode(m_code), CoordinateXY::new(5.0, 9.0));
 
-        // minimum_spanning_tree & summary
+        // minimum_spanning_tree
         let edges = vec![
             geom_from_wkt("LINESTRING (0 0, 3 4)").unwrap(), // 5.0 (cycle)
             geom_from_wkt("LINESTRING (0 0, 3 0)").unwrap(), // 3.0 (selected)
             geom_from_wkt("LINESTRING (3 0, 3 4)").unwrap(), // 4.0 (selected)
             geom_from_wkt("LINESTRING (10 0, 11 0)").unwrap(), // 1.0 (component 1)
         ];
-        let summary = minimum_spanning_tree_summary(&edges);
-        assert_eq!(summary.component_ids, vec![0, 2, 2, 1]);
-        assert_eq!(summary.selected_count, 3);
-        assert_eq!(summary.selected, vec![1, 2, 3]);
-        assert_eq!(summary.component_groups, vec![vec![3], vec![1, 2]]);
-        assert!((summary.total_length - 8.0).abs() < 1e-12);
+        assert_eq!(minimum_spanning_tree(&edges), vec![0, 2, 2, 1]);
     }
 
     #[test]
@@ -1415,13 +1221,17 @@ mod tests {
         let extent = create_rectangle(0.0, 0.0, 10.0, 10.0);
 
         let run_once = || {
-            let info = geom_info(&poly, Some(4326));
-            let moved = transform_xy_affine(&poly, 2.0, 1.0, 2.0, -3.0).unwrap();
+            let moved = transform_xy(&poly, |x, y| {
+                *x = 2.0 * *x + 1.0;
+                *y = 2.0 * *y - 3.0;
+                Ok(())
+            })
+            .unwrap();
             let uniq = extract_unique_points(&moved);
             let lin = curve_to_line_default(&arc).unwrap();
             let h = hilbert_code(&poly, &extent, 12).unwrap();
-            let m = morton_code(123, 456);
-            (info, geom_to_wkt(&uniq), geom_to_wkt(&lin), h, m)
+            let m = morton_encode(123, 456);
+            (geom_to_wkt(&uniq), geom_to_wkt(&lin), h, m)
         };
 
         let baseline = run_once();

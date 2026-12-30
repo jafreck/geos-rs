@@ -7,9 +7,23 @@ use geos_rs::core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
 use geos_rs::geom::{Geometry, GeometryFactory};
 use geos_rs::io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
 use geos_rs::io::{GeoJSONReader, WKBReader, WKTReader};
-use geos_rs::InputFormat;
 
 use crate::format::{encode_f64, encode_f64_array, sanitize_json_value};
+
+/// Input serialization format selector for `geos-oracle-v1` requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum InputFormat {
+    /// Automatic detection: leading `'0'` (after trimming whitespace) is parsed as HEXWKB;
+    /// otherwise parsed as WKT.
+    #[default]
+    Auto,
+    /// Well-Known Text (WKT).
+    Wkt,
+    /// Hexadecimal Well-Known Binary (HEXWKB).
+    HexWkb,
+    /// RFC 7946 GeoJSON (Geometry, Feature, or FeatureCollection).
+    GeoJson,
+}
 
 /// Protocol version identifier reported by `--version`.
 pub const ORACLE_PROTOCOL_VERSION: &str = "geos-oracle-v1";

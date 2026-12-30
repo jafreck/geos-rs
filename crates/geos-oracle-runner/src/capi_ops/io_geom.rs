@@ -11,12 +11,15 @@ use geos_rs::core::{GeosError, GeosResult};
 use geos_rs::io::json::{parse_json, JsonObject, JsonValue};
 use geos_rs::{
     self, byte_order_from_i32, wkb_flavor_from_i32, ByteOrder, CurveToLineParams,
-    GeoJsonRoundtripOptions, InputFormat, LineToCurveParams, WkbFlavor, WkbRoundtripOptions,
-    WktRoundtripOptions,
+    LineToCurveParams, WkbFlavor,
 };
 
 use crate::format::{encode_f64, encode_f64_array, geometry_response};
-use crate::protocol::{Request, Response};
+use crate::helpers::{
+    geojson_roundtrip_with_factory, geom_info, wkb_roundtrip_with_factory, GeoJsonRoundtripOptions,
+    WkbRoundtripOptions, WktRoundtripOptions,
+};
+use crate::protocol::{InputFormat, Request, Response};
 
 /// Dispatches an I/O or geometry-inspection/transform C-API operation if `req.op` matches.
 pub fn try_execute(req: &Request) -> Option<GeosResult<Response>> {
@@ -121,7 +124,6 @@ fn op_wkt_roundtrip(req: &Request) -> GeosResult<Response> {
         old_3d,
         rounding_precision,
         trim,
-        remove_empty_dimensions: None,
     };
 
     let geom = match req.format_a {
@@ -163,7 +165,7 @@ fn op_wkb_roundtrip(req: &Request) -> GeosResult<Response> {
         req.parse_geom_a()?
     };
 
-    let res = geos_rs::wkb_roundtrip_with_factory(&geom, factory, &opts)?;
+    let res = wkb_roundtrip_with_factory(&geom, factory, &opts)?;
 
     let mut obj = JsonObject::with_capacity(6);
     obj.insert("hexwkb", JsonValue::String(res.hexwkb));
@@ -180,21 +182,16 @@ fn op_geojson_roundtrip(req: &Request) -> GeosResult<Response> {
     let output_dim = parse_optional_output_dim(req, 3)?;
     let indent = req.param_i32_or("indent", -1)?;
 
-    let opts = GeoJsonRoundtripOptions {
-        output_dim,
-        indent,
-        force_ccw: false,
-    };
+    let opts = GeoJsonRoundtripOptions { output_dim, indent };
 
-    let res = geos_rs::geojson_roundtrip_with_factory(&geom, req.geometry_factory(), &opts)?;
+    let res = geojson_roundtrip_with_factory(&geom, req.geometry_factory(), &opts)?;
     let parsed_geojson = parse_json(&res.geojson)?;
 
     let mut obj = JsonObject::with_capacity(3);
     obj.insert("geojson", parsed_geojson);
     obj.insert("wkt", JsonValue::String(res.wkt));
     if indent >= 0 {
-        let raw_text = res.raw.unwrap_or(res.geojson);
-        obj.insert("raw", JsonValue::String(raw_text));
+        obj.insert("raw", JsonValue::String(res.geojson));
     }
     Ok(Response::json(req.id.clone(), JsonValue::Object(obj)))
 }
@@ -202,7 +199,7 @@ fn op_geojson_roundtrip(req: &Request) -> GeosResult<Response> {
 fn op_geom_info(req: &Request) -> GeosResult<Response> {
     let geom = req.parse_geom_a()?;
     let srid_a = req.param_i32("sridA")?;
-    let info = geos_rs::geom_info(&geom, srid_a);
+    let info = geom_info(&geom, srid_a);
 
     let mut obj = JsonObject::with_capacity(17);
     obj.insert("typeId", JsonValue::from(i64::from(info.type_id.as_i32())));
@@ -283,7 +280,11 @@ fn op_transform_xy(req: &Request) -> GeosResult<Response> {
     let bx = req.param_f64_or("bx", 0.0)?;
     let cy = req.param_f64_or("cy", 1.0)?;
     let dy = req.param_f64_or("dy", 0.0)?;
-    let out = geos_rs::transform_xy_affine(&a, ax, bx, cy, dy)?;
+    let out = geos_rs::transform_xy(&a, |x, y| {
+        *x = ax * *x + bx;
+        *y = cy * *y + dy;
+        Ok(())
+    })?;
     Ok(geometry_response(req, &out))
 }
 
@@ -295,7 +296,12 @@ fn op_transform_xyz(req: &Request) -> GeosResult<Response> {
     let dy = req.param_f64_or("dy", 0.0)?;
     let ez = req.param_f64_or("ez", 1.0)?;
     let fz = req.param_f64_or("fz", 0.0)?;
-    let out = geos_rs::transform_xyz_affine(&a, ax, bx, cy, dy, ez, fz)?;
+    let out = geos_rs::transform_xyz(&a, |x, y, z| {
+        *x = ax * *x + bx;
+        *y = cy * *y + dy;
+        *z = ez * *z + fz;
+        Ok(())
+    })?;
     Ok(geometry_response(req, &out))
 }
 
@@ -561,6 +567,27 @@ mod tests {
             .get("extent")
             .unwrap()
             .is_null());
+
+        // Closed CCW line string & open line string exercise curve branches (isClosed, isRing, isCcw)
+        let ccw_ring =
+            exec(r#"{"id":"gi3","op":"geom_info","a":"LINESTRING (0 0, 10 0, 10 10, 0 10, 0 0)"}"#);
+        let v3 = ccw_ring.get("value").unwrap();
+        assert_eq!(v3.get("isClosed").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(v3.get("isRing").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(v3.get("isCcw").and_then(JsonValue::as_bool), Some(true));
+
+        let cw_ring =
+            exec(r#"{"id":"gi4","op":"geom_info","a":"LINEARRING (0 0, 0 10, 10 10, 10 0, 0 0)"}"#);
+        let v4 = cw_ring.get("value").unwrap();
+        assert_eq!(v4.get("isClosed").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(v4.get("isRing").and_then(JsonValue::as_bool), Some(true));
+        assert_eq!(v4.get("isCcw").and_then(JsonValue::as_bool), Some(false));
+
+        let open_line = exec(r#"{"id":"gi5","op":"geom_info","a":"LINESTRING (0 0, 5 5)"}"#);
+        let v5 = open_line.get("value").unwrap();
+        assert_eq!(v5.get("isClosed").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(v5.get("isRing").and_then(JsonValue::as_bool), Some(false));
+        assert!(v5.get("isCcw").is_none());
 
         // envelope, normalize, reverse, orient_polygons, extract_unique_points, remove_repeated_points
         let env = exec(r#"{"id":"e1","op":"envelope","a":"LINESTRING (0 0, 3 4)"}"#);

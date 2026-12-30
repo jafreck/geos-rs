@@ -5,6 +5,7 @@
 mod capi_ops;
 mod dispatch;
 mod format;
+mod helpers;
 mod protocol;
 mod xmltester_ops;
 

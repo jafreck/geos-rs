@@ -268,67 +268,6 @@ pub fn disjoint_subset_union_with_context(ctx: &GeosContext, g: &Geometry) -> Ge
     Ok(with_srid(res, g.srid()))
 }
 
-/// Computes an OverlayNG area-consistency summary across `Intersection`, `Difference(A, B)`,
-/// `Difference(B, A)`, `SymDifference`, and `Union` (for XMLTester `overlayareatest` /
-/// `areatest` diagnostics).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct OverlayAreaStats {
-    /// `area(a)`
-    pub area_a: f64,
-    /// `area(b)`
-    pub area_b: f64,
-    /// `area(union(a, b))`
-    pub area_u: f64,
-    /// `area(intersection(a, b))`
-    pub area_i: f64,
-    /// `area(difference(a, b))`
-    pub area_dab: f64,
-    /// `area(difference(b, a))`
-    pub area_dba: f64,
-    /// `area(sym_difference(a, b))`
-    pub area_sd: f64,
-    /// Maximum relative / absolute area-identity discrepancy across the overlay operations.
-    pub max_diff: f64,
-}
-
-/// Computes all five overlay results and their area consistency metrics between `g1` and `g2`.
-pub fn overlay_area_stats(g1: &Geometry, g2: &Geometry) -> GeosResult<OverlayAreaStats> {
-    let gi = intersection(g1, g2)?;
-    let gdab = difference(g1, g2)?;
-    let gdba = difference(g2, g1)?;
-    let gsd = sym_difference(g1, g2)?;
-    let gu = union(g1, g2)?;
-
-    let area_a = g1.area();
-    let area_b = g2.area();
-    let area_i = gi.area();
-    let area_dab = gdab.area();
-    let area_dba = gdba.area();
-    let area_sd = gsd.area();
-    let area_u = gu.area();
-
-    let max_diff = [
-        (area_u - (area_a + area_b - area_i)).abs(),
-        (area_u - (area_dab + area_dba + area_i)).abs(),
-        (area_sd - (area_dab + area_dba)).abs(),
-        (area_a - (area_i + area_dab)).abs(),
-        (area_b - (area_i + area_dba)).abs(),
-    ]
-    .into_iter()
-    .fold(0.0_f64, f64::max);
-
-    Ok(OverlayAreaStats {
-        area_a,
-        area_b,
-        area_u,
-        area_i,
-        area_dab,
-        area_dba,
-        area_sd,
-        max_diff,
-    })
-}
-
 // ============================================================================
 // Precision Reduction, Snapping, and Noding
 // ============================================================================
@@ -797,9 +736,6 @@ mod tests {
         assert!((uni.area() - 175.0).abs() < 1e-10);
         assert!((diff.area() - 75.0).abs() < 1e-10);
         assert!((sym.area() - 150.0).abs() < 1e-10);
-
-        let stats = overlay_area_stats(&a, &b).unwrap();
-        assert!(stats.max_diff < 1e-10);
 
         // Precision overlays (grid_size = 0.0 and grid_size = 1.0)
         let a_frac = wkt_srid(
