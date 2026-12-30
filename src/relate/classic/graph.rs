@@ -890,7 +890,7 @@ impl RelateNodeFactory {
     /// (`RelateNodeFactory::instance`).
     #[inline]
     pub const fn instance() -> &'static Self {
-        static INSTANCE: RelateNodeFactory = RelateNodeFactory;
+        const INSTANCE: RelateNodeFactory = RelateNodeFactory;
         &INSTANCE
     }
 

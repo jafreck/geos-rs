@@ -29,7 +29,7 @@ pub struct RelateComputer<'a, 'b> {
     isolated_edges: Vec<(usize, EdgeId)>,
 }
 
-impl<'a, 'b> RelateComputer<'a, 'b> {
+impl<'a: 'b, 'b> RelateComputer<'a, 'b> {
     /// Creates a new `RelateComputer` over the two argument [`GeometryGraph`]s.
     pub fn new(arg: &'b mut [GeometryGraph<'a>]) -> Self {
         Self {
