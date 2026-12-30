@@ -68,7 +68,7 @@ impl<'a> OffsetCurve<'a> {
     }
 
     /// Creates a new `OffsetCurve` for `geom` at offset `dist`, configuring quadrant segments,
-    /// join style, and mitre limit from `bp` while keeping `CapRound` end caps and enforcing
+    /// join style, and mitre limit from `bp` while keeping `Round` end caps and enforcing
     /// at least [`Self::MIN_QUADRANT_SEGMENTS`].
     ///
     /// Returns [`GeosError::IllegalArgument`] if `dist` is not finite.
@@ -691,7 +691,7 @@ mod tests {
         let l_line = make_line(&gf, &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]);
 
         let left =
-            OffsetCurve::get_curve_with_params(&l_line, 2.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+            OffsetCurve::get_curve_with_params(&l_line, 2.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(left.geometry_type_id(), GeometryTypeId::LineString);
         let left_ls = left.as_line_string().unwrap();
         assert!((left_ls.length() - 16.0).abs() < 1e-6);
@@ -712,8 +712,7 @@ mod tests {
         );
 
         let right_mitre =
-            OffsetCurve::get_curve_with_params(&l_line, -2.0, 2, JoinStyle::JoinMitre, 5.0)
-                .unwrap();
+            OffsetCurve::get_curve_with_params(&l_line, -2.0, 2, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(right_mitre.geometry_type_id(), GeometryTypeId::LineString);
         let rm_ls = right_mitre.as_line_string().unwrap();
         assert!((rm_ls.length() - 24.0).abs() < 1e-6);
@@ -735,15 +734,14 @@ mod tests {
 
         // Bevel join on outside corner trims corner by 2*2 - sqrt(8)
         let right_bevel =
-            OffsetCurve::get_curve_with_params(&l_line, -2.0, 8, JoinStyle::JoinBevel, 5.0)
-                .unwrap();
+            OffsetCurve::get_curve_with_params(&l_line, -2.0, 8, JoinStyle::Bevel, 5.0).unwrap();
         let expected_bevel_len = 10.0 + 10.0 + (8.0_f64).sqrt();
         assert!((right_bevel.length() - expected_bevel_len).abs() < 1e-6);
 
         // Round join with quad_segs=1 gets clamped to MIN_QUADRANT_SEGMENTS (8)
         let mut bp = BufferParameters::new();
         bp.set_quadrant_segments(1);
-        bp.set_join_style(JoinStyle::JoinRound);
+        bp.set_join_style(JoinStyle::Round);
         let oc = OffsetCurve::with_params(&l_line, -2.0, bp).unwrap();
         assert_eq!(
             oc.buffer_params.quadrant_segments(),
@@ -798,7 +796,7 @@ mod tests {
             .unwrap()
             .into();
         let poly_curve =
-            OffsetCurve::get_curve_with_params(&square, 2.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+            OffsetCurve::get_curve_with_params(&square, 2.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(poly_curve.geometry_type_id(), GeometryTypeId::LineString);
         // 14x14 perimeter = 56
         assert!((poly_curve.length() - 56.0).abs() < 1e-6);
@@ -825,7 +823,7 @@ mod tests {
             .unwrap()
             .into();
         let ring_left =
-            OffsetCurve::get_curve_with_params(&ring, 2.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+            OffsetCurve::get_curve_with_params(&ring, 2.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(ring_left.geometry_type_id(), GeometryTypeId::LineString);
         // CCW ring left (+2) is inside: 16x16 perimeter = 64
         assert!((ring_left.length() - 64.0).abs() < 1e-6);
@@ -839,7 +837,7 @@ mod tests {
             ])
             .into();
         let gc_curve =
-            OffsetCurve::get_curve_with_params(&gc, 2.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+            OffsetCurve::get_curve_with_params(&gc, 2.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(gc_curve.geometry_type_id(), GeometryTypeId::MultiLineString);
         assert_eq!(gc_curve.num_geometries(), 2);
         // 10 (line) + 56 (square) = 66

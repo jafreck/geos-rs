@@ -8,8 +8,8 @@
 use crate::core::GeosResult;
 use crate::geom::{Geometry, GeometryFactory};
 pub use crate::io::{
-    ByteOrder, GeoJSONFeature, GeoJSONFeatureCollection, GeoJSONReader, GeoJSONType, GeoJSONValue,
-    GeoJSONWriter, WKBReader, WKBWriter, WKTReader, WKTWriter, WkbFlavor,
+    ByteOrder, GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue,
+    GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter, WktReader, WktWriter,
 };
 
 // ============================================================================
@@ -19,25 +19,25 @@ pub use crate::io::{
 /// Parses a WKT string using the default [`GeometryFactory`] (`GEOSGeomFromWKT`).
 #[inline]
 pub fn geom_from_wkt(wkt: &str) -> GeosResult<Geometry> {
-    WKTReader::new().read(wkt)
+    WktReader::new().read(wkt)
 }
 
 /// Parses a WKT string using a custom [`GeometryFactory`].
 #[inline]
 pub fn geom_from_wkt_with_factory(wkt: &str, factory: GeometryFactory) -> GeosResult<Geometry> {
-    WKTReader::with_factory(factory).read(wkt)
+    WktReader::with_factory(factory).read(wkt)
 }
 
 /// Serializes `geom` to compact WKT with GEOS 3.15.1 default writer settings (`GEOSGeomToWKT`).
 #[inline]
 pub fn geom_to_wkt(geom: &Geometry) -> String {
-    WKTWriter::new().write(geom)
+    WktWriter::new().write(geom)
 }
 
 /// Serializes `geom` to canonical WKT with `rounding_precision = 16`, `trim = true`,
 /// and `output_dimension = 4`.
 pub fn write_canonical_wkt(geom: &Geometry) -> String {
-    let mut writer = WKTWriter::new();
+    let mut writer = WktWriter::new();
     writer.set_rounding_precision(16);
     writer.set_trim(true);
     let _ = writer.set_output_dimension(4);
@@ -47,45 +47,45 @@ pub fn write_canonical_wkt(geom: &Geometry) -> String {
 /// Parses binary WKB bytes using the default [`GeometryFactory`] (`GEOSGeomFromWKB_buf`).
 #[inline]
 pub fn geom_from_wkb(wkb: &[u8]) -> GeosResult<Geometry> {
-    WKBReader::new().read(wkb)
+    WkbReader::new().read(wkb)
 }
 
 /// Parses binary WKB bytes using a custom [`GeometryFactory`].
 #[inline]
 pub fn geom_from_wkb_with_factory(wkb: &[u8], factory: GeometryFactory) -> GeosResult<Geometry> {
-    WKBReader::with_factory(factory).read(wkb)
+    WkbReader::with_factory(factory).read(wkb)
 }
 
 /// Serializes `geom` to binary WKB bytes with default writer settings (`GEOSGeomToWKB_buf`).
 #[inline]
 pub fn geom_to_wkb(geom: &Geometry) -> GeosResult<Vec<u8>> {
-    WKBWriter::new().write(geom)
+    WkbWriter::new().write(geom)
 }
 
 /// Parses a HEXWKB string using the default [`GeometryFactory`] (`GEOSGeomFromHEX_buf`).
 #[inline]
 pub fn geom_from_hex_wkb(hex: &str) -> GeosResult<Geometry> {
-    WKBReader::new().read_hex(hex)
+    WkbReader::new().read_hex(hex)
 }
 
 /// Parses a HEXWKB string using a custom [`GeometryFactory`].
 #[inline]
 pub fn geom_from_hex_wkb_with_factory(hex: &str, factory: GeometryFactory) -> GeosResult<Geometry> {
-    WKBReader::with_factory(factory).read_hex(hex)
+    WkbReader::with_factory(factory).read_hex(hex)
 }
 
 /// Serializes `geom` to an uppercase HEXWKB string with default writer settings
 /// (`GEOSGeomToHEX_buf`).
 #[inline]
 pub fn geom_to_hex_wkb(geom: &Geometry) -> GeosResult<String> {
-    WKBWriter::new().write_hex(geom)
+    WkbWriter::new().write_hex(geom)
 }
 
 /// Parses a GeoJSON string (Geometry, Feature, or FeatureCollection) using the default
 /// [`GeometryFactory`] (`GEOSGeoJSONReader_readGeometry`).
 #[inline]
 pub fn geom_from_geojson(geojson: &str) -> GeosResult<Geometry> {
-    GeoJSONReader::new().read(geojson)
+    GeoJsonReader::new().read(geojson)
 }
 
 /// Parses a GeoJSON string using a custom [`GeometryFactory`].
@@ -94,21 +94,21 @@ pub fn geom_from_geojson_with_factory(
     geojson: &str,
     factory: GeometryFactory,
 ) -> GeosResult<Geometry> {
-    GeoJSONReader::with_factory(factory).read(geojson)
+    GeoJsonReader::with_factory(factory).read(geojson)
 }
 
 /// Serializes `geom` to compact GeoJSON Geometry text (`GEOSGeoJSONWriter_writeGeometry` with
 /// `indent = -1`).
 #[inline]
 pub fn geom_to_geojson(geom: &Geometry) -> GeosResult<String> {
-    GeoJSONWriter::new().write(geom)
+    GeoJsonWriter::new().write(geom)
 }
 
 /// Serializes `geom` to GeoJSON Geometry text with `indent` (`< 0` for compact, `>= 0` for
 /// pretty-printed output).
 #[inline]
 pub fn geom_to_geojson_formatted(geom: &Geometry, indent: i32) -> GeosResult<String> {
-    GeoJSONWriter::new().write_formatted(geom, GeoJSONType::Geometry, indent)
+    GeoJsonWriter::new().write_formatted(geom, GeoJsonType::Geometry, indent)
 }
 
 /// Validates a C-API WKB byte order integer (`0` = BigEndian, `1` = LittleEndian).

@@ -57,8 +57,7 @@ mod tests {
             .into();
 
         // BufferOp via root export
-        let params =
-            BufferParameters::with_params(8, EndCapStyle::CapFlat, JoinStyle::JoinMitre, 5.0);
+        let params = BufferParameters::with_params(8, EndCapStyle::Flat, JoinStyle::Mitre, 5.0);
         let buf = BufferOp::buffer_op_with_params(&line, 1.0, params).unwrap();
         assert_eq!(buf.geometry_type_id(), GeometryTypeId::Polygon);
         assert!(buf.area() > 38.0 && buf.area() < 42.0);
@@ -70,8 +69,7 @@ mod tests {
         assert!(ss_curve.length() > 16.0);
 
         // OffsetCurve via root export
-        let oc =
-            OffsetCurve::get_curve_with_params(&line, 1.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+        let oc = OffsetCurve::get_curve_with_params(&line, 1.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(oc.geometry_type_id(), GeometryTypeId::LineString);
         // Inside L-corner at offset +1 => 9 + 9 = 18
         assert!((oc.length() - 18.0).abs() < 1e-6);

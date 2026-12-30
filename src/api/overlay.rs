@@ -39,6 +39,76 @@ pub const GEOS_PREC_NO_TOPO: u32 = 1;
 /// Retain collapsed components during precision reduction (`GEOS_PREC_KEEP_COLLAPSED = 2`).
 pub const GEOS_PREC_KEEP_COLLAPSED: u32 = 2;
 
+/// Typed options controlling [`set_precision`] / [`Geometry::set_precision`], replacing raw
+/// `GEOS_PREC_*` bitmask flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PrecisionOptions {
+    /// Repair polygonal topology via snap-rounding (`true`, default). Setting `false` selects
+    /// pointwise rounding (`GEOS_PREC_NO_TOPO`), which takes precedence over `keep_collapsed`.
+    pub preserve_topology: bool,
+    /// Retain collapsed linear/polygonal components (`GEOS_PREC_KEEP_COLLAPSED`).
+    pub keep_collapsed: bool,
+}
+
+impl Default for PrecisionOptions {
+    #[inline]
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PrecisionOptions {
+    /// Creates default options (`preserve_topology = true`, `keep_collapsed = false`).
+    #[inline]
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            preserve_topology: true,
+            keep_collapsed: false,
+        }
+    }
+
+    /// Builder-style setter for `preserve_topology`.
+    #[inline]
+    #[must_use]
+    pub const fn with_preserve_topology(mut self, preserve_topology: bool) -> Self {
+        self.preserve_topology = preserve_topology;
+        self
+    }
+
+    /// Builder-style setter for `keep_collapsed`.
+    #[inline]
+    #[must_use]
+    pub const fn with_keep_collapsed(mut self, keep_collapsed: bool) -> Self {
+        self.keep_collapsed = keep_collapsed;
+        self
+    }
+
+    /// Converts C-API `GEOS_PREC_*` bitmask flags into [`PrecisionOptions`].
+    #[inline]
+    #[must_use]
+    pub const fn from_flags(flags: u32) -> Self {
+        Self {
+            preserve_topology: (flags & GEOS_PREC_NO_TOPO) == 0,
+            keep_collapsed: (flags & GEOS_PREC_KEEP_COLLAPSED) != 0,
+        }
+    }
+
+    /// Converts these options into C-API `GEOS_PREC_*` bitmask flags.
+    #[inline]
+    #[must_use]
+    pub const fn to_flags(self) -> u32 {
+        let mut flags = GEOS_PREC_VALID_OUTPUT;
+        if !self.preserve_topology {
+            flags |= GEOS_PREC_NO_TOPO;
+        }
+        if self.keep_collapsed {
+            flags |= GEOS_PREC_KEEP_COLLAPSED;
+        }
+        flags
+    }
+}
+
 // ============================================================================
 // Internal Helpers
 // ============================================================================
@@ -705,11 +775,11 @@ pub fn build_area(g: &Geometry) -> GeosResult<Geometry> {
 mod tests {
     use super::*;
     use crate::core::{CoordinateXY, PrecisionModelType};
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
     use crate::valid::IsValidOp;
 
     fn wkt(s: &str) -> Geometry {
-        WKTReader::new().read(s).unwrap()
+        WktReader::new().read(s).unwrap()
     }
 
     fn wkt_srid(s: &str, srid: i32) -> Geometry {

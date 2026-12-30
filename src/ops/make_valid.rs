@@ -55,6 +55,7 @@ impl MakeValidParams {
 
     /// Sets the repair [`MakeValidMethod`].
     #[inline]
+    #[must_use]
     pub const fn with_method(mut self, method: MakeValidMethod) -> Self {
         self.method = method;
         self
@@ -62,6 +63,7 @@ impl MakeValidParams {
 
     /// Sets whether collapsed elements are kept as lower-dimensional geometries.
     #[inline]
+    #[must_use]
     pub const fn with_keep_collapsed(mut self, keep_collapsed: bool) -> Self {
         self.keep_collapsed = keep_collapsed;
         self

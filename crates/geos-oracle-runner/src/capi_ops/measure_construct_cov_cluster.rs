@@ -230,22 +230,22 @@ fn parse_optional_overlap_merge_strategy(
                 || s.eq_ignore_ascii_case("longestborder")
                 || s.eq_ignore_ascii_case("merge_longest_border")
             {
-                Ok(Some(OverlapMergeStrategy::MergeLongestBorder))
+                Ok(Some(OverlapMergeStrategy::LongestBorder))
             } else if s.eq_ignore_ascii_case("max_area")
                 || s.eq_ignore_ascii_case("maxarea")
                 || s.eq_ignore_ascii_case("merge_max_area")
             {
-                Ok(Some(OverlapMergeStrategy::MergeMaxArea))
+                Ok(Some(OverlapMergeStrategy::MaxArea))
             } else if s.eq_ignore_ascii_case("min_area")
                 || s.eq_ignore_ascii_case("minarea")
                 || s.eq_ignore_ascii_case("merge_min_area")
             {
-                Ok(Some(OverlapMergeStrategy::MergeMinArea))
+                Ok(Some(OverlapMergeStrategy::MinArea))
             } else if s.eq_ignore_ascii_case("min_index")
                 || s.eq_ignore_ascii_case("minindex")
                 || s.eq_ignore_ascii_case("merge_min_index")
             {
-                Ok(Some(OverlapMergeStrategy::MergeMinIndex))
+                Ok(Some(OverlapMergeStrategy::MinIndex))
             } else {
                 Err(GeosError::illegal_argument(format!(
                     "unsupported param `overlapMergeStrategy` `{s}`"
@@ -313,7 +313,7 @@ fn op_distance_indexed(req: &Request) -> GeosResult<Response> {
 fn op_nearest_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let coords = geos_rs::nearest_points(&a, &b)?.and_then(|seq| {
+    let coords = geos_rs::nearest_points(&a, &b).and_then(|seq| {
         (seq.len() >= 2).then(|| {
             let p0 = seq.get_xy(0);
             let p1 = seq.get_xy(1);

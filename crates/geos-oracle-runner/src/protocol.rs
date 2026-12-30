@@ -6,7 +6,7 @@ use std::fmt;
 use geos_rs::core::{GeosError, GeosResult, PrecisionModel, PrecisionModelType};
 use geos_rs::geom::{Geometry, GeometryFactory};
 use geos_rs::io::json::{parse_json, JsonNumber, JsonObject, JsonValue};
-use geos_rs::io::{GeoJSONReader, WKBReader, WKTReader};
+use geos_rs::io::{GeoJsonReader, WkbReader, WktReader};
 
 use crate::format::{encode_f64, encode_f64_array, sanitize_json_value};
 
@@ -188,14 +188,14 @@ pub fn read_geometry_with_format(
     match format {
         InputFormat::Auto => {
             if input.trim_start().starts_with('0') {
-                WKBReader::with_factory(factory).read_hex(input.trim())
+                WkbReader::with_factory(factory).read_hex(input.trim())
             } else {
-                WKTReader::with_factory(factory).read(input)
+                WktReader::with_factory(factory).read(input)
             }
         }
-        InputFormat::Wkt => WKTReader::with_factory(factory).read(input),
-        InputFormat::HexWkb => WKBReader::with_factory(factory).read_hex(input.trim()),
-        InputFormat::GeoJson => GeoJSONReader::with_factory(factory).read(input),
+        InputFormat::Wkt => WktReader::with_factory(factory).read(input),
+        InputFormat::HexWkb => WkbReader::with_factory(factory).read_hex(input.trim()),
+        InputFormat::GeoJson => GeoJsonReader::with_factory(factory).read(input),
     }
 }
 
@@ -797,7 +797,7 @@ impl Response {
 #[cfg(test)]
 mod tests {
     use geos_rs::geom::GeometryTypeId;
-    use geos_rs::io::WKBWriter;
+    use geos_rs::io::WkbWriter;
 
     use super::*;
 
@@ -889,12 +889,12 @@ mod tests {
         assert_eq!(wkt_geom.geometry_type_id(), GeometryTypeId::Point);
 
         // Little-endian (01...) and big-endian (00...) HEXWKB both start with '0'
-        let mut wkb_le = WKBWriter::new();
+        let mut wkb_le = WkbWriter::new();
         wkb_le.set_byte_order(geos_rs::io::ByteOrder::LittleEndian);
         let hex_le = wkb_le.write_hex(&wkt_geom).unwrap();
         assert!(hex_le.starts_with('0'));
 
-        let mut wkb_be = WKBWriter::new();
+        let mut wkb_be = WkbWriter::new();
         wkb_be.set_byte_order(geos_rs::io::ByteOrder::BigEndian);
         let hex_be = wkb_be.write_hex(&wkt_geom).unwrap();
         assert!(hex_be.starts_with('0'));

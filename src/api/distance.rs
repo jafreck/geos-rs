@@ -35,11 +35,12 @@ pub struct HausdorffDistanceResult {
 
 /// Computes the minimum Euclidean distance between `g1` and `g2` (`GEOSDistance_r`).
 ///
-/// Returns `Ok(f64::INFINITY)` if either geometry is empty, matching GEOS 3.15.1
+/// Returns `f64::INFINITY` if either geometry is empty, matching GEOS 3.15.1
 /// `DistanceOp::distance`. Supports curved geometries natively.
 #[inline]
-pub fn distance(g1: &Geometry, g2: &Geometry) -> GeosResult<f64> {
-    Ok(DistanceOp::distance_between(g1, g2))
+#[must_use]
+pub fn distance(g1: &Geometry, g2: &Geometry) -> f64 {
+    DistanceOp::distance_between(g1, g2)
 }
 
 /// Context-aware variant of [`distance`], applying optional curve linearization if
@@ -47,16 +48,17 @@ pub fn distance(g1: &Geometry, g2: &Geometry) -> GeosResult<f64> {
 pub fn distance_with_context(ctx: &GeosContext, g1: &Geometry, g2: &Geometry) -> GeosResult<f64> {
     let input1 = ctx.convert_to_line_if_needed(g1)?;
     let input2 = ctx.convert_to_line_if_needed(g2)?;
-    distance(&input1, &input2)
+    Ok(distance(&input1, &input2))
 }
 
 /// Tests whether `g1` and `g2` lie within Euclidean distance `<= dist`
 /// (`GEOSDistanceWithin_r` / `Geometry::isWithinDistance`).
 ///
-/// Returns `Ok(false)` if either geometry is empty.
+/// Returns `false` if either geometry is empty.
 #[inline]
-pub fn distance_within(g1: &Geometry, g2: &Geometry, dist: f64) -> GeosResult<bool> {
-    Ok(DistanceOp::is_within_distance(g1, g2, dist))
+#[must_use]
+pub fn distance_within(g1: &Geometry, g2: &Geometry, dist: f64) -> bool {
+    DistanceOp::is_within_distance(g1, g2, dist)
 }
 
 /// Context-aware variant of [`distance_within`], applying optional curve linearization if
@@ -69,7 +71,7 @@ pub fn distance_within_with_context(
 ) -> GeosResult<bool> {
     let input1 = ctx.convert_to_line_if_needed(g1)?;
     let input2 = ctx.convert_to_line_if_needed(g2)?;
-    distance_within(&input1, &input2, dist)
+    Ok(distance_within(&input1, &input2, dist))
 }
 
 /// Computes the distance between `g1` and `g2` using branch-and-bound R-tree facet
@@ -94,14 +96,15 @@ pub fn distance_indexed_with_context(
 }
 
 /// Computes the nearest pair of points between `g1` and `g2` (`GEOSNearestPoints_r`),
-/// returning a 2-point [`CoordinateSequence`] `[p_on_g1, p_on_g2]`, or `Ok(None)` if
+/// returning a 2-point [`CoordinateSequence`] `[p_on_g1, p_on_g2]`, or `None` if
 /// either geometry is empty.
 #[inline]
-pub fn nearest_points(g1: &Geometry, g2: &Geometry) -> GeosResult<Option<CoordinateSequence>> {
+#[must_use]
+pub fn nearest_points(g1: &Geometry, g2: &Geometry) -> Option<CoordinateSequence> {
     if g1.is_empty() || g2.is_empty() {
-        return Ok(None);
+        return None;
     }
-    Ok(DistanceOp::nearest_points_between(g1, g2))
+    DistanceOp::nearest_points_between(g1, g2)
 }
 
 /// Context-aware variant of [`nearest_points`] (`GEOSNearestPoints_r`).
@@ -442,10 +445,10 @@ mod tests {
     use super::*;
     use crate::core::{CoordinateXYZM, CurveToLineParams};
     use crate::geom::{GeometryFactory, GeometryTypeId};
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
 
     fn read_wkt(wkt: &str) -> Geometry {
-        WKTReader::new().read(wkt).unwrap()
+        WktReader::new().read(wkt).unwrap()
     }
 
     #[test]
@@ -454,22 +457,22 @@ mod tests {
         let b = read_wkt("POINT (15 5)");
         let empty = read_wkt("POINT EMPTY");
 
-        assert!((distance(&a, &b).unwrap() - 5.0).abs() < 1e-12);
-        assert!(distance(&a, &empty).unwrap().is_infinite());
+        assert!((distance(&a, &b) - 5.0).abs() < 1e-12);
+        assert!(distance(&a, &empty).is_infinite());
 
-        assert!(distance_within(&a, &b, 5.0).unwrap());
-        assert!(!distance_within(&a, &b, 4.999).unwrap());
-        assert!(!distance_within(&a, &empty, 100.0).unwrap());
+        assert!(distance_within(&a, &b, 5.0));
+        assert!(!distance_within(&a, &b, 4.999));
+        assert!(!distance_within(&a, &empty, 100.0));
 
         assert!((distance_indexed(&a, &b).unwrap() - 5.0).abs() < 1e-12);
         assert!(distance_indexed(&a, &empty).is_err());
 
-        let np = nearest_points(&a, &b).unwrap().unwrap();
+        let np = nearest_points(&a, &b).unwrap();
         assert_eq!(np.len(), 2);
         assert_eq!(np.get_xy(0), CoordinateXY::new(10.0, 5.0));
         assert_eq!(np.get_xy(1), CoordinateXY::new(15.0, 5.0));
 
-        assert!(nearest_points(&a, &empty).unwrap().is_none());
+        assert!(nearest_points(&a, &empty).is_none());
     }
 
     #[test]
@@ -594,7 +597,7 @@ mod tests {
         let l2 = read_wkt("LINESTRING (0 1, 8 1, 8 12)");
         let run = || {
             (
-                distance(&l1, &l2).unwrap().to_bits(),
+                distance(&l1, &l2).to_bits(),
                 distance_indexed(&l1, &l2).unwrap().to_bits(),
                 hausdorff_distance(&l1, &l2).unwrap().to_bits(),
                 frechet_distance(&l1, &l2).unwrap().to_bits(),

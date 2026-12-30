@@ -15,9 +15,9 @@ use crate::index::{FnItemDistance, FnTryItemDistance, TemplateSTRtree};
 
 pub use crate::ops::{
     AbstractClusterFinder, Clusters, CoverageCleanParams, CoverageCleaner, CoverageEdgeType,
-    CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidator, DBSCANClusterFinder,
+    CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidator, DbscanClusterFinder,
     EnvelopeDistanceClusterFinder, EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
-    GeometryIntersectsClusterFinder, OverlapMergeStrategy, CLUSTER_NONE,
+    GeometryIntersectsClusterFinder, OverlapMergeStrategy, SnappingDistance, CLUSTER_NONE,
 };
 pub use crate::triangulate::{
     ConstrainedDelaunayTriangulator, DelaunayTriangulationBuilder, VoronoiDiagramBuilder,
@@ -62,12 +62,37 @@ impl VoronoiOptions {
 
     /// Creates [`VoronoiOptions`] from C-API `tolerance` and bitmask `flags`.
     #[inline]
+    #[must_use]
     pub const fn from_flags(tolerance: f64, flags: u32) -> Self {
         Self {
             tolerance,
             only_edges: (flags & GEOS_VORONOI_ONLY_EDGES) != 0,
             preserve_order: (flags & GEOS_VORONOI_PRESERVE_ORDER) != 0,
         }
+    }
+
+    /// Builder-style setter for `tolerance`.
+    #[inline]
+    #[must_use]
+    pub const fn with_tolerance(mut self, tolerance: f64) -> Self {
+        self.tolerance = tolerance;
+        self
+    }
+
+    /// Builder-style setter for `only_edges`.
+    #[inline]
+    #[must_use]
+    pub const fn with_only_edges(mut self, only_edges: bool) -> Self {
+        self.only_edges = only_edges;
+        self
+    }
+
+    /// Builder-style setter for `preserve_order`.
+    #[inline]
+    #[must_use]
+    pub const fn with_preserve_order(mut self, preserve_order: bool) -> Self {
+        self.preserve_order = preserve_order;
+        self
     }
 }
 
@@ -422,7 +447,7 @@ impl IntoIterator for ClusterInfo {
 
 /// Clusters the sub-geometries of `geom` using DBSCAN (`GEOSClusterDBSCAN_r`).
 pub fn cluster_dbscan(geom: &Geometry, eps: f64, min_points: usize) -> GeosResult<ClusterInfo> {
-    let finder = DBSCANClusterFinder::new(eps, min_points);
+    let finder = DbscanClusterFinder::new(eps, min_points);
     Ok(ClusterInfo::new(finder.cluster_geometry(geom)?))
 }
 
@@ -432,7 +457,7 @@ pub fn cluster_dbscan_slice(
     eps: f64,
     min_points: usize,
 ) -> GeosResult<ClusterInfo> {
-    let finder = DBSCANClusterFinder::new(eps, min_points);
+    let finder = DbscanClusterFinder::new(eps, min_points);
     Ok(ClusterInfo::new(finder.cluster_slice(geoms)?))
 }
 
@@ -836,10 +861,10 @@ mod tests {
     use super::*;
     use crate::core::CoordinateXY;
     use crate::geom::{GeometryFactory, GeometryTypeId};
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
 
     fn read_wkt(wkt: &str) -> Geometry {
-        WKTReader::new().read(wkt).unwrap()
+        WktReader::new().read(wkt).unwrap()
     }
 
     #[test]
@@ -892,7 +917,7 @@ mod tests {
             .unwrap()
             .with_gap_maximum_width(0.0)
             .unwrap()
-            .with_overlap_merge_strategy(OverlapMergeStrategy::MergeLongestBorder);
+            .with_overlap_merge_strategy(OverlapMergeStrategy::LongestBorder);
         let cleaned = coverage_clean_with_params(&dirty, &params).unwrap();
         assert_eq!(cleaned.srid(), 4326);
         assert!(coverage_is_valid(&cleaned, 0.0).unwrap().valid);

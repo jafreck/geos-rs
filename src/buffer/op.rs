@@ -29,13 +29,13 @@ impl<'a> BufferOp<'a> {
     const MIN_PRECISION_DIGITS: i32 = 6;
 
     /// Round line buffer end cap style (`BufferOp::CAP_ROUND`).
-    pub const CAP_ROUND: EndCapStyle = EndCapStyle::CapRound;
+    pub const CAP_ROUND: EndCapStyle = EndCapStyle::Round;
 
     /// Flat (butt) line buffer end cap style (`BufferOp::CAP_BUTT`).
-    pub const CAP_BUTT: EndCapStyle = EndCapStyle::CapFlat;
+    pub const CAP_BUTT: EndCapStyle = EndCapStyle::Flat;
 
     /// Square line buffer end cap style (`BufferOp::CAP_SQUARE`).
-    pub const CAP_SQUARE: EndCapStyle = EndCapStyle::CapSquare;
+    pub const CAP_SQUARE: EndCapStyle = EndCapStyle::Square;
 
     /// Computes the buffer of `g` at `distance` using default [`BufferParameters`].
     pub fn buffer_op(g: &Geometry, distance: f64) -> GeosResult<Geometry> {
@@ -331,13 +331,13 @@ mod tests {
 
         // Positive buffer with mitre join on 10x10 square by 2 => exact 14x14 = 196
         let mut mitre_params = BufferParameters::new();
-        mitre_params.set_join_style(JoinStyle::JoinMitre);
+        mitre_params.set_join_style(JoinStyle::Mitre);
         let dilated_mitre = BufferOp::buffer_op_with_params(&sq, 2.0, mitre_params).unwrap();
         assert!((dilated_mitre.area() - 196.0).abs() < 1e-8);
 
         // Positive buffer with bevel join on 10x10 square by 2 => 196 - 4*(0.5*2*2) = 188
         let mut bevel_params = BufferParameters::new();
-        bevel_params.set_join_style(JoinStyle::JoinBevel);
+        bevel_params.set_join_style(JoinStyle::Bevel);
         let dilated_bevel = BufferOp::buffer_op_with_params(&sq, 2.0, bevel_params).unwrap();
         assert!((dilated_bevel.area() - 188.0).abs() < 1e-8);
 
@@ -434,7 +434,7 @@ mod tests {
         let merged = BufferOp::buffer_op_with_params(
             &mp,
             1.5,
-            BufferParameters::with_params(8, EndCapStyle::CapRound, JoinStyle::JoinMitre, 5.0),
+            BufferParameters::with_params(8, EndCapStyle::Round, JoinStyle::Mitre, 5.0),
         )
         .unwrap();
         assert_eq!(merged.geometry_type_id(), GeometryTypeId::Polygon);
@@ -459,7 +459,7 @@ mod tests {
             .unwrap()
             .into();
         let mut mitre_params = BufferParameters::new();
-        mitre_params.set_join_style(JoinStyle::JoinMitre);
+        mitre_params.set_join_style(JoinStyle::Mitre);
 
         let donut = BufferOp::buffer_op_with_params(&ring, 2.0, mitre_params).unwrap();
         assert_eq!(donut.geometry_type_id(), GeometryTypeId::Polygon);

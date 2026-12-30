@@ -312,7 +312,7 @@ mod tests {
     use std::io::Cursor;
 
     use geos_rs::io::json::parse_json;
-    use geos_rs::io::{WKBWriter, WKTReader};
+    use geos_rs::io::{WkbWriter, WktReader};
 
     use super::*;
     use crate::dispatch::test_vectors::build_all_142_valid_requests;
@@ -417,10 +417,10 @@ mod tests {
         assert_eq!(lines.len(), 142);
 
         // Add HEXWKB auto-detected, GeoJSON explicit, FIXED precision, and error lines.
-        let poly = WKTReader::new()
+        let poly = WktReader::new()
             .read("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")
             .unwrap();
-        let hex = WKBWriter::new().write_hex(&poly).unwrap();
+        let hex = WkbWriter::new().write_hex(&poly).unwrap();
         lines.push(format!(
             r#"{{"id":"extra-hex","op":"getcentroid","a":"{hex}"}}"#
         ));
@@ -838,7 +838,7 @@ mod tests {
             Some(true)
         );
         let cov_union_wkt = responses[5].get("wkt").and_then(JsonValue::as_str).unwrap();
-        let cov_union_geom = WKTReader::new().read(cov_union_wkt).unwrap();
+        let cov_union_geom = WktReader::new().read(cov_union_wkt).unwrap();
         assert!((cov_union_geom.area() - 400.0).abs() < 1e-10);
         let db_val = responses[8].get("value").unwrap();
         assert_eq!(

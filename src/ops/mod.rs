@@ -15,14 +15,14 @@ pub mod split;
 
 pub use build_area::BuildArea;
 pub use cluster::{
-    AbstractClusterFinder, Clusters, ClustersIter, DBSCANClusterFinder, DisjointOperation,
+    AbstractClusterFinder, Clusters, ClustersIter, DbscanClusterFinder, DisjointOperation,
     EnvelopeDistanceClusterFinder, EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
     GeometryFlattener, GeometryIntersectsClusterFinder, UnionFind, CLUSTER_NONE,
 };
 pub use coverage::{
     CornerArea, CoverageCleanParams, CoverageCleaner, CoverageEdge, CoverageEdgeType,
     CoverageEdges, CoveragePolygonValidator, CoverageRingEdges, CoverageSimplifier, CoverageUnion,
-    CoverageValidator, OverlapMergeStrategy, TPVWSimplifier,
+    CoverageValidator, OverlapMergeStrategy, SnappingDistance, TPVWSimplifier,
 };
 pub use geometry_fixer::GeometryFixer;
 pub use hull::{
@@ -359,7 +359,7 @@ mod tests {
         .collect();
         let col: Geometry = gf.create_geometry_collection(pts.clone()).into();
 
-        let dbscan = DBSCANClusterFinder::new(1.5, 3);
+        let dbscan = DbscanClusterFinder::new(1.5, 3);
         let clusters = dbscan.cluster_slice(&pts).unwrap();
         assert_eq!(clusters.num_clusters(), 2);
         let ids = clusters.cluster_ids();
@@ -564,13 +564,13 @@ mod tests {
         assert!(!is_valid_before);
         assert_eq!(inv_edges.num_geometries(), 4);
 
-        // 2. Clean repairs overlaps and closes the narrow gap (with MergeLongestBorder vs MergeMinArea)
+        // 2. Clean repairs overlaps and closes the narrow gap (with LongestBorder vs MinArea)
         let clean_params = CoverageCleanParams::new()
             .with_snapping_distance(0.0)
             .unwrap()
             .with_gap_maximum_width(1.0)
             .unwrap()
-            .with_overlap_merge_strategy(OverlapMergeStrategy::MergeLongestBorder);
+            .with_overlap_merge_strategy(OverlapMergeStrategy::LongestBorder);
         let cleaned = CoverageCleaner::clean_collection(&dirty, Some(&clean_params)).unwrap();
         assert_eq!(cleaned.srid(), 4326);
         assert_eq!(cleaned.num_geometries(), 4);
@@ -679,7 +679,7 @@ mod tests {
             fx.normalize();
             let sp = GeometrySplitter::split(&sq, &blade).unwrap();
             let sh = SharedPathsOp::shared_paths_geometry(&line_a, &line_b).unwrap();
-            let cl = DBSCANClusterFinder::new(1.2, 2)
+            let cl = DbscanClusterFinder::new(1.2, 2)
                 .cluster_slice(&pts)
                 .unwrap();
             let ch = ConcaveHull::concave_hull_by_length_ratio(&mp_pts, 0.5).unwrap();

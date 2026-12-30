@@ -11,7 +11,7 @@ pub mod edges;
 pub mod simplifier_vw;
 pub mod validator;
 
-pub use cleaner::{CoverageCleanParams, CoverageCleaner, OverlapMergeStrategy};
+pub use cleaner::{CoverageCleanParams, CoverageCleaner, OverlapMergeStrategy, SnappingDistance};
 pub use edges::{CoverageEdge, CoverageEdgeType, CoverageEdges, CoverageRingEdges};
 pub use simplifier_vw::{CornerArea, CoverageSimplifier, TPVWSimplifier};
 pub use validator::{CoveragePolygonValidator, CoverageValidator};
@@ -499,7 +499,7 @@ mod tests {
                 &CoverageCleanParams::new()
                     .with_snapping_distance(0.0)
                     .unwrap()
-                    .with_overlap_merge_strategy(OverlapMergeStrategy::MergeLongestBorder),
+                    .with_overlap_merge_strategy(OverlapMergeStrategy::LongestBorder),
             ),
         )
         .unwrap();
@@ -519,7 +519,7 @@ mod tests {
                 &CoverageCleanParams::new()
                     .with_snapping_distance(0.0)
                     .unwrap()
-                    .with_overlap_merge_strategy(OverlapMergeStrategy::MergeMaxArea),
+                    .with_overlap_merge_strategy(OverlapMergeStrategy::MaxArea),
             ),
         )
         .unwrap();
@@ -538,7 +538,7 @@ mod tests {
                 &CoverageCleanParams::new()
                     .with_snapping_distance(0.0)
                     .unwrap()
-                    .with_overlap_merge_strategy(OverlapMergeStrategy::MergeMinArea),
+                    .with_overlap_merge_strategy(OverlapMergeStrategy::MinArea),
             ),
         )
         .unwrap();
@@ -563,7 +563,7 @@ mod tests {
                 &CoverageCleanParams::new()
                     .with_snapping_distance(0.0)
                     .unwrap()
-                    .with_overlap_merge_strategy(OverlapMergeStrategy::MergeMinIndex),
+                    .with_overlap_merge_strategy(OverlapMergeStrategy::MinIndex),
             ),
         )
         .unwrap();
@@ -663,7 +663,7 @@ mod tests {
                 &CoverageCleanParams::new()
                     .with_snapping_distance(0.0)
                     .unwrap()
-                    .with_overlap_merge_strategy(OverlapMergeStrategy::MergeMaxArea),
+                    .with_overlap_merge_strategy(OverlapMergeStrategy::MaxArea),
             ),
         )
         .unwrap();

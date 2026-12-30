@@ -76,6 +76,18 @@ impl CurveToLineParams {
         Ok(self)
     }
 
+    /// Builder-style setter for `max_step_degrees` (`> 0.0`).
+    pub fn with_max_step_degrees(mut self, value: f64) -> GeosResult<Self> {
+        self.set_max_step_degrees(value)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `max_deviation` (`> 0.0`).
+    pub fn with_max_deviation(mut self, value: f64) -> GeosResult<Self> {
+        self.set_max_deviation(value)?;
+        Ok(self)
+    }
+
     /// Returns the configured maximum step size in degrees.
     #[inline]
     pub const fn max_step_degrees(&self) -> f64 {
@@ -205,6 +217,30 @@ impl LineToCurveParams {
             ));
         }
         self.max_angle_radians = tol * MATH_PI / 180.0;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `radius_tolerance` (`> 0.0`).
+    pub fn with_radius_tolerance(mut self, tol: f64) -> GeosResult<Self> {
+        self.set_radius_tolerance(tol)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `max_angle_difference_radians` (`> 0.0`).
+    pub fn with_max_angle_difference_radians(mut self, tol: f64) -> GeosResult<Self> {
+        self.set_max_angle_difference_radians(tol)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `max_angle_difference_degrees` (`> 0.0`).
+    pub fn with_max_angle_difference_degrees(mut self, tol: f64) -> GeosResult<Self> {
+        self.set_max_angle_difference_degrees(tol)?;
+        Ok(self)
+    }
+
+    /// Builder-style setter for `max_step_degrees` (`> 0.0`).
+    pub fn with_max_step_degrees(mut self, tol: f64) -> GeosResult<Self> {
+        self.set_max_step_degrees(tol)?;
         Ok(self)
     }
 }

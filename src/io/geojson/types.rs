@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use crate::core::{GeosError, GeosResult};
 use crate::geom::Geometry;
 
-/// A JSON value stored inside a [`GeoJSONFeature`]'s properties map,
+/// A JSON value stored inside a [`GeoJsonFeature`]'s properties map,
 /// mirroring `geos::io::GeoJSONValue`.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub enum GeoJSONValue {
+pub enum GeoJsonValue {
     /// Floating-point JSON number.
     Number(f64),
     /// JSON string.
@@ -20,14 +20,14 @@ pub enum GeoJSONValue {
     /// JSON boolean.
     Boolean(bool),
     /// JSON object with keys sorted lexicographically (matching `std::map`).
-    Object(BTreeMap<String, GeoJSONValue>),
+    Object(BTreeMap<String, GeoJsonValue>),
     /// JSON array.
-    Array(Vec<GeoJSONValue>),
+    Array(Vec<GeoJsonValue>),
 }
 
-impl Drop for GeoJSONValue {
+impl Drop for GeoJsonValue {
     fn drop(&mut self) {
-        let mut stack: Vec<GeoJSONValue> = match self {
+        let mut stack: Vec<GeoJsonValue> = match self {
             Self::Array(arr) => std::mem::take(arr),
             Self::Object(obj) => std::mem::take(obj).into_values().collect(),
             _ => return,
@@ -42,44 +42,44 @@ impl Drop for GeoJSONValue {
     }
 }
 
-impl GeoJSONValue {
-    /// Returns `true` if this value is [`GeoJSONValue::Number`].
+impl GeoJsonValue {
+    /// Returns `true` if this value is [`GeoJsonValue::Number`].
     #[inline]
     pub const fn is_number(&self) -> bool {
         matches!(self, Self::Number(_))
     }
 
-    /// Returns `true` if this value is [`GeoJSONValue::String`].
+    /// Returns `true` if this value is [`GeoJsonValue::String`].
     #[inline]
     pub const fn is_string(&self) -> bool {
         matches!(self, Self::String(_))
     }
 
-    /// Returns `true` if this value is [`GeoJSONValue::Null`].
+    /// Returns `true` if this value is [`GeoJsonValue::Null`].
     #[inline]
     pub const fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }
 
-    /// Returns `true` if this value is [`GeoJSONValue::Boolean`].
+    /// Returns `true` if this value is [`GeoJsonValue::Boolean`].
     #[inline]
     pub const fn is_boolean(&self) -> bool {
         matches!(self, Self::Boolean(_))
     }
 
-    /// Returns `true` if this value is [`GeoJSONValue::Object`].
+    /// Returns `true` if this value is [`GeoJsonValue::Object`].
     #[inline]
     pub const fn is_object(&self) -> bool {
         matches!(self, Self::Object(_))
     }
 
-    /// Returns `true` if this value is [`GeoJSONValue::Array`].
+    /// Returns `true` if this value is [`GeoJsonValue::Array`].
     #[inline]
     pub const fn is_array(&self) -> bool {
         matches!(self, Self::Array(_))
     }
 
-    /// Returns the numeric value if this is [`GeoJSONValue::Number`].
+    /// Returns the numeric value if this is [`GeoJsonValue::Number`].
     #[inline]
     pub const fn as_number(&self) -> Option<f64> {
         match *self {
@@ -88,7 +88,7 @@ impl GeoJSONValue {
         }
     }
 
-    /// Returns the string slice if this is [`GeoJSONValue::String`].
+    /// Returns the string slice if this is [`GeoJsonValue::String`].
     #[inline]
     pub fn as_str(&self) -> Option<&str> {
         match self {
@@ -97,7 +97,7 @@ impl GeoJSONValue {
         }
     }
 
-    /// Returns `Some(())` if this is [`GeoJSONValue::Null`].
+    /// Returns `Some(())` if this is [`GeoJsonValue::Null`].
     #[inline]
     pub const fn as_null(&self) -> Option<()> {
         match self {
@@ -106,7 +106,7 @@ impl GeoJSONValue {
         }
     }
 
-    /// Returns the boolean value if this is [`GeoJSONValue::Boolean`].
+    /// Returns the boolean value if this is [`GeoJsonValue::Boolean`].
     #[inline]
     pub const fn as_boolean(&self) -> Option<bool> {
         match *self {
@@ -115,18 +115,18 @@ impl GeoJSONValue {
         }
     }
 
-    /// Returns the object map if this is [`GeoJSONValue::Object`].
+    /// Returns the object map if this is [`GeoJsonValue::Object`].
     #[inline]
-    pub const fn as_object(&self) -> Option<&BTreeMap<String, GeoJSONValue>> {
+    pub const fn as_object(&self) -> Option<&BTreeMap<String, GeoJsonValue>> {
         match self {
             Self::Object(o) => Some(o),
             _ => None,
         }
     }
 
-    /// Returns the element slice if this is [`GeoJSONValue::Array`].
+    /// Returns the element slice if this is [`GeoJsonValue::Array`].
     #[inline]
-    pub fn as_array(&self) -> Option<&[GeoJSONValue]> {
+    pub fn as_array(&self) -> Option<&[GeoJsonValue]> {
         match self {
             Self::Array(a) => Some(a.as_slice()),
             _ => None,
@@ -134,125 +134,125 @@ impl GeoJSONValue {
     }
 
     /// Returns the numeric value or an error if this value is not a number
-    /// (`GeoJSONValue::getNumber`).
+    /// (`GeoJsonValue::getNumber`).
     #[inline]
     pub fn get_number(&self) -> GeosResult<f64> {
         self.as_number()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not a number"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not a number"))
     }
 
     /// Returns the string value or an error if this value is not a string
-    /// (`GeoJSONValue::getString`).
+    /// (`GeoJsonValue::getString`).
     #[inline]
     pub fn get_string(&self) -> GeosResult<&str> {
         self.as_str()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not a string"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not a string"))
     }
 
     /// Returns `Ok(())` if this value is null or an error otherwise
-    /// (`GeoJSONValue::getNull`).
+    /// (`GeoJsonValue::getNull`).
     #[inline]
     pub fn get_null(&self) -> GeosResult<()> {
         self.as_null()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not null"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not null"))
     }
 
     /// Returns the boolean value or an error if this value is not a boolean
-    /// (`GeoJSONValue::getBoolean`).
+    /// (`GeoJsonValue::getBoolean`).
     #[inline]
     pub fn get_boolean(&self) -> GeosResult<bool> {
         self.as_boolean()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not a boolean"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not a boolean"))
     }
 
     /// Returns the object map or an error if this value is not an object
-    /// (`GeoJSONValue::getObject`).
+    /// (`GeoJsonValue::getObject`).
     #[inline]
-    pub fn get_object(&self) -> GeosResult<&BTreeMap<String, GeoJSONValue>> {
+    pub fn get_object(&self) -> GeosResult<&BTreeMap<String, GeoJsonValue>> {
         self.as_object()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not an object"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not an object"))
     }
 
     /// Returns the array slice or an error if this value is not an array
-    /// (`GeoJSONValue::getArray`).
+    /// (`GeoJsonValue::getArray`).
     #[inline]
-    pub fn get_array(&self) -> GeosResult<&[GeoJSONValue]> {
+    pub fn get_array(&self) -> GeosResult<&[GeoJsonValue]> {
         self.as_array()
-            .ok_or_else(|| GeosError::illegal_argument("GeoJSONValue is not an array"))
+            .ok_or_else(|| GeosError::illegal_argument("GeoJsonValue is not an array"))
     }
 }
 
-impl From<f64> for GeoJSONValue {
+impl From<f64> for GeoJsonValue {
     #[inline]
     fn from(v: f64) -> Self {
         Self::Number(v)
     }
 }
 
-impl From<i32> for GeoJSONValue {
+impl From<i32> for GeoJsonValue {
     #[inline]
     fn from(v: i32) -> Self {
         Self::Number(f64::from(v))
     }
 }
 
-impl From<i64> for GeoJSONValue {
+impl From<i64> for GeoJsonValue {
     #[inline]
     fn from(v: i64) -> Self {
         Self::Number(v as f64)
     }
 }
 
-impl From<u32> for GeoJSONValue {
+impl From<u32> for GeoJsonValue {
     #[inline]
     fn from(v: u32) -> Self {
         Self::Number(f64::from(v))
     }
 }
 
-impl From<u64> for GeoJSONValue {
+impl From<u64> for GeoJsonValue {
     #[inline]
     fn from(v: u64) -> Self {
         Self::Number(v as f64)
     }
 }
 
-impl From<bool> for GeoJSONValue {
+impl From<bool> for GeoJsonValue {
     #[inline]
     fn from(v: bool) -> Self {
         Self::Boolean(v)
     }
 }
 
-impl From<String> for GeoJSONValue {
+impl From<String> for GeoJsonValue {
     #[inline]
     fn from(v: String) -> Self {
         Self::String(v)
     }
 }
 
-impl From<&str> for GeoJSONValue {
+impl From<&str> for GeoJsonValue {
     #[inline]
     fn from(v: &str) -> Self {
         Self::String(v.to_owned())
     }
 }
 
-impl From<BTreeMap<String, GeoJSONValue>> for GeoJSONValue {
+impl From<BTreeMap<String, GeoJsonValue>> for GeoJsonValue {
     #[inline]
-    fn from(v: BTreeMap<String, GeoJSONValue>) -> Self {
+    fn from(v: BTreeMap<String, GeoJsonValue>) -> Self {
         Self::Object(v)
     }
 }
 
-impl From<Vec<GeoJSONValue>> for GeoJSONValue {
+impl From<Vec<GeoJsonValue>> for GeoJsonValue {
     #[inline]
-    fn from(v: Vec<GeoJSONValue>) -> Self {
+    fn from(v: Vec<GeoJsonValue>) -> Self {
         Self::Array(v)
     }
 }
 
-impl From<()> for GeoJSONValue {
+impl From<()> for GeoJsonValue {
     #[inline]
     fn from((): ()) -> Self {
         Self::Null
@@ -262,16 +262,16 @@ impl From<()> for GeoJSONValue {
 /// A GeoJSON Feature containing a [`Geometry`], a property map, and an optional string ID,
 /// mirroring `geos::io::GeoJSONFeature`.
 #[derive(Debug, Clone)]
-pub struct GeoJSONFeature {
+pub struct GeoJsonFeature {
     geometry: Geometry,
-    properties: BTreeMap<String, GeoJSONValue>,
+    properties: BTreeMap<String, GeoJsonValue>,
     id: String,
 }
 
-impl GeoJSONFeature {
+impl GeoJsonFeature {
     /// Creates a feature with an empty ID (`""`).
     #[inline]
-    pub fn new(geometry: Geometry, properties: BTreeMap<String, GeoJSONValue>) -> Self {
+    pub fn new(geometry: Geometry, properties: BTreeMap<String, GeoJsonValue>) -> Self {
         Self {
             geometry,
             properties,
@@ -283,7 +283,7 @@ impl GeoJSONFeature {
     #[inline]
     pub fn with_id(
         geometry: Geometry,
-        properties: BTreeMap<String, GeoJSONValue>,
+        properties: BTreeMap<String, GeoJsonValue>,
         id: impl Into<String>,
     ) -> Self {
         Self {
@@ -293,7 +293,7 @@ impl GeoJSONFeature {
         }
     }
 
-    /// Returns a reference to the feature's [`Geometry`] (`GeoJSONFeature::getGeometry`).
+    /// Returns a reference to the feature's [`Geometry`] (`GeoJsonFeature::getGeometry`).
     #[inline]
     pub const fn geometry(&self) -> &Geometry {
         &self.geometry
@@ -305,42 +305,42 @@ impl GeoJSONFeature {
         self.geometry
     }
 
-    /// Returns a reference to the feature's properties map (`GeoJSONFeature::getProperties`).
+    /// Returns a reference to the feature's properties map (`GeoJsonFeature::getProperties`).
     #[inline]
-    pub const fn properties(&self) -> &BTreeMap<String, GeoJSONValue> {
+    pub const fn properties(&self) -> &BTreeMap<String, GeoJsonValue> {
         &self.properties
     }
 
-    /// Returns the feature's ID string (`""` if unset) (`GeoJSONFeature::getId`).
+    /// Returns the feature's ID string (`""` if unset) (`GeoJsonFeature::getId`).
     #[inline]
     pub fn id(&self) -> &str {
         &self.id
     }
 }
 
-/// A GeoJSON FeatureCollection holding a list of [`GeoJSONFeature`] values,
+/// A GeoJSON FeatureCollection holding a list of [`GeoJsonFeature`] values,
 /// mirroring `geos::io::GeoJSONFeatureCollection`.
 #[derive(Debug, Clone, Default)]
-pub struct GeoJSONFeatureCollection {
-    features: Vec<GeoJSONFeature>,
+pub struct GeoJsonFeatureCollection {
+    features: Vec<GeoJsonFeature>,
 }
 
-impl GeoJSONFeatureCollection {
+impl GeoJsonFeatureCollection {
     /// Creates a feature collection from a vector of features.
     #[inline]
-    pub const fn new(features: Vec<GeoJSONFeature>) -> Self {
+    pub const fn new(features: Vec<GeoJsonFeature>) -> Self {
         Self { features }
     }
 
-    /// Returns the slice of features (`GeoJSONFeatureCollection::getFeatures`).
+    /// Returns the slice of features (`GeoJsonFeatureCollection::getFeatures`).
     #[inline]
-    pub fn features(&self) -> &[GeoJSONFeature] {
+    pub fn features(&self) -> &[GeoJsonFeature] {
         &self.features
     }
 
-    /// Consumes this collection and returns its underlying `Vec<GeoJSONFeature>`.
+    /// Consumes this collection and returns its underlying `Vec<GeoJsonFeature>`.
     #[inline]
-    pub fn into_features(self) -> Vec<GeoJSONFeature> {
+    pub fn into_features(self) -> Vec<GeoJsonFeature> {
         self.features
     }
 
@@ -358,14 +358,14 @@ impl GeoJSONFeatureCollection {
 
     /// Iterates over references to the features in this collection.
     #[inline]
-    pub fn iter(&self) -> std::slice::Iter<'_, GeoJSONFeature> {
+    pub fn iter(&self) -> std::slice::Iter<'_, GeoJsonFeature> {
         self.features.iter()
     }
 }
 
-impl IntoIterator for GeoJSONFeatureCollection {
-    type Item = GeoJSONFeature;
-    type IntoIter = std::vec::IntoIter<GeoJSONFeature>;
+impl IntoIterator for GeoJsonFeatureCollection {
+    type Item = GeoJsonFeature;
+    type IntoIter = std::vec::IntoIter<GeoJsonFeature>;
 
     #[inline]
     fn into_iter(self) -> Self::IntoIter {
@@ -373,9 +373,9 @@ impl IntoIterator for GeoJSONFeatureCollection {
     }
 }
 
-impl<'a> IntoIterator for &'a GeoJSONFeatureCollection {
-    type Item = &'a GeoJSONFeature;
-    type IntoIter = std::slice::Iter<'a, GeoJSONFeature>;
+impl<'a> IntoIterator for &'a GeoJsonFeatureCollection {
+    type Item = &'a GeoJsonFeature;
+    type IntoIter = std::slice::Iter<'a, GeoJsonFeature>;
 
     #[inline]
     fn into_iter(self) -> Self::IntoIter {
@@ -391,48 +391,48 @@ mod tests {
 
     #[test]
     fn geojson_value_predicates_and_getters() {
-        let num = GeoJSONValue::from(42.5_f64);
+        let num = GeoJsonValue::from(42.5_f64);
         assert!(num.is_number());
         assert!(!num.is_string());
         assert_eq!(num.get_number().unwrap(), 42.5);
         assert!(num.get_string().is_err());
 
-        let s = GeoJSONValue::from("hello");
+        let s = GeoJsonValue::from("hello");
         assert!(s.is_string());
         assert_eq!(s.get_string().unwrap(), "hello");
         assert!(s.get_number().is_err());
 
-        let n = GeoJSONValue::default();
+        let n = GeoJsonValue::default();
         assert!(n.is_null());
         assert_eq!(n.get_null().unwrap(), ());
         assert!(n.get_boolean().is_err());
 
-        let b = GeoJSONValue::from(true);
+        let b = GeoJsonValue::from(true);
         assert!(b.is_boolean());
         assert!(b.get_boolean().unwrap());
         assert!(b.get_null().is_err());
 
-        let arr = GeoJSONValue::from(vec![GeoJSONValue::from(1_i32), GeoJSONValue::from("a")]);
+        let arr = GeoJsonValue::from(vec![GeoJsonValue::from(1_i32), GeoJsonValue::from("a")]);
         assert!(arr.is_array());
         assert_eq!(arr.get_array().unwrap().len(), 2);
         assert!(arr.get_object().is_err());
 
         let mut map = BTreeMap::new();
-        map.insert("k".to_owned(), GeoJSONValue::from(false));
-        let obj = GeoJSONValue::from(map);
+        map.insert("k".to_owned(), GeoJsonValue::from(false));
+        let obj = GeoJsonValue::from(map);
         assert!(obj.is_object());
         assert_eq!(
             obj.get_object().unwrap().get("k"),
-            Some(&GeoJSONValue::Boolean(false))
+            Some(&GeoJsonValue::Boolean(false))
         );
         assert!(obj.get_array().is_err());
     }
 
     #[test]
     fn geojson_value_deep_drop_does_not_overflow() {
-        let mut val = GeoJSONValue::Null;
+        let mut val = GeoJsonValue::Null;
         for _ in 0..10_000 {
-            val = GeoJSONValue::Array(vec![val]);
+            val = GeoJsonValue::Array(vec![val]);
         }
         drop(val);
     }
@@ -442,20 +442,20 @@ mod tests {
         let gf = GeometryFactory::new();
         let pt: Geometry = gf.create_point_xy(CoordinateXY::new(1.0, 2.0)).into();
         let mut props = BTreeMap::new();
-        props.insert("name".to_owned(), GeoJSONValue::from("origin"));
+        props.insert("name".to_owned(), GeoJsonValue::from("origin"));
 
-        let f1 = GeoJSONFeature::new(pt.clone(), props.clone());
+        let f1 = GeoJsonFeature::new(pt.clone(), props.clone());
         assert_eq!(f1.id(), "");
         assert!(f1.geometry().equals_identical(&pt));
         assert_eq!(
             f1.properties().get("name"),
-            Some(&GeoJSONValue::from("origin"))
+            Some(&GeoJsonValue::from("origin"))
         );
 
-        let f2 = GeoJSONFeature::with_id(pt, props, "feat-1");
+        let f2 = GeoJsonFeature::with_id(pt, props, "feat-1");
         assert_eq!(f2.id(), "feat-1");
 
-        let fc = GeoJSONFeatureCollection::new(vec![f1, f2]);
+        let fc = GeoJsonFeatureCollection::new(vec![f1, f2]);
         assert_eq!(fc.len(), 2);
         assert!(!fc.is_empty());
         assert_eq!(fc.features()[1].id(), "feat-1");

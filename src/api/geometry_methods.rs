@@ -12,7 +12,7 @@ use crate::algorithm::{
 };
 use crate::api::buffer::{
     buffer, buffer_default, buffer_with_params, buffer_with_style, offset_curve,
-    single_sided_buffer, BufferParameters, EndCapStyle, JoinStyle,
+    offset_curve_with_params, single_sided_buffer, BufferParameters, EndCapStyle, JoinStyle,
 };
 use crate::api::distance::{
     frechet_distance, frechet_distance_densify, hausdorff_distance, hausdorff_distance_densify,
@@ -28,7 +28,7 @@ use crate::api::geom_ops::{
 };
 use crate::api::io::{
     geom_from_geojson, geom_from_hex_wkb, geom_from_wkb, geom_from_wkt, geom_to_geojson,
-    geom_to_geojson_formatted, geom_to_hex_wkb, geom_to_wkb, geom_to_wkt, write_canonical_wkt,
+    geom_to_hex_wkb, geom_to_wkb, geom_to_wkt, write_canonical_wkt,
 };
 use crate::api::overlay::{
     build_area, clip_by_rect, difference, difference_prec, disjoint_subset_union,
@@ -36,7 +36,7 @@ use crate::api::overlay::{
     line_merge_directed, node, polygonize_full, polygonize_geometry, polygonize_valid_geometry,
     set_precision, shared_paths, snap, split, subdivide_by_grid, sym_difference,
     sym_difference_prec, unary_union, unary_union_prec, union, union_cascaded, union_prec, Matrix,
-    PolygonizeFullResult,
+    PolygonizeFullResult, PrecisionOptions,
 };
 use crate::api::predicates::{
     equals_norm, intersects_ref, prepare, OwnedPreparedGeometry, PreparedGeometry,
@@ -45,25 +45,26 @@ use crate::api::triangulate_coverage_cluster::{
     cluster_dbscan, cluster_envelope_distance, cluster_envelope_intersects,
     cluster_geometry_distance, cluster_geometry_intersects, constrained_delaunay_triangulation,
     coverage_clean, coverage_clean_with_params, coverage_edges, coverage_is_valid,
-    coverage_simplify_vw, coverage_union, delaunay_triangulation, voronoi_diagram, ClusterInfo,
-    CoverageCleanParams, CoverageEdgeType, CoverageValidationResult,
+    coverage_simplify_vw, coverage_union, delaunay_triangulation, voronoi_diagram_with_options,
+    ClusterInfo, CoverageCleanParams, CoverageEdgeType, CoverageValidationResult, VoronoiOptions,
 };
 use crate::api::valid_simplify::{
     concave_hull, concave_hull_by_length, concave_hull_of_polygons, convex_hull, is_simple,
-    is_simple_detail, is_valid, is_valid_detail, is_valid_reason, make_valid,
-    make_valid_with_params, minimum_bounding_circle, minimum_clearance, minimum_rotated_rectangle,
-    polygon_hull_simplify, polygon_hull_simplify_mode, simplify, topology_preserve_simplify,
-    MakeValidParams, MinimumBoundingCircleResult, PolygonHullParameterMode, SimpleDetail,
-    ValidDetail,
+    is_simple_detail, is_valid, is_valid_reason, make_valid, make_valid_with_params,
+    minimum_bounding_circle, minimum_clearance, minimum_rotated_rectangle, polygon_hull_simplify,
+    polygon_hull_simplify_mode, simplify, topology_preserve_simplify, validity_with_options,
+    ConcaveHullOfPolygonsOptions, IsValidOptions, MakeValidParams, MinimumBoundingCircleResult,
+    PolygonHullParameterMode, Simplicity, Validity,
 };
 use crate::core::{
-    BoundaryNodeRule, CoordinateSequence, CoordinateXYM, CoordinateXYZM, CurveToLineParams,
-    GeosResult, IntersectionMatrix, LineToCurveParams,
+    BoundaryNodeRule, CoordinateSequence, CoordinateXY, CoordinateXYM, CoordinateXYZM,
+    CurveToLineParams, GeosResult, IntersectionMatrix, LineToCurveParams,
 };
 use crate::geom::{
     AsGeometryRef, Curve, Geometry, GeometryFactory, GeometryTypeId, LineString, LinearRing,
     MultiPoint, Point, SimpleCurve,
 };
+use crate::io::{GeoJsonType, GeoJsonWriter};
 use crate::relate::{RelateNG, RelatePredicate};
 
 impl Geometry {
@@ -236,10 +237,11 @@ impl Geometry {
         geom_to_geojson(self)
     }
 
-    /// Serializes this geometry to GeoJSON with indentation (`indent < 0` for compact).
+    /// Serializes this geometry to GeoJSON with optional indentation (`None` for compact,
+    /// `Some(spaces)` for pretty-printed JSON).
     #[inline]
-    pub fn to_geojson_formatted(&self, indent: i32) -> GeosResult<String> {
-        geom_to_geojson_formatted(self, indent)
+    pub fn to_geojson_pretty(&self, indent: Option<usize>) -> GeosResult<String> {
+        GeoJsonWriter::new().write_pretty(self, GeoJsonType::Geometry, indent)
     }
 
     // ========================================================================
@@ -477,10 +479,10 @@ impl Geometry {
         disjoint_subset_union(self)
     }
 
-    /// Reduces coordinates of `self` to precision `grid_size` using `GEOS_PREC_*` `flags`.
+    /// Reduces coordinates of `self` to precision `grid_size` using [`PrecisionOptions`].
     #[inline]
-    pub fn set_precision(&self, grid_size: f64, flags: u32) -> GeosResult<Self> {
-        set_precision(self, grid_size, flags)
+    pub fn set_precision(&self, grid_size: f64, options: PrecisionOptions) -> GeosResult<Self> {
+        set_precision(self, grid_size, options.to_flags())
     }
 
     /// Snaps vertices and segments of `self` to `reference` within `tolerance`.
@@ -629,10 +631,10 @@ impl Geometry {
         )
     }
 
-    /// Computes the buffer of `self` with explicit [`BufferParameters`].
+    /// Computes the buffer of `self` at `width` with explicit [`BufferParameters`].
     #[inline]
-    pub fn buffer_with_params(&self, params: &BufferParameters, width: f64) -> GeosResult<Self> {
-        buffer_with_params(self, params, width)
+    pub fn buffer_with_params(&self, width: f64, params: BufferParameters) -> GeosResult<Self> {
+        buffer_with_params(self, width, &params)
     }
 
     /// Computes a legacy single-sided line buffer via `BufferBuilder::buffer_line_single_sided`.
@@ -660,31 +662,33 @@ impl Geometry {
         offset_curve(self, width, quad_segs, join_style, mitre_limit)
     }
 
+    /// Computes an offset curve at signed distance `width` using explicit [`BufferParameters`].
+    #[inline]
+    pub fn offset_curve_with_params(
+        &self,
+        width: f64,
+        params: BufferParameters,
+    ) -> GeosResult<Self> {
+        offset_curve_with_params(self, width, &params)
+    }
+
     // ========================================================================
     // Distance, Hausdorff, Fréchet, Linear Referencing
     // ========================================================================
 
-    /// Computes the minimum Euclidean distance between `self` and `other` (zero-copy).
+    /// Computes the minimum Euclidean distance between `self` and `other`
+    /// (`f64::INFINITY` if either geometry is empty, zero-copy).
     #[inline]
-    pub fn distance(&self, other: &(impl AsGeometryRef + ?Sized)) -> GeosResult<f64> {
-        Ok(DistanceOp::distance_between_refs(
-            self.as_ref(),
-            other.as_geometry_ref(),
-        ))
+    #[must_use]
+    pub fn distance(&self, other: &(impl AsGeometryRef + ?Sized)) -> f64 {
+        DistanceOp::distance_between_refs(self.as_ref(), other.as_geometry_ref())
     }
 
     /// Tests whether `self` and `other` lie within Euclidean distance `<= dist` (zero-copy).
     #[inline]
-    pub fn distance_within(
-        &self,
-        other: &(impl AsGeometryRef + ?Sized),
-        dist: f64,
-    ) -> GeosResult<bool> {
-        Ok(DistanceOp::is_within_distance_refs(
-            self.as_ref(),
-            other.as_geometry_ref(),
-            dist,
-        ))
+    #[must_use]
+    pub fn distance_within(&self, other: &(impl AsGeometryRef + ?Sized), dist: f64) -> bool {
+        DistanceOp::is_within_distance_refs(self.as_ref(), other.as_geometry_ref(), dist)
     }
 
     /// Computes the branch-and-bound indexed facet distance between `self` and `other` (zero-copy).
@@ -696,14 +700,24 @@ impl Geometry {
 
     /// Computes the nearest pair of points `[p_on_self, p_on_other]`, or `None` if empty (zero-copy).
     #[inline]
+    #[must_use]
     pub fn nearest_points(
         &self,
         other: &(impl AsGeometryRef + ?Sized),
-    ) -> GeosResult<Option<CoordinateSequence>> {
-        Ok(DistanceOp::nearest_points_between_refs(
-            self.as_ref(),
-            other.as_geometry_ref(),
-        ))
+    ) -> Option<CoordinateSequence> {
+        DistanceOp::nearest_points_between_refs(self.as_ref(), other.as_geometry_ref())
+    }
+
+    /// Convenience helper returning the nearest 2D coordinate pair `(p_on_self, p_on_other)`,
+    /// or `None` if either geometry is empty (zero-copy).
+    #[inline]
+    #[must_use]
+    pub fn nearest_points_pair(
+        &self,
+        other: &(impl AsGeometryRef + ?Sized),
+    ) -> Option<(CoordinateXY, CoordinateXY)> {
+        let seq = self.nearest_points(other)?;
+        (seq.len() >= 2).then(|| (seq.get_xy(0), seq.get_xy(1)))
     }
 
     /// Computes the discrete Hausdorff distance between `self` and `other`.
@@ -836,14 +850,14 @@ impl Geometry {
 
     /// Converts curved components of `self` to linearized segments using `params`.
     #[inline]
-    pub fn curve_to_line(&self, params: &CurveToLineParams) -> GeosResult<Self> {
-        curve_to_line(self, params)
+    pub fn curve_to_line(&self, params: CurveToLineParams) -> GeosResult<Self> {
+        curve_to_line(self, &params)
     }
 
     /// Fits circular arcs to linear segments of `self` using `params`.
     #[inline]
-    pub fn line_to_curve(&self, params: &LineToCurveParams) -> GeosResult<Self> {
-        line_to_curve(self, params)
+    pub fn line_to_curve(&self, params: LineToCurveParams) -> GeosResult<Self> {
+        line_to_curve(self, &params)
     }
 
     /// Transforms every `(x, y)` coordinate in-place using `callback`, returning a new [`Geometry`].
@@ -891,13 +905,16 @@ impl Geometry {
         is_valid_reason(self)
     }
 
-    /// Returns structured validity diagnostics ([`ValidDetail`]).
+    /// Returns an idiomatic [`Validity`] enum under default OGC SFS rules.
     #[inline]
-    pub fn is_valid_detail(
-        &self,
-        allow_self_touching_ring_forming_hole: bool,
-    ) -> GeosResult<ValidDetail> {
-        is_valid_detail(self, allow_self_touching_ring_forming_hole)
+    pub fn validity(&self) -> GeosResult<Validity> {
+        validity_with_options(self, IsValidOptions::default())
+    }
+
+    /// Returns an idiomatic [`Validity`] enum configured with [`IsValidOptions`].
+    #[inline]
+    pub fn validity_with_options(&self, options: IsValidOptions) -> GeosResult<Validity> {
+        validity_with_options(self, options)
     }
 
     /// Tests whether `self` is simple under OGC SFS rules.
@@ -906,10 +923,16 @@ impl Geometry {
         is_simple(self)
     }
 
-    /// Returns structured simplicity diagnostics ([`SimpleDetail`]).
-    #[inline]
-    pub fn is_simple_detail(&self, find_all_locations: bool) -> GeosResult<SimpleDetail> {
-        is_simple_detail(self, find_all_locations)
+    /// Returns an idiomatic [`Simplicity`] enum with witness non-simple location(s).
+    pub fn simplicity(&self, find_all_locations: bool) -> GeosResult<Simplicity> {
+        let detail = is_simple_detail(self, find_all_locations)?;
+        if detail.simple {
+            Ok(Simplicity::Simple)
+        } else {
+            Ok(Simplicity::NonSimple {
+                location: detail.location,
+            })
+        }
     }
 
     /// Repairs invalid geometry using the default linework `MakeValid` algorithm.
@@ -975,15 +998,18 @@ impl Geometry {
         concave_hull_by_length(self, length, allow_holes)
     }
 
-    /// Computes the concave hull of a polygonal collection.
+    /// Computes the concave hull of a polygonal collection using [`ConcaveHullOfPolygonsOptions`].
     #[inline]
     pub fn concave_hull_of_polygons(
         &self,
-        length_ratio: f64,
-        is_tight: bool,
-        is_holes_allowed: bool,
+        options: ConcaveHullOfPolygonsOptions,
     ) -> GeosResult<Self> {
-        concave_hull_of_polygons(self, length_ratio, is_tight, is_holes_allowed)
+        concave_hull_of_polygons(
+            self,
+            options.length_ratio,
+            options.tight,
+            options.allow_holes,
+        )
     }
 
     /// Computes the minimum-area enclosing rotated rectangle of `self`.
@@ -1055,16 +1081,10 @@ impl Geometry {
         constrained_delaunay_triangulation(self)
     }
 
-    /// Computes the Voronoi diagram of all vertices in `self`.
+    /// Computes the Voronoi diagram of all vertices in `self` using [`VoronoiOptions`].
     #[inline]
-    pub fn voronoi_diagram(
-        &self,
-        env: Option<&Self>,
-        tolerance: f64,
-        only_edges: bool,
-        preserve_order: bool,
-    ) -> GeosResult<Self> {
-        voronoi_diagram(self, env, tolerance, only_edges, preserve_order)
+    pub fn voronoi_diagram(&self, env: Option<&Self>, options: VoronoiOptions) -> GeosResult<Self> {
+        voronoi_diagram_with_options(self, env, options)
     }
 
     /// Validates a polygonal coverage collection with `gap_width`.
@@ -1103,8 +1123,8 @@ impl Geometry {
 
     /// Cleans a polygonal coverage using explicit [`CoverageCleanParams`].
     #[inline]
-    pub fn coverage_clean_with_params(&self, params: &CoverageCleanParams) -> GeosResult<Self> {
-        coverage_clean_with_params(self, params)
+    pub fn coverage_clean_with_params(&self, params: CoverageCleanParams) -> GeosResult<Self> {
+        coverage_clean_with_params(self, &params)
     }
 
     /// Clusters sub-geometries using DBSCAN (`eps`, `min_points`).

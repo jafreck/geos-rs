@@ -328,7 +328,7 @@ fn op_distance_within(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
     let dist = req.require_param_f64("distance")?;
-    let res = geos_rs::distance_within(&a, &b, dist)?;
+    let res = geos_rs::distance_within(&a, &b, dist);
     Ok(Response::bool(req.id.clone(), res))
 }
 

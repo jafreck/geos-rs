@@ -48,9 +48,9 @@ pub mod valid;
 
 pub use crate::algorithm::{BoundaryOp, Centroid, InteriorPoint};
 pub use crate::core::{
-    BoundaryNodeRule, Coordinate, CoordinateSequence, CoordinateXY, CoordinateXYM, CoordinateXYZM,
-    CurveToLineParams, Dimension, Envelope, GeosError, GeosResult, IntersectionMatrix,
-    LineToCurveParams, PrecisionModel, PrecisionModelType,
+    BoundaryNodeRule, Coordinate, CoordinateArrays, CoordinateSequence, CoordinateXY,
+    CoordinateXYM, CoordinateXYZM, CurveToLineParams, Dimension, Envelope, GeosError, GeosResult,
+    IntersectionMatrix, LineToCurveParams, PrecisionModel, PrecisionModelType,
 };
 pub use crate::geom::{
     AsGeometryRef, CircularString, CompoundCurve, Curve, CurvePolygon, CurveRef, Geometry,
@@ -115,9 +115,9 @@ pub use api::io::{
     byte_order_from_i32, geom_from_geojson, geom_from_geojson_with_factory, geom_from_hex_wkb,
     geom_from_hex_wkb_with_factory, geom_from_wkb, geom_from_wkb_with_factory, geom_from_wkt,
     geom_from_wkt_with_factory, geom_to_geojson, geom_to_geojson_formatted, geom_to_hex_wkb,
-    geom_to_wkb, geom_to_wkt, wkb_flavor_from_i32, write_canonical_wkt, ByteOrder, GeoJSONFeature,
-    GeoJSONFeatureCollection, GeoJSONReader, GeoJSONType, GeoJSONValue, GeoJSONWriter, WKBReader,
-    WKBWriter, WKTReader, WKTWriter, WkbFlavor,
+    geom_to_wkb, geom_to_wkt, wkb_flavor_from_i32, write_canonical_wkt, ByteOrder, GeoJsonFeature,
+    GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue, GeoJsonWriter, WkbFlavor,
+    WkbReader, WkbWriter, WktReader, WktWriter,
 };
 pub use api::overlay::{
     build_area, clip_by_rect, clip_by_rect_with_context, difference, difference_prec,
@@ -134,8 +134,8 @@ pub use api::overlay::{
     DisjointSubsetUnion, EnhancedPrecisionOp, GeometryFixer, GeometryNoder,
     GeometryPrecisionReducer, GeometrySnapper, GeometrySplitter, GridIntersection, LineDissolver,
     LineMerger, LineSequencer, Matrix, OverlapUnion, OverlayNG, OverlayNGRobust, OverlayOpCode,
-    OverlayResultValidator, PolygonizeFullResult, Polygonizer, PrecisionReducer, Rectangle,
-    RectangleIntersection, SharedPathsOp, SnapOverlayOp, UnaryUnionNG, UnaryUnionOp,
+    OverlayResultValidator, PolygonizeFullResult, Polygonizer, PrecisionOptions, PrecisionReducer,
+    Rectangle, RectangleIntersection, SharedPathsOp, SnapOverlayOp, UnaryUnionNG, UnaryUnionOp,
     GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
 };
 pub use api::predicates::{
@@ -175,9 +175,9 @@ pub use api::triangulate_coverage_cluster::{
     voronoi_diagram_with_options, AbstractClusterFinder, ClusterInfo, Clusters,
     ConstrainedDelaunayTriangulator, CoverageCleanParams, CoverageCleaner, CoverageEdgeType,
     CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidationResult, CoverageValidator,
-    DBSCANClusterFinder, DelaunayTriangulationBuilder, EnvelopeDistanceClusterFinder,
+    DbscanClusterFinder, DelaunayTriangulationBuilder, EnvelopeDistanceClusterFinder,
     EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
-    GeometryIntersectsClusterFinder, OverlapMergeStrategy, StrTree, StrTreeIter,
+    GeometryIntersectsClusterFinder, OverlapMergeStrategy, SnappingDistance, StrTree, StrTreeIter,
     VoronoiDiagramBuilder, VoronoiOptions, CLUSTER_NONE, GEOS_VORONOI_ONLY_EDGES,
     GEOS_VORONOI_PRESERVE_ORDER,
 };
@@ -196,12 +196,13 @@ pub use api::valid_simplify::{
     minimum_rotated_rectangle_with_context, minimum_width, minimum_width_with_context,
     polygon_hull_simplify, polygon_hull_simplify_mode, polygon_hull_simplify_mode_i32,
     polygon_hull_simplify_mode_with_context, polygon_hull_simplify_with_context, simplify,
-    topology_preserve_simplify, ConcaveHull, ConcaveHullOfPolygons, ConvexHull,
-    DouglasPeuckerSimplifier, ExactMaxInscribedCircle, IsSimpleOp, IsValidOp, LargestEmptyCircle,
-    MakeValid, MakeValidMethod, MakeValidParams, MaximumInscribedCircle, MinimumAreaRectangle,
-    MinimumBoundingCircle, MinimumBoundingCircleResult, MinimumClearance, MinimumDiameter,
-    PolygonHullParameterMode, PolygonHullSimplifier, SimpleDetail, TopologyPreservingSimplifier,
-    TopologyValidationError, TopologyValidationErrorType, ValidDetail,
+    topology_preserve_simplify, validity_with_options, ConcaveHull, ConcaveHullOfPolygons,
+    ConcaveHullOfPolygonsOptions, ConvexHull, DouglasPeuckerSimplifier, ExactMaxInscribedCircle,
+    IsSimpleOp, IsValidOp, IsValidOptions, LargestEmptyCircle, MakeValid, MakeValidMethod,
+    MakeValidParams, MaximumInscribedCircle, MinimumAreaRectangle, MinimumBoundingCircle,
+    MinimumBoundingCircleResult, MinimumClearance, MinimumDiameter, PolygonHullParameterMode,
+    PolygonHullSimplifier, SimpleDetail, Simplicity, TopologyPreservingSimplifier,
+    TopologyValidationError, TopologyValidationErrorType, ValidDetail, Validity,
     GEOSVALID_ALLOW_SELFTOUCHING_RING_FORMING_HOLE, GEOS_MAKE_VALID_LINEWORK,
     GEOS_MAKE_VALID_STRUCTURE,
 };
@@ -462,7 +463,7 @@ mod tests {
         assert!(a
             .equals_topo(&Geometry::from_geojson(&gj).unwrap())
             .unwrap());
-        let gj_pretty = a.to_geojson_formatted(2).unwrap();
+        let gj_pretty = a.to_geojson_pretty(Some(2)).unwrap();
         assert!(gj_pretty.contains('\n'));
         assert!(a.to_canonical_wkt().starts_with("POLYGON"));
         assert!(a.to_wkt().starts_with("POLYGON"));
@@ -512,7 +513,7 @@ mod tests {
         assert!((mp.disjoint_subset_union().unwrap().area() - 8.0).abs() < 1e-10);
 
         let reduced = wkt("POINT (1.234 5.678)")
-            .set_precision(0.1, GEOS_PREC_VALID_OUTPUT)
+            .set_precision(0.1, PrecisionOptions::default())
             .unwrap();
         assert!((geom_get_x(&reduced).unwrap() - 1.2).abs() < 1e-12);
         assert!((geom_get_precision(&reduced) - 0.1).abs() < 1e-12);
@@ -584,36 +585,44 @@ mod tests {
         assert!(line.buffer_default(1.0).unwrap().is_valid().unwrap());
 
         let flat_buf = line
-            .buffer_with_style(1.0, 8, EndCapStyle::CapFlat, JoinStyle::JoinBevel, 5.0)
+            .buffer_with_style(1.0, 8, EndCapStyle::Flat, JoinStyle::Bevel, 5.0)
             .unwrap();
         assert!(flat_buf.is_valid().unwrap());
 
-        let mut bp = buffer_params_create();
-        buffer_params_set_end_cap_style(&mut bp, GEOSBUF_CAP_SQUARE).unwrap();
+        let bp = BufferParameters::new().with_end_cap_style(EndCapStyle::Square);
         assert!(line
-            .buffer_with_params(&bp, 1.0)
+            .buffer_with_params(1.0, bp)
             .unwrap()
             .is_valid()
             .unwrap());
 
         let ss = line
-            .single_sided_buffer(1.0, 8, JoinStyle::JoinMitre, 5.0, true)
+            .single_sided_buffer(1.0, 8, JoinStyle::Mitre, 5.0, true)
             .unwrap();
         assert!((ss.length() - 18.0).abs() < 1e-5);
-        let oc = line
-            .offset_curve(1.0, 8, JoinStyle::JoinMitre, 5.0)
-            .unwrap();
+        let oc = line.offset_curve(1.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert!((oc.length() - 18.0).abs() < 1e-5);
+        let oc2 = line
+            .offset_curve_with_params(
+                1.0,
+                BufferParameters::new().with_join_style(JoinStyle::Mitre),
+            )
+            .unwrap();
+        assert!((oc2.length() - 18.0).abs() < 1e-5);
 
         // Distance, Hausdorff, Fréchet, linear referencing
         let pt = wkt("POINT (5 4)");
-        assert!((line.distance(&pt).unwrap() - 4.0).abs() < 1e-12);
-        assert!(line.distance_within(&pt, 4.0).unwrap());
-        assert!(!line.distance_within(&pt, 3.9).unwrap());
+        assert!((line.distance(&pt) - 4.0).abs() < 1e-12);
+        assert!(line.distance_within(&pt, 4.0));
+        assert!(!line.distance_within(&pt, 3.9));
         assert!((line.distance_indexed(&pt).unwrap() - 4.0).abs() < 1e-12);
-        let np = line.nearest_points(&pt).unwrap().unwrap();
+        let np = line.nearest_points(&pt).unwrap();
         assert_eq!(np.get_xy(0), CoordinateXY::new(5.0, 0.0));
         assert_eq!(np.get_xy(1), CoordinateXY::new(5.0, 4.0));
+        assert_eq!(
+            line.nearest_points_pair(&pt),
+            Some((CoordinateXY::new(5.0, 0.0), CoordinateXY::new(5.0, 4.0)))
+        );
 
         let line2 = wkt("LINESTRING (0 1, 10 1, 10 11)");
         assert!(line.hausdorff_distance(&line2).unwrap() > 0.0);
@@ -672,10 +681,10 @@ mod tests {
 
         let arc = wkt("CIRCULARSTRING (0 0, 1 1, 2 0)");
         let lin = arc
-            .curve_to_line(&CurveToLineParams::from_step_size_degrees(15.0).unwrap())
+            .curve_to_line(CurveToLineParams::from_step_size_degrees(15.0).unwrap())
             .unwrap();
         assert_eq!(lin.geometry_type_id(), GeometryTypeId::LineString);
-        let recurved = lin.line_to_curve(&LineToCurveParams::default()).unwrap();
+        let recurved = lin.line_to_curve(LineToCurveParams::default()).unwrap();
         assert_eq!(recurved.geometry_type_id(), GeometryTypeId::CircularString);
         let _hcode = wkt("POINT (5 5)").hilbert_code(&sq, 8).unwrap();
 
@@ -683,7 +692,10 @@ mod tests {
         let bowtie = wkt("POLYGON ((0 0, 10 10, 10 0, 0 10, 0 0))");
         assert!(!bowtie.is_valid().unwrap());
         assert_eq!(bowtie.is_valid_reason().unwrap(), "Self-intersection[5 5]");
-        assert!(!bowtie.is_valid_detail(false).unwrap().valid);
+        let validity = bowtie.validity().unwrap();
+        assert!(!validity.is_valid());
+        assert_eq!(validity.reason(), Some("Self-intersection"));
+        assert!(validity.location().is_some());
         assert!(bowtie.make_valid().unwrap().is_valid().unwrap());
         let mv_struct = bowtie
             .make_valid_with_params(
@@ -696,7 +708,9 @@ mod tests {
 
         let crossing_line = wkt("LINESTRING (0 0, 10 10, 10 0, 0 10)");
         assert!(!crossing_line.is_simple().unwrap());
-        assert!(!crossing_line.is_simple_detail(true).unwrap().simple);
+        let simp = crossing_line.simplicity(true).unwrap();
+        assert!(!simp.is_simple());
+        assert!(simp.location().is_some());
 
         let dense = wkt("LINESTRING (0 0, 2 0.1, 4 0, 6 -0.1, 10 0)");
         assert_eq!(dense.simplify(0.5).unwrap().num_points(), 2);
@@ -726,7 +740,7 @@ mod tests {
             .is_valid()
             .unwrap());
         assert!(sq
-            .concave_hull_of_polygons(0.5, false, false)
+            .concave_hull_of_polygons(ConcaveHullOfPolygonsOptions::new(0.5))
             .unwrap()
             .is_valid()
             .unwrap());
@@ -753,7 +767,9 @@ mod tests {
                 .num_geometries(),
             2
         );
-        let vor = pts.voronoi_diagram(Some(&sq), 0.0, false, false).unwrap();
+        let vor = pts
+            .voronoi_diagram(Some(&sq), VoronoiOptions::default())
+            .unwrap();
         assert_eq!(vor.num_geometries(), 5);
 
         let cov = wkt(
@@ -773,9 +789,13 @@ mod tests {
             .is_empty());
         assert!(cov.coverage_clean().unwrap().num_geometries() == 2);
         assert!(
-            cov.coverage_clean_with_params(&CoverageCleanParams::default())
-                .unwrap()
-                .num_geometries()
+            cov.coverage_clean_with_params(
+                CoverageCleanParams::new()
+                    .with_snapping(SnappingDistance::Auto)
+                    .unwrap()
+            )
+            .unwrap()
+            .num_geometries()
                 == 2
         );
 
@@ -848,7 +868,7 @@ mod tests {
                 .to_canonical_wkt();
             let cent_wkt = Geometry::from(poly_a.centroid().unwrap()).to_canonical_wkt();
             let vor_wkt = pts
-                .voronoi_diagram(Some(&poly_a), 0.0, false, false)
+                .voronoi_diagram(Some(&poly_a), VoronoiOptions::default())
                 .unwrap()
                 .normalized()
                 .to_canonical_wkt();
@@ -864,5 +884,131 @@ mod tests {
                 assert_eq!(handle.join().unwrap(), baseline);
             }
         });
+    }
+
+    #[test]
+    fn soa_coordinate_arrays_typed_options_and_fluent_builders() {
+        fn assert_copy_eq<T: Copy + PartialEq>() {}
+        assert_copy_eq::<GeosContext>();
+
+        // CoordinateSequence SoA roundtrips across XY, XYZ, XYM, XYZM, empty, and mismatches
+        let empty_seq = CoordinateSequence::from_arrays(&[], &[], None, None).unwrap();
+        assert!(empty_seq.is_empty());
+        assert!(empty_seq.to_arrays().xs.is_empty());
+
+        let xs = [1.0, 2.0, 3.0];
+        let ys = [4.0, 5.0, 6.0];
+        let zs = [7.0, 8.0, 9.0];
+        let ms = [10.0, 20.0, 30.0];
+
+        // XY sequence: copy_to_arrays fills absent Z/M buffers with NaN
+        let seq_xy = CoordinateSequence::from_arrays(&xs, &ys, None, None).unwrap();
+        assert!(!seq_xy.has_z() && !seq_xy.has_m());
+        let arr_xy = seq_xy.to_arrays();
+        assert_eq!(arr_xy.xs, xs);
+        assert!(arr_xy.zs.is_none() && arr_xy.ms.is_none());
+        let (mut ox, mut oy, mut oz, mut om) = ([0.0; 3], [0.0; 3], [0.0; 3], [0.0; 3]);
+        seq_xy
+            .copy_to_arrays(&mut ox, &mut oy, Some(&mut oz), Some(&mut om))
+            .unwrap();
+        assert_eq!(ox, xs);
+        assert_eq!(oy, ys);
+        assert!(oz.iter().all(|v| v.is_nan()));
+        assert!(om.iter().all(|v| v.is_nan()));
+
+        // XYZ & XYM
+        let seq_xyz = CoordinateSequence::from_arrays(&xs, &ys, Some(&zs), None).unwrap();
+        assert_eq!(seq_xyz.to_arrays().zs.unwrap(), zs);
+        assert!(seq_xyz.to_arrays().ms.is_none());
+        let seq_xym = CoordinateSequence::from_arrays(&xs, &ys, None, Some(&ms)).unwrap();
+        assert!(seq_xym.to_arrays().zs.is_none());
+        assert_eq!(seq_xym.to_arrays().ms.unwrap(), ms);
+
+        // XYZM
+        let seq = CoordinateSequence::from_arrays(&xs, &ys, Some(&zs), Some(&ms)).unwrap();
+        assert_eq!(seq.len(), 3);
+        assert!(seq.has_z() && seq.has_m());
+        let arrays = seq.to_arrays();
+        assert_eq!(arrays.xs, xs);
+        assert_eq!(arrays.ys, ys);
+        assert_eq!(arrays.zs.unwrap(), zs);
+        assert_eq!(arrays.ms.unwrap(), ms);
+        seq.copy_to_arrays(&mut ox, &mut oy, Some(&mut oz), Some(&mut om))
+            .unwrap();
+        assert_eq!(oz, zs);
+        assert_eq!(om, ms);
+        // Mismatched lengths & undersized output slices return Err
+        assert!(CoordinateSequence::from_arrays(&xs, &[1.0], None, None).is_err());
+        assert!(CoordinateSequence::from_arrays(&xs, &ys, Some(&[1.0]), None).is_err());
+        assert!(CoordinateSequence::from_arrays(&xs, &ys, None, Some(&[1.0])).is_err());
+        assert!(seq
+            .copy_to_arrays(&mut [0.0; 2], &mut oy, None, None)
+            .is_err());
+        assert!(seq
+            .copy_to_arrays(&mut ox, &mut oy, Some(&mut [0.0; 2]), None)
+            .is_err());
+
+        // SnappingDistance edge cases: NaN, ±inf, 0.0, -0.0, positive, negative
+        assert_eq!(
+            SnappingDistance::from_raw(-1.0).unwrap(),
+            SnappingDistance::Auto
+        );
+        assert_eq!(
+            SnappingDistance::from_raw(0.0).unwrap(),
+            SnappingDistance::Disabled
+        );
+        assert_eq!(
+            SnappingDistance::from_raw(-0.0).unwrap(),
+            SnappingDistance::Disabled
+        );
+        assert_eq!(
+            SnappingDistance::from_raw(0.5).unwrap(),
+            SnappingDistance::Distance(0.5)
+        );
+        assert!(SnappingDistance::from_raw(f64::NAN).is_err());
+        assert!(SnappingDistance::from_raw(f64::INFINITY).is_err());
+        assert!(SnappingDistance::from_raw(f64::NEG_INFINITY).is_err());
+        assert!(SnappingDistance::Distance(0.0).to_raw().is_err());
+        assert!(SnappingDistance::Distance(-1.0).to_raw().is_err());
+        assert!(SnappingDistance::Distance(f64::INFINITY).to_raw().is_err());
+        assert!(SnappingDistance::Distance(f64::NAN).to_raw().is_err());
+        assert_eq!(SnappingDistance::Distance(0.25).to_raw().unwrap(), 0.25);
+
+        // Validity / IsValidOptions (ESRI self-touching ring forming hole)
+        let self_touch = wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (5 0, 2 5, 8 5, 5 0))");
+        assert!(self_touch.validity().unwrap().is_valid());
+        let esri_ring = wkt("POLYGON ((0 0, 5 0, 3 4, 7 4, 5 0, 10 0, 10 10, 0 10, 0 0))");
+        assert!(!esri_ring.validity().unwrap().is_valid());
+        assert!(esri_ring
+            .validity_with_options(
+                IsValidOptions::new().with_allow_self_touching_ring_forming_hole(true)
+            )
+            .unwrap()
+            .is_valid());
+
+        // PrecisionOptions & distance_within edge cases (negative / NaN thresholds)
+        let a = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
+        let b = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
+        assert!(!a.distance_within(&b, -1.0));
+        assert!(!a.distance_within(&b, f64::NAN));
+        let reduced = wkt("LINESTRING (0 0, 0.01 0)")
+            .set_precision(1.0, PrecisionOptions::new().with_keep_collapsed(true))
+            .unwrap();
+        assert!(!reduced.is_empty());
+
+        // Fluent I/O & buffer builders
+        let bp = BufferParameters::new()
+            .with_quadrant_segments(4)
+            .with_end_cap_style(EndCapStyle::Flat);
+        assert_eq!(bp.quadrant_segments(), 4);
+        let wkt_str = WktWriter::new()
+            .with_rounding_precision(Some(1))
+            .with_trim(false)
+            .write(&Geometry::point(1.25, 3.75));
+        assert_eq!(wkt_str, "POINT (1.2 3.8)");
+        let gj_compact = a.to_geojson_pretty(None).unwrap();
+        assert!(!gj_compact.contains('\n'));
+        let gj_indented = a.to_geojson_pretty(Some(2)).unwrap();
+        assert!(gj_indented.contains('\n'));
     }
 }

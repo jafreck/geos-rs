@@ -24,13 +24,13 @@ pub const MAX_PARSE_DEPTH: usize = 100;
 /// Mirrors `geos::io::WKTReader`. Immutable during parsing (`&self`), free of global
 /// mutable state, and safe to share across threads.
 #[derive(Debug, Clone)]
-pub struct WKTReader {
+pub struct WktReader {
     geometry_factory: GeometryFactory,
     fix_structure: bool,
 }
 
-impl WKTReader {
-    /// Creates a `WKTReader` using the default [`GeometryFactory`] (floating precision, SRID 0).
+impl WktReader {
+    /// Creates a `WktReader` using the default [`GeometryFactory`] (floating precision, SRID 0).
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -39,7 +39,7 @@ impl WKTReader {
         }
     }
 
-    /// Creates a `WKTReader` using the supplied [`GeometryFactory`].
+    /// Creates a `WktReader` using the supplied [`GeometryFactory`].
     #[inline]
     pub const fn with_factory(geometry_factory: GeometryFactory) -> Self {
         Self {
@@ -52,6 +52,14 @@ impl WKTReader {
     #[inline]
     pub fn set_fix_structure(&mut self, do_fix_structure: bool) {
         self.fix_structure = do_fix_structure;
+    }
+
+    /// Builder-style setter enabling or disabling automatic structural repair.
+    #[inline]
+    #[must_use]
+    pub const fn with_fix_structure(mut self, do_fix_structure: bool) -> Self {
+        self.fix_structure = do_fix_structure;
+        self
     }
 
     /// Returns whether automatic structural repair is enabled.
@@ -86,7 +94,7 @@ impl WKTReader {
 
     /// Parses a parenthesized WKT coordinate list (or `EMPTY`) into a [`CoordinateSequence`].
     ///
-    /// Mirrors `WKTReader::readCoordinates`.
+    /// Mirrors `WktReader::readCoordinates`.
     pub fn read_coordinates(&self, well_known_text: &str) -> GeosResult<CoordinateSequence> {
         let mut tokenizer = StringTokenizer::new(well_known_text);
         let mut ordinate_flags = OrdinateSet::create_xy();
@@ -535,7 +543,7 @@ impl WKTReader {
 
         match tokenizer.peek_token() {
             Token::Number(_) => {
-                // Parse "MULTIPOINT (0 0, 1 1)" matching GEOS WKTReader.cpp
+                // Parse "MULTIPOINT (0 0, 1 1)" matching GEOS WktReader.cpp
                 let mut coords =
                     CoordinateSequence::with_zm(0, ordinate_flags.has_z(), ordinate_flags.has_m());
                 loop {
@@ -743,7 +751,7 @@ impl WKTReader {
     }
 }
 
-impl Default for WKTReader {
+impl Default for WktReader {
     #[inline]
     fn default() -> Self {
         Self::new()
@@ -757,7 +765,7 @@ mod tests {
 
     #[test]
     fn read_all_13_geometry_types_2d_and_empty() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         let cases = [
             ("POINT (1 2)", GeometryTypeId::Point, false),
@@ -845,7 +853,7 @@ mod tests {
 
     #[test]
     fn read_dimensions_z_m_zm_case_insensitive_and_old3d() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         // Explicit ISO space-separated tags
         let pz = reader.read("point z (1 2 3)").unwrap();
@@ -889,11 +897,11 @@ mod tests {
 
     #[test]
     fn read_fix_structure_closes_unclosed_rings() {
-        let strict = WKTReader::new();
+        let strict = WktReader::new();
         assert!(strict.read("LINEARRING (0 0, 1 0, 1 1)").is_err());
         assert!(strict.read("POLYGON ((0 0, 4 0, 4 4, 0 4))").is_err());
 
-        let mut fixer = WKTReader::new();
+        let mut fixer = WktReader::new();
         fixer.set_fix_structure(true);
         assert!(fixer.fix_structure());
 
@@ -912,7 +920,7 @@ mod tests {
     #[test]
     fn read_applies_factory_precision_model_and_srid() {
         let factory = GeometryFactory::with_precision_and_srid(PrecisionModel::fixed(10.0), 4326);
-        let reader = WKTReader::with_factory(factory);
+        let reader = WktReader::with_factory(factory);
         let g = reader.read("POINT Z (1.26 -1.25 9.999)").unwrap();
         assert_eq!(g.srid(), 4326);
         let pt = g.as_point().unwrap();
@@ -924,7 +932,7 @@ mod tests {
 
     #[test]
     fn read_coordinates_parses_sequence() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         let seq = reader.read_coordinates("(1 2, 3 4, 5 6)").unwrap();
         assert_eq!(seq.len(), 3);
         assert!(!seq.has_z() && !seq.has_m());
@@ -941,7 +949,7 @@ mod tests {
 
     #[test]
     fn read_rejects_nesting_depth_over_100() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         // Depth 100 (99 nested GEOMETRYCOLLECTION + 1 POINT = 100 calls) succeeds
         let mut ok_wkt = String::new();
@@ -970,7 +978,7 @@ mod tests {
 
     #[test]
     fn read_rejects_malformed_wkt_and_mixed_dimensions() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         let invalid = [
             "",
             "   ",
@@ -1010,7 +1018,7 @@ mod tests {
 
     #[test]
     fn read_curved_nested_and_unparenthesized_multipoint_variants() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
 
         // Explicit tags inside MULTICURVE, CURVEPOLYGON, MULTISURFACE
         let cp = reader

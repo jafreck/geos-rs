@@ -1852,13 +1852,13 @@ impl_into_geometry_variant! {
 
 impl fmt::Display for Geometry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&crate::io::WKTWriter::new().write(self))
+        f.write_str(&crate::io::WktWriter::new().write(self))
     }
 }
 
 impl fmt::Display for GeometryRef<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&crate::io::WKTWriter::new().write_ref(*self))
+        f.write_str(&crate::io::WktWriter::new().write_ref(*self))
     }
 }
 
@@ -1867,7 +1867,7 @@ macro_rules! impl_display_concrete_geom {
         $(
             impl fmt::Display for $ty {
                 fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                    f.write_str(&crate::io::WKTWriter::new().write_ref(self.as_geometry_ref()))
+                    f.write_str(&crate::io::WktWriter::new().write_ref(self.as_geometry_ref()))
                 }
             }
         )*
@@ -1895,7 +1895,7 @@ impl FromStr for Geometry {
 
     #[inline]
     fn from_str(s: &str) -> GeosResult<Self> {
-        crate::io::WKTReader::new().read(s)
+        crate::io::WktReader::new().read(s)
     }
 }
 

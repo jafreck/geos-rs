@@ -108,8 +108,8 @@ pub fn buffer_params_set_single_sided(params: &mut BufferParameters, single_side
 /// Computes the buffer of `g` at distance `width` using `quadrant_segments` per quarter-circle
 /// and round end caps/joins (`GEOSBuffer`), preserving `g.srid()`.
 pub fn buffer(g: &Geometry, width: f64, quadrant_segments: i32) -> GeosResult<Geometry> {
-    let params = BufferParameters::with_quadrant_segments(quadrant_segments);
-    buffer_with_params(g, &params, width)
+    let params = BufferParameters::new().with_quadrant_segments(quadrant_segments);
+    buffer_with_params(g, width, &params)
 }
 
 /// Computes the buffer of `g` at distance `width` using default [`BufferParameters`]
@@ -128,7 +128,7 @@ pub fn buffer_with_context(
     quadrant_segments: i32,
 ) -> GeosResult<Geometry> {
     let input = ctx.convert_to_line_if_needed(g)?;
-    let params = BufferParameters::with_quadrant_segments(quadrant_segments);
+    let params = BufferParameters::new().with_quadrant_segments(quadrant_segments);
     let res = BufferOp::buffer_op_with_params(&input, width, params)?;
     Ok(with_srid(res, g.srid()))
 }
@@ -144,7 +144,7 @@ pub fn buffer_with_style(
     mitre_limit: f64,
 ) -> GeosResult<Geometry> {
     let params = BufferParameters::with_params(quad_segs, end_cap_style, join_style, mitre_limit);
-    buffer_with_params(g, &params, width)
+    buffer_with_params(g, width, &params)
 }
 
 /// Computes the buffer of `g` using C-API integer style codes (`1..=3`) for `end_cap_style`
@@ -183,8 +183,8 @@ pub fn buffer_with_style_with_context(
 /// (`GEOSBufferWithParams`), preserving `g.srid()`.
 pub fn buffer_with_params(
     g: &Geometry,
-    params: &BufferParameters,
     width: f64,
+    params: &BufferParameters,
 ) -> GeosResult<Geometry> {
     let res = BufferOp::buffer_op_with_params(g, width, *params)?;
     Ok(with_srid(res, g.srid()))
@@ -195,8 +195,8 @@ pub fn buffer_with_params(
 pub fn buffer_with_params_with_context(
     ctx: &GeosContext,
     g: &Geometry,
-    params: &BufferParameters,
     width: f64,
+    params: &BufferParameters,
 ) -> GeosResult<Geometry> {
     let input = ctx.convert_to_line_if_needed(g)?;
     let res = BufferOp::buffer_op_with_params(&input, width, *params)?;
@@ -207,9 +207,9 @@ pub fn buffer_with_params_with_context(
 /// `buffermitredjoin`), preserving `g.srid()`.
 pub fn buffer_mitred_join(g: &Geometry, width: f64, quad_segs: i32) -> GeosResult<Geometry> {
     let mut params = BufferParameters::new();
-    params.set_join_style(JoinStyle::JoinMitre);
+    params.set_join_style(JoinStyle::Mitre);
     params.set_quadrant_segments(quad_segs);
-    buffer_with_params(g, &params, width)
+    buffer_with_params(g, width, &params)
 }
 
 // ============================================================================
@@ -235,7 +235,7 @@ pub fn single_sided_buffer(
         ));
     }
     let mut params = BufferParameters::new();
-    params.set_end_cap_style(EndCapStyle::CapFlat);
+    params.set_end_cap_style(EndCapStyle::Flat);
     params.set_quadrant_segments(quad_segs);
     params.set_join_style(join_style);
     params.set_mitre_limit(mitre_limit);
@@ -273,7 +273,7 @@ pub fn buffer_line_single_sided(
         ));
     }
     let mut params = BufferParameters::new();
-    params.set_join_style(JoinStyle::JoinRound);
+    params.set_join_style(JoinStyle::Round);
     params.set_quadrant_segments(quad_segs);
 
     let mut builder = BufferBuilder::new(params);
@@ -348,11 +348,11 @@ mod tests {
     use super::*;
     use crate::core::CurveToLineParams;
     use crate::geom::GeometryTypeId;
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
     use crate::valid::IsValidOp;
 
     fn wkt_srid(s: &str, srid: i32) -> Geometry {
-        let mut g = WKTReader::new().read(s).unwrap();
+        let mut g = WktReader::new().read(s).unwrap();
         g.set_srid(srid);
         g
     }
@@ -368,15 +368,8 @@ mod tests {
         assert!(b_pt.area() > 305.0 && b_pt.area() < 315.0);
 
         let line = wkt_srid("LINESTRING (0 0, 10 0)", 3857);
-        let b_flat = buffer_with_style(
-            &line,
-            2.0,
-            8,
-            EndCapStyle::CapFlat,
-            JoinStyle::JoinRound,
-            5.0,
-        )
-        .unwrap();
+        let b_flat =
+            buffer_with_style(&line, 2.0, 8, EndCapStyle::Flat, JoinStyle::Round, 5.0).unwrap();
         assert_eq!(b_flat.srid(), 3857);
         assert!((b_flat.area() - 40.0).abs() < 1e-6);
 
@@ -401,7 +394,7 @@ mod tests {
         buffer_params_set_quadrant_segments(&mut params, 8);
         buffer_params_set_single_sided(&mut params, true);
 
-        let ss_poly = buffer_with_params(&line, &params, 2.0).unwrap();
+        let ss_poly = buffer_with_params(&line, 2.0, &params).unwrap();
         assert_eq!(ss_poly.srid(), 3857);
         assert_eq!(ss_poly.geometry_type_id(), GeometryTypeId::Polygon);
         assert!((ss_poly.area() - 20.0).abs() < 1e-6);
@@ -430,13 +423,11 @@ mod tests {
         assert_eq!(ss_right.geometry_type_id(), GeometryTypeId::LineString);
         assert!(ss_right.length() > 21.0);
 
-        assert!(
-            single_sided_buffer(&l_shape, f64::NAN, 8, JoinStyle::JoinRound, 5.0, true).is_err()
-        );
+        assert!(single_sided_buffer(&l_shape, f64::NAN, 8, JoinStyle::Round, 5.0, true).is_err());
         assert!(single_sided_buffer_codes(&l_shape, 1.0, 8, 99, 5.0, true).is_err());
 
         // GEOSOffsetCurve (+1 left = inside L-corner length 18; -1 right = outside length > 21)
-        let oc_left = offset_curve(&l_shape, 1.0, 8, JoinStyle::JoinMitre, 5.0).unwrap();
+        let oc_left = offset_curve(&l_shape, 1.0, 8, JoinStyle::Mitre, 5.0).unwrap();
         assert_eq!(oc_left.srid(), 4326);
         assert_eq!(oc_left.geometry_type_id(), GeometryTypeId::LineString);
         assert!((oc_left.length() - 18.0).abs() < 1e-5);
@@ -448,7 +439,7 @@ mod tests {
         let oc_joined = offset_curve_joined(&l_shape, 1.0).unwrap();
         assert_eq!(oc_joined.srid(), 4326);
         assert!((oc_joined.length() - 18.0).abs() < 1e-5);
-        assert!(offset_curve(&l_shape, f64::NAN, 8, JoinStyle::JoinRound, 5.0).is_err());
+        assert!(offset_curve(&l_shape, f64::NAN, 8, JoinStyle::Round, 5.0).is_err());
 
         // Context linearization for curved inputs
         let arc = wkt_srid("CIRCULARSTRING (0 0, 1 1, 2 0)", 4326);
@@ -462,8 +453,7 @@ mod tests {
         assert!(IsValidOp::check_valid(&b_arc).unwrap());
         assert!(b_arc.area() > 3.0);
 
-        let oc_arc =
-            offset_curve_with_context(&ctx, &arc, 0.25, 8, JoinStyle::JoinRound, 5.0).unwrap();
+        let oc_arc = offset_curve_with_context(&ctx, &arc, 0.25, 8, JoinStyle::Round, 5.0).unwrap();
         assert_eq!(oc_arc.srid(), 4326);
         assert!(!oc_arc.is_empty());
     }

@@ -31,16 +31,16 @@ const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 /// - OOM-bomb count validation against remaining input buffer size, and
 /// - maximum nesting depth enforcement (`<= 100`).
 ///
-/// Unlike C++ `WKBReader`, parsing state is kept on the stack per call so a single
-/// [`WKBReader`] instance is reusable and `Send + Sync`.
+/// Unlike C++ `WkbReader`, parsing state is kept on the stack per call so a single
+/// [`WkbReader`] instance is reusable and `Send + Sync`.
 #[derive(Debug, Clone)]
-pub struct WKBReader {
+pub struct WkbReader {
     factory: GeometryFactory,
     fix_structure: bool,
 }
 
-impl WKBReader {
-    /// Creates a new `WKBReader` using the default [`GeometryFactory`].
+impl WkbReader {
+    /// Creates a new `WkbReader` using the default [`GeometryFactory`].
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -49,7 +49,7 @@ impl WKBReader {
         }
     }
 
-    /// Creates a new `WKBReader` using the supplied [`GeometryFactory`].
+    /// Creates a new `WkbReader` using the supplied [`GeometryFactory`].
     #[inline]
     pub const fn with_factory(factory: GeometryFactory) -> Self {
         Self {
@@ -71,7 +71,7 @@ impl WKBReader {
     }
 
     /// Configures whether unclosed polygon rings are automatically closed during parsing
-    /// (`WKBReader::setFixStructure`).
+    /// (`WkbReader::setFixStructure`).
     #[inline]
     pub fn set_fix_structure(&mut self, do_fix_structure: bool) {
         self.fix_structure = do_fix_structure;
@@ -79,6 +79,7 @@ impl WKBReader {
 
     /// Builder-style helper setting `fix_structure`.
     #[inline]
+    #[must_use]
     pub const fn with_fix_structure(mut self, do_fix_structure: bool) -> Self {
         self.fix_structure = do_fix_structure;
         self
@@ -103,7 +104,7 @@ impl WKBReader {
         self.read(&buf)
     }
 
-    /// Reads a [`Geometry`] from an ASCII hexadecimal WKB string (`WKBReader::readHEX`).
+    /// Reads a [`Geometry`] from an ASCII hexadecimal WKB string (`WkbReader::readHEX`).
     pub fn read_hex(&self, hex: &str) -> GeosResult<Geometry> {
         self.read_hex_bytes(hex.as_bytes())
     }
@@ -114,7 +115,7 @@ impl WKBReader {
         self.read(&bytes)
     }
 
-    /// Reads a [`Geometry`] from an ASCII hexadecimal [`Read`] stream (`WKBReader::readHEX`).
+    /// Reads a [`Geometry`] from an ASCII hexadecimal [`Read`] stream (`WkbReader::readHEX`).
     pub fn read_hex_stream<R: Read>(&self, reader: &mut R) -> GeosResult<Geometry> {
         let mut hex_buf = Vec::new();
         reader
@@ -123,7 +124,7 @@ impl WKBReader {
         self.read_hex_bytes(&hex_buf)
     }
 
-    /// Encodes a binary WKB slice as an uppercase hexadecimal string (`WKBReader::printHEX`).
+    /// Encodes a binary WKB slice as an uppercase hexadecimal string (`WkbReader::printHEX`).
     pub fn print_hex(bytes: &[u8]) -> String {
         let mut out = String::with_capacity(bytes.len().saturating_mul(2));
         for &b in bytes {
@@ -146,7 +147,7 @@ impl WKBReader {
     }
 
     /// Reads raw bytes from `input` and writes uppercase hexadecimal ASCII bytes to `out`
-    /// (`WKBReader::printHEX(std::istream&, std::ostream&)`).
+    /// (`WkbReader::printHEX(std::istream&, std::ostream&)`).
     pub fn print_hex_stream<R: Read, W: Write>(input: &mut R, out: &mut W) -> GeosResult<()> {
         let mut chunk = [0u8; 1024];
         loop {
@@ -162,7 +163,7 @@ impl WKBReader {
     }
 }
 
-impl Default for WKBReader {
+impl Default for WkbReader {
     #[inline]
     fn default() -> Self {
         Self::new()
@@ -208,7 +209,7 @@ struct WkbReadState<'a> {
 
 impl<'a> WkbReadState<'a> {
     /// Guards against OOM-bomb object counts by checking remaining buffer bytes
-    /// (`WKBReader::minMemSize`).
+    /// (`WkbReader::minMemSize`).
     fn min_mem_size(&self, geom_type: GeometryTypeId, size: u64) -> GeosResult<()> {
         const MIN_COORD_SIZE: u64 = 2 * 8;
         const MIN_PT_SIZE: u64 = (1 + 4) + MIN_COORD_SIZE;
@@ -573,7 +574,7 @@ mod tests {
 
     #[test]
     fn read_point_ndr_and_xdr_and_hex() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         for bo in [ByteOrder::NDR, ByteOrder::XDR] {
             let mut buf = Vec::new();
             buf.push(bo.as_u8());
@@ -591,7 +592,7 @@ mod tests {
             assert_eq!(pt.y().unwrap(), -2.25);
             assert_eq!(pt.srid(), 0);
 
-            let hex = WKBReader::print_hex(&buf);
+            let hex = WkbReader::print_hex(&buf);
             let g_hex = reader.read_hex(&hex).unwrap();
             assert!(g.equals_identical(&g_hex));
 
@@ -603,7 +604,7 @@ mod tests {
 
     #[test]
     fn read_point_iso_and_ewkb_zm_and_srid() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         // EWKB Point ZM with SRID 4326
         let mut ewkb = Vec::new();
@@ -667,7 +668,7 @@ mod tests {
 
     #[test]
     fn read_point_empty_preserves_dimensions() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         for (type_word, has_z, has_m) in [
             (wkb_constants::WKB_POINT, false, false),
             (
@@ -717,10 +718,10 @@ mod tests {
             push_f64(&mut buf, y, ByteOrder::NDR);
         }
 
-        let strict = WKBReader::new();
+        let strict = WkbReader::new();
         assert!(strict.read(&buf).is_err());
 
-        let mut fixer = WKBReader::new();
+        let mut fixer = WkbReader::new();
         fixer.set_fix_structure(true);
         let poly = fixer.read(&buf).unwrap();
         assert_eq!(poly.geometry_type_id(), GeometryTypeId::Polygon);
@@ -731,7 +732,7 @@ mod tests {
     #[test]
     fn precision_model_rounds_xy_only() {
         let factory = GeometryFactory::with_precision_model(PrecisionModel::fixed(10.0));
-        let reader = WKBReader::with_factory(factory);
+        let reader = WkbReader::with_factory(factory);
         let mut buf = Vec::new();
         buf.push(wkb_constants::WKB_NDR);
         push_u32(
@@ -752,7 +753,7 @@ mod tests {
 
     #[test]
     fn oom_bomb_counts_rejected_without_allocating() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         for geom_type in [
             wkb_constants::WKB_LINE_STRING,
             wkb_constants::WKB_POLYGON,
@@ -777,7 +778,7 @@ mod tests {
 
     #[test]
     fn nesting_depth_limit_100_allowed_101_rejected() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         let build_nested = |levels: usize| -> Vec<u8> {
             let mut buf = Vec::with_capacity(levels * 9);
             for i in 0..levels {
@@ -806,7 +807,7 @@ mod tests {
 
     #[test]
     fn malformed_inputs_return_parse_error() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         // Empty input
         assert!(reader.read(&[]).is_err());
@@ -846,7 +847,7 @@ mod tests {
         push_f64(&mut buf, 3.0, ByteOrder::NDR);
         push_f64(&mut buf, 4.0, ByteOrder::NDR);
 
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         let mut cursor = std::io::Cursor::new(&buf);
         let g = reader.read_stream(&mut cursor).unwrap();
         assert_eq!(g.as_point().unwrap().x().unwrap(), 3.0);
@@ -854,7 +855,7 @@ mod tests {
 
         let mut hex_out = Vec::new();
         let mut in_cursor = std::io::Cursor::new(&buf);
-        WKBReader::print_hex_stream(&mut in_cursor, &mut hex_out).unwrap();
+        WkbReader::print_hex_stream(&mut in_cursor, &mut hex_out).unwrap();
         let mut hex_cursor = std::io::Cursor::new(&hex_out);
         let g2 = reader.read_hex_stream(&mut hex_cursor).unwrap();
         assert!(g.equals_identical(&g2));
@@ -862,7 +863,7 @@ mod tests {
 
     #[test]
     fn mixed_byte_orders_in_nested_collection() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         // Outer MultiPoint in XDR, child 0 in NDR, child 1 in XDR
         let mut buf = Vec::new();
         buf.push(wkb_constants::WKB_XDR);
@@ -892,7 +893,7 @@ mod tests {
 
     #[test]
     fn mismatched_child_types_for_curved_and_multi_containers() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
 
         // Build a valid empty Polygon payload (9 bytes) + padding so min_mem_size passes
         let make_child_geom = |wkb_type: u32| -> Vec<u8> {
@@ -959,7 +960,7 @@ mod tests {
 
     #[test]
     fn truncated_buffers_never_panic() {
-        let reader = WKBReader::new();
+        let reader = WkbReader::new();
         // Valid 2D Point = 21 bytes; every prefix 0..21 must return Err cleanly
         let mut buf = Vec::new();
         buf.push(wkb_constants::WKB_NDR);

@@ -3,7 +3,7 @@
 
 use geos_rs::geom::Geometry;
 use geos_rs::io::json::{JsonNumber, JsonObject, JsonValue};
-use geos_rs::io::WKTWriter;
+use geos_rs::io::WktWriter;
 use geos_rs::valid::IsValidOp;
 
 use crate::protocol::{Request, Response};
@@ -118,11 +118,11 @@ pub fn should_normalize_output(op: &str, params: &JsonObject) -> bool {
     }
 }
 
-/// Builds a [`WKTWriter`] configured with the `geos-oracle-v1` canonical defaults:
+/// Builds a [`WktWriter`] configured with the `geos-oracle-v1` canonical defaults:
 /// `roundingPrecision = 16`, `trim = true`, `outputDim = 4`.
 #[allow(dead_code)] // Used by xmltester_ops and capi_ops modules.
-pub fn canonical_wkt_writer() -> WKTWriter {
-    let mut writer = WKTWriter::new();
+pub fn canonical_wkt_writer() -> WktWriter {
+    let mut writer = WktWriter::new();
     writer.set_rounding_precision(WKT_ROUNDING_PRECISION);
     writer.set_trim(true);
     let _ = writer.set_output_dimension(WKT_OUTPUT_DIMENSION);
@@ -184,7 +184,7 @@ pub fn geometry_response(req: &Request, geom: &Geometry) -> Response {
 mod tests {
     use geos_rs::core::CoordinateXY;
     use geos_rs::geom::GeometryFactory;
-    use geos_rs::io::WKTReader;
+    use geos_rs::io::WktReader;
 
     use super::*;
     use crate::protocol::parse_request_line;
@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn format_output_wkt_respects_normalization_and_dimensions() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         // LineString oriented backwards from canonical form
         let ls = reader.read("LINESTRING (2 2, 0 0)").unwrap();
         let empty = JsonObject::new();
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn check_output_valid_handles_valid_invalid_and_curved_geometries() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         let valid_poly = reader
             .read("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")
             .unwrap();
@@ -355,7 +355,7 @@ mod tests {
 
     #[test]
     fn geometry_response_attaches_output_valid_only_when_requested() {
-        let reader = WKTReader::new();
+        let reader = WktReader::new();
         let valid_poly = reader
             .read("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")
             .unwrap();

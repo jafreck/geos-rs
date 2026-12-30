@@ -88,6 +88,147 @@ pub fn make_valid_method_from_i32(method: i32) -> GeosResult<MakeValidMethod> {
 // Structured Result Types
 // ============================================================================
 
+/// Options controlling geometry validity checks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct IsValidOptions {
+    /// When `true`, self-touching polygon rings forming holes (ESRI SDE validity model)
+    /// are accepted as valid (`GEOSVALID_ALLOW_SELFTOUCHING_RING_FORMING_HOLE`).
+    pub allow_self_touching_ring_forming_hole: bool,
+}
+
+impl IsValidOptions {
+    /// Creates default OGC SFS validity options (`allow_self_touching_ring_forming_hole = false`).
+    #[inline]
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            allow_self_touching_ring_forming_hole: false,
+        }
+    }
+
+    /// Builder-style setter for `allow_self_touching_ring_forming_hole`.
+    #[inline]
+    #[must_use]
+    pub const fn with_allow_self_touching_ring_forming_hole(mut self, allow: bool) -> Self {
+        self.allow_self_touching_ring_forming_hole = allow;
+        self
+    }
+}
+
+/// Idiomatic validity result making invalid/valid states mutually exclusive.
+#[derive(Debug, Clone)]
+pub enum Validity {
+    /// The geometry is topologically valid.
+    Valid,
+    /// The geometry is invalid with a human-readable `reason` and optional witness `location`.
+    Invalid {
+        /// Validation error message without coordinates.
+        reason: String,
+        /// Witness [`Point`] at the error location, if available.
+        location: Option<Point>,
+    },
+}
+
+impl Validity {
+    /// Returns `true` if `self` is [`Validity::Valid`].
+    #[inline]
+    #[must_use]
+    pub const fn is_valid(&self) -> bool {
+        matches!(self, Self::Valid)
+    }
+
+    /// Returns the validation error reason if invalid, or `None` if valid.
+    #[inline]
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        match self {
+            Self::Valid => None,
+            Self::Invalid { reason, .. } => Some(reason.as_str()),
+        }
+    }
+
+    /// Returns the witness error [`Point`] if invalid, or `None` if valid.
+    #[inline]
+    #[must_use]
+    pub const fn location(&self) -> Option<&Point> {
+        match self {
+            Self::Valid => None,
+            Self::Invalid { location, .. } => location.as_ref(),
+        }
+    }
+}
+
+/// Idiomatic simplicity result making simple/non-simple states mutually exclusive.
+#[derive(Debug, Clone)]
+pub enum Simplicity {
+    /// The geometry is simple.
+    Simple,
+    /// The geometry is not simple, with optional witness `Point` or `MultiPoint` location(s).
+    NonSimple {
+        /// Witness `Point` (single location) or `MultiPoint` (all locations), if available.
+        location: Option<Geometry>,
+    },
+}
+
+impl Simplicity {
+    /// Returns `true` if `self` is [`Simplicity::Simple`].
+    #[inline]
+    #[must_use]
+    pub const fn is_simple(&self) -> bool {
+        matches!(self, Self::Simple)
+    }
+
+    /// Returns the witness non-simple location geometry, or `None` if simple.
+    #[inline]
+    #[must_use]
+    pub const fn location(&self) -> Option<&Geometry> {
+        match self {
+            Self::Simple => None,
+            Self::NonSimple { location } => location.as_ref(),
+        }
+    }
+}
+
+/// Typed options for [`Geometry::concave_hull_of_polygons`], replacing adjacent booleans.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConcaveHullOfPolygonsOptions {
+    /// Edge length ratio in `[0.0, 1.0]`.
+    pub length_ratio: f64,
+    /// When `true`, constrain the hull tightly around the input polygons.
+    pub tight: bool,
+    /// When `true`, allow holes inside the resulting hull.
+    pub allow_holes: bool,
+}
+
+impl ConcaveHullOfPolygonsOptions {
+    /// Creates options with the given `length_ratio` (`tight = false`, `allow_holes = false`).
+    #[inline]
+    #[must_use]
+    pub const fn new(length_ratio: f64) -> Self {
+        Self {
+            length_ratio,
+            tight: false,
+            allow_holes: false,
+        }
+    }
+
+    /// Builder-style setter for `tight`.
+    #[inline]
+    #[must_use]
+    pub const fn with_tight(mut self, tight: bool) -> Self {
+        self.tight = tight;
+        self
+    }
+
+    /// Builder-style setter for `allow_holes`.
+    #[inline]
+    #[must_use]
+    pub const fn with_allow_holes(mut self, allow_holes: bool) -> Self {
+        self.allow_holes = allow_holes;
+        self
+    }
+}
+
 /// Detailed geometry validity result matching `GEOSisValidDetail_r`.
 #[derive(Debug, Clone)]
 pub struct ValidDetail {
@@ -242,6 +383,23 @@ pub fn is_valid_reason(geom: &Geometry) -> GeosResult<String> {
 pub fn is_valid_reason_with_context(ctx: &GeosContext, geom: &Geometry) -> GeosResult<String> {
     let input = ctx.convert_to_line_if_needed(geom)?;
     is_valid_reason(&input)
+}
+
+/// Validates `geom` and returns an idiomatic [`Validity`] enum.
+pub fn validity_with_options(geom: &Geometry, options: IsValidOptions) -> GeosResult<Validity> {
+    let mut ivo = IsValidOp::from_geometry(geom)
+        .with_self_touching_ring_forming_hole_valid(options.allow_self_touching_ring_forming_hole);
+    if let Some(err) = ivo.validation_error()? {
+        let factory = geom.factory();
+        let coord = *err.coordinate();
+        let location = (!coord.is_null()).then(|| factory.create_point_xy(coord));
+        Ok(Validity::Invalid {
+            reason: err.message().to_owned(),
+            location,
+        })
+    } else {
+        Ok(Validity::Valid)
+    }
 }
 
 /// Validates `geom` and returns structured [`ValidDetail`] (`GEOSisValidDetail_r`).
@@ -757,10 +915,10 @@ mod tests {
     use super::*;
     use crate::core::{CoordinateSequence, CurveToLineParams};
     use crate::geom::{GeometryFactory, GeometryTypeId};
-    use crate::io::WKTReader;
+    use crate::io::WktReader;
 
     fn read_wkt(wkt: &str) -> Geometry {
-        WKTReader::new().read(wkt).unwrap()
+        WktReader::new().read(wkt).unwrap()
     }
 
     #[test]

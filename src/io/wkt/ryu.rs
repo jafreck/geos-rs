@@ -2,7 +2,7 @@
 //!
 //! Ports GEOS 3.15.1's `geos_d2sfixed_buffered_n` and `geos_d2sexp_buffered_n`
 //! (derived from Ulf Adams's Ryu, Copyright 2018 Ulf Adams, incorporated under
-//! the Boost Software License 1.0 — see `NOTICE`) so `WKTWriter` formats
+//! the Boost Software License 1.0 — see `NOTICE`) so `WktWriter` formats
 //! trimmed coordinates directly into a stack buffer with zero heap allocations.
 
 use super::ryu_tables::{
@@ -599,7 +599,7 @@ pub(super) fn format_trimmed_exp_buf(d: f64, precision: u32, buf: &mut [u8; 32])
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::io::wkt::WKTWriter;
+    use crate::io::wkt::WktWriter;
 
     #[test]
     fn ryu_roundtrip_and_edge_cases() {
@@ -631,7 +631,7 @@ mod tests {
             -std::f64::consts::E,
         ];
         for v in values {
-            let s = WKTWriter::write_trimmed_number(v, 16);
+            let s = WktWriter::write_trimmed_number(v, 16);
             let parsed: f64 = s
                 .parse()
                 .unwrap_or_else(|e| panic!("failed {v:?} -> {s}: {e}"));
@@ -647,17 +647,17 @@ mod tests {
         }
 
         // Exact rounding and carry cases
-        assert_eq!(WKTWriter::write_trimmed_number(9.999e20, 2), "1e+21");
-        assert_eq!(WKTWriter::write_trimmed_number(-9.999e20, 2), "-1e+21");
-        assert_eq!(WKTWriter::write_trimmed_number(0.006, 2), "0.006");
-        assert_eq!(WKTWriter::write_trimmed_number(0.006, 4), "0.006");
-        assert_eq!(WKTWriter::write_trimmed_number(1.005, 2), "1");
-        assert_eq!(WKTWriter::write_trimmed_number(1.015, 2), "1.02");
-        assert_eq!(WKTWriter::write_trimmed_number(1.025, 2), "1.02");
-        assert_eq!(WKTWriter::write_trimmed_number(0.4, 0), "0.4");
-        assert_eq!(WKTWriter::write_trimmed_number(1.5, 0), "2");
-        assert_eq!(WKTWriter::write_trimmed_number(2.5, 0), "2");
-        assert_eq!(WKTWriter::write_trimmed_number(-0.00001, 2), "-1e-5");
+        assert_eq!(WktWriter::write_trimmed_number(9.999e20, 2), "1e+21");
+        assert_eq!(WktWriter::write_trimmed_number(-9.999e20, 2), "-1e+21");
+        assert_eq!(WktWriter::write_trimmed_number(0.006, 2), "0.006");
+        assert_eq!(WktWriter::write_trimmed_number(0.006, 4), "0.006");
+        assert_eq!(WktWriter::write_trimmed_number(1.005, 2), "1");
+        assert_eq!(WktWriter::write_trimmed_number(1.015, 2), "1.02");
+        assert_eq!(WktWriter::write_trimmed_number(1.025, 2), "1.02");
+        assert_eq!(WktWriter::write_trimmed_number(0.4, 0), "0.4");
+        assert_eq!(WktWriter::write_trimmed_number(1.5, 0), "2");
+        assert_eq!(WktWriter::write_trimmed_number(2.5, 0), "2");
+        assert_eq!(WktWriter::write_trimmed_number(-0.00001, 2), "-1e-5");
     }
 
     #[test]

@@ -1,6 +1,6 @@
-//! Density-Based Spatial Clustering of Applications with Noise (`DBSCANClusterFinder`)
-//! matching GEOS 3.15.1 (`include/geos/operation/cluster/DBSCANClusterFinder.h` and
-//! `src/operation/cluster/DBSCANClusterFinder.cpp`).
+//! Density-Based Spatial Clustering of Applications with Noise (`DbscanClusterFinder`)
+//! matching GEOS 3.15.1 (`include/geos/operation/cluster/DbscanClusterFinder.h` and
+//! `src/operation/cluster/DbscanClusterFinder.cpp`).
 
 use crate::core::{Envelope, GeosError, GeosResult};
 use crate::geom::GeometryRef;
@@ -23,13 +23,13 @@ use crate::ops::cluster::union_find::{Clusters, UnionFind};
 /// [`PreparedGeometry`] (with a zero-allocation fast path for `Point`-to-`Point` pairs),
 /// scaling cleanly to 1,500+ points.
 #[derive(Debug, Clone, Copy)]
-pub struct DBSCANClusterFinder {
+pub struct DbscanClusterFinder {
     eps: f64,
     min_points: usize,
 }
 
-impl DBSCANClusterFinder {
-    /// Creates a new `DBSCANClusterFinder` with neighborhood radius `eps` and density
+impl DbscanClusterFinder {
+    /// Creates a new `DbscanClusterFinder` with neighborhood radius `eps` and density
     /// threshold `min_points`.
     #[inline]
     pub const fn new(eps: f64, min_points: usize) -> Self {
@@ -69,7 +69,7 @@ fn union_if_available(
     }
 }
 
-impl AbstractClusterFinder for DBSCANClusterFinder {
+impl AbstractClusterFinder for DbscanClusterFinder {
     #[inline]
     fn query_envelope(&self, a: GeometryRef<'_>) -> Envelope {
         let mut env = *a.envelope_internal();
@@ -79,7 +79,7 @@ impl AbstractClusterFinder for DBSCANClusterFinder {
 
     fn should_join(&self, _a: GeometryRef<'_>, _b: GeometryRef<'_>) -> GeosResult<bool> {
         Err(GeosError::unsupported_operation(
-            "DBSCANClusterFinder does not support pairwise should_join; use cluster/process instead",
+            "DbscanClusterFinder does not support pairwise should_join; use cluster/process instead",
         ))
     }
 
@@ -207,7 +207,7 @@ mod tests {
             ],
         );
 
-        let finder = DBSCANClusterFinder::new(1.5, 3);
+        let finder = DbscanClusterFinder::new(1.5, 3);
         let clusters = finder.cluster_geometry(&mp).unwrap();
         assert_eq!(clusters.num_clusters(), 1);
         assert_eq!(clusters.cluster_slice(0), &[0, 1, 2, 3]);
@@ -239,7 +239,7 @@ mod tests {
             ],
         );
 
-        let finder = DBSCANClusterFinder::new(1.0, 4);
+        let finder = DbscanClusterFinder::new(1.0, 4);
         let clusters = finder.cluster_geometry(&mp).unwrap();
         assert_eq!(clusters.num_clusters(), 2);
         let ids = clusters.cluster_ids();
@@ -264,20 +264,20 @@ mod tests {
         let gc: Geometry = gf.create_geometry_collection(vec![p0, p1, empty_pt]).into();
 
         // min_points = 1: all inputs (including empty) are in clusters
-        let c1 = DBSCANClusterFinder::new(1.0, 1)
+        let c1 = DbscanClusterFinder::new(1.0, 1)
             .cluster_geometry(&gc)
             .unwrap();
         assert_eq!(c1.num_clusters(), 3);
         assert_eq!(c1.cluster_ids(), vec![0, 1, 2]);
 
         // min_points = 0: same behavior for isolated inputs
-        let c0 = DBSCANClusterFinder::new(1.0, 0)
+        let c0 = DbscanClusterFinder::new(1.0, 0)
             .cluster_geometry(&gc)
             .unwrap();
         assert_eq!(c0.num_clusters(), 3);
 
         // min_points = 2: isolated points and empty point are all noise
-        let c2 = DBSCANClusterFinder::new(1.0, 2)
+        let c2 = DbscanClusterFinder::new(1.0, 2)
             .cluster_geometry(&gc)
             .unwrap();
         assert_eq!(c2.num_clusters(), 0);
@@ -317,7 +317,7 @@ mod tests {
         let mixed: Geometry = gf
             .create_geometry_collection(vec![sq1, sq2, far_line])
             .into();
-        let c_poly = DBSCANClusterFinder::new(0.5, 2)
+        let c_poly = DbscanClusterFinder::new(0.5, 2)
             .cluster_geometry(&mixed)
             .unwrap();
         assert_eq!(c_poly.num_clusters(), 1);
@@ -325,7 +325,7 @@ mod tests {
         assert_eq!(c_poly.cluster_ids(), vec![0, 0, CLUSTER_NONE]);
 
         // cluster_to_vector drops noise elements
-        let vec_clusters = DBSCANClusterFinder::new(0.5, 2)
+        let vec_clusters = DbscanClusterFinder::new(0.5, 2)
             .cluster_to_vector(&mixed)
             .unwrap();
         assert_eq!(vec_clusters.len(), 1);
@@ -351,7 +351,7 @@ mod tests {
         }
         let mp: Geometry = gf.create_multi_point(pts).into();
 
-        let finder = DBSCANClusterFinder::new(0.75, 4);
+        let finder = DbscanClusterFinder::new(0.75, 4);
         let baseline = finder.cluster_geometry(&mp).unwrap();
         assert_eq!(baseline.num_clusters(), 15);
         for cluster in baseline.iter() {
@@ -380,7 +380,7 @@ mod tests {
 
         // Coincident points with eps = 0.0, min_points = 2
         let coincident = points_geom(&gf, &[(1.0, 1.0), (1.0, 1.0), (5.0, 5.0)]);
-        let c_zero = DBSCANClusterFinder::new(0.0, 2)
+        let c_zero = DbscanClusterFinder::new(0.0, 2)
             .cluster_geometry(&coincident)
             .unwrap();
         assert_eq!(c_zero.num_clusters(), 1);
@@ -388,18 +388,18 @@ mod tests {
         assert_eq!(c_zero.cluster_ids(), vec![0, 0, CLUSTER_NONE]);
 
         // Negative or NaN eps with min_points >= 2 yields 0 clusters
-        let c_neg = DBSCANClusterFinder::new(-1.0, 2)
+        let c_neg = DbscanClusterFinder::new(-1.0, 2)
             .cluster_geometry(&coincident)
             .unwrap();
         assert_eq!(c_neg.num_clusters(), 0);
-        let c_nan = DBSCANClusterFinder::new(f64::NAN, 2)
+        let c_nan = DbscanClusterFinder::new(f64::NAN, 2)
             .cluster_geometry(&coincident)
             .unwrap();
         assert_eq!(c_nan.num_clusters(), 0);
 
         // Pairwise should_join is unsupported and returns Err without panicking
         let p0: Geometry = gf.create_point_xy(CoordinateXY::new(0.0, 0.0)).into();
-        let finder = DBSCANClusterFinder::new(1.0, 2);
+        let finder = DbscanClusterFinder::new(1.0, 2);
         assert!(finder.should_join(p0.as_ref(), p0.as_ref()).is_err());
 
         // Curved geometries return Err cleanly

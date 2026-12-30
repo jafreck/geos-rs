@@ -2,15 +2,15 @@
 //!
 //! Provides zero-dependency, 100% safe-Rust, wasm32-compatible readers, writers, and stream
 //! codecs matching GEOS 3.15.1 semantics:
-//! - Well-Known Text ([`WKTReader`], [`WKTWriter`], [`WKTStreamReader`]) with ISO/Old3D
+//! - Well-Known Text ([`WktReader`], [`WktWriter`], [`WktStreamReader`]) with ISO/Old3D
 //!   dimensions, `rounding_precision`, `trim`, `output_dimension`, `fix_structure`, and
 //!   nesting depth limit `<= 100`.
-//! - Well-Known Binary and HEXWKB ([`WKBReader`], [`WKBWriter`], [`WKBStreamReader`]) with
+//! - Well-Known Binary and HEXWKB ([`WkbReader`], [`WkbWriter`], [`WkbStreamReader`]) with
 //!   NDR/XDR byte orders, ISO/Extended flavors, SRID support, `fix_structure`, canonical quiet
 //!   NaN (`0x7ff8000000000000`) for `POINT EMPTY`, OOM-bomb count checks, and nesting depth
 //!   limit `<= 100`.
-//! - GeoJSON ([`GeoJSONReader`], [`GeoJSONWriter`], [`GeoJSONFeature`],
-//!   [`GeoJSONFeatureCollection`], [`GeoJSONValue`]) backed by a strict iterative RFC 8259
+//! - GeoJSON ([`GeoJsonReader`], [`GeoJsonWriter`], [`GeoJsonFeature`],
+//!   [`GeoJsonFeatureCollection`], [`GeoJsonValue`]) backed by a strict iterative RFC 8259
 //!   JSON parser/serializer enforcing nesting depth `<= 500`.
 
 #![forbid(unsafe_code)]
@@ -29,19 +29,16 @@ pub use byte_order::{
     WkbType, WKB_QUIET_NAN_BITS,
 };
 pub use geojson::{
-    GeoJSONFeature, GeoJSONFeatureCollection, GeoJSONReader, GeoJSONType, GeoJSONValue,
-    GeoJSONWriter, MAX_PARSE_DEPTH as MAX_GEOJSON_PARSE_DEPTH,
+    GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue,
+    GeoJsonWriter, MAX_PARSE_DEPTH as MAX_GEOJSON_PARSE_DEPTH,
 };
 pub use json::{
     parse_json, parse_json_with_max_depth, JsonNumber, JsonObject, JsonValue, MAX_JSON_DEPTH,
 };
 pub use ordinates::{CheckOrdinatesFilter, OrdinateSet};
 pub use tokenizer::{StringTokenizer, Token, TokenType};
-pub use wkb::{
-    WKBReader, WKBStreamReader, WKBWriter, WkbReader, WkbStreamReader, WkbWriter,
-    MAX_PARSE_DEPTH as MAX_WKB_PARSE_DEPTH,
-};
-pub use wkt::{WKTReader, WKTStreamReader, WKTWriter, MAX_PARSE_DEPTH as MAX_WKT_PARSE_DEPTH};
+pub use wkb::{WkbReader, WkbStreamReader, WkbWriter, MAX_PARSE_DEPTH as MAX_WKB_PARSE_DEPTH};
+pub use wkt::{WktReader, WktStreamReader, WktWriter, MAX_PARSE_DEPTH as MAX_WKT_PARSE_DEPTH};
 pub use writer::Writer;
 
 #[cfg(test)]
@@ -58,19 +55,19 @@ mod tests {
 
     #[test]
     fn codec_types_are_send_and_sync_and_deterministic_across_threads() {
-        assert_send_sync::<WKTReader>();
-        assert_send_sync::<WKTWriter>();
-        assert_send_sync::<WKBReader>();
-        assert_send_sync::<WKBWriter>();
-        assert_send_sync::<GeoJSONReader>();
-        assert_send_sync::<GeoJSONWriter>();
+        assert_send_sync::<WktReader>();
+        assert_send_sync::<WktWriter>();
+        assert_send_sync::<WkbReader>();
+        assert_send_sync::<WkbWriter>();
+        assert_send_sync::<GeoJsonReader>();
+        assert_send_sync::<GeoJsonWriter>();
 
-        let wkt_reader = WKTReader::new();
-        let wkt_writer = WKTWriter::new();
-        let wkb_reader = WKBReader::new();
-        let wkb_writer = WKBWriter::new();
-        let gj_reader = GeoJSONReader::new();
-        let gj_writer = GeoJSONWriter::new();
+        let wkt_reader = WktReader::new();
+        let wkt_writer = WktWriter::new();
+        let wkb_reader = WkbReader::new();
+        let wkb_writer = WkbWriter::new();
+        let gj_reader = GeoJsonReader::new();
+        let gj_writer = GeoJsonWriter::new();
 
         let sample = "GEOMETRYCOLLECTION (POINT Z (1 2 3), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2)), MULTILINESTRING ((0 0, 1 1), (2 2, 3 3)))";
         let baseline_geom = wkt_reader.read(sample).unwrap();
@@ -104,9 +101,9 @@ mod tests {
 
     #[test]
     fn all_13_geometry_types_cross_codec_roundtrip_2d_z_m_zm_and_empty() {
-        let wkt_reader = WKTReader::new();
-        let wkt_writer = WKTWriter::new();
-        let wkb_reader = WKBReader::new();
+        let wkt_reader = WktReader::new();
+        let wkt_writer = WktWriter::new();
+        let wkb_reader = WkbReader::new();
 
         let cases: &[(&str, GeometryTypeId, bool)] = &[
             // 2D non-empty across all 13 geometry types
@@ -242,7 +239,7 @@ mod tests {
         for &(wkt, expected_type, is_linear_ring) in cases {
             let geom = wkt_reader
                 .read(wkt)
-                .unwrap_or_else(|e| panic!("WKTReader failed on `{wkt}`: {e}"));
+                .unwrap_or_else(|e| panic!("WktReader failed on `{wkt}`: {e}"));
             assert_eq!(geom.geometry_type_id(), expected_type);
 
             // WKT roundtrip
@@ -257,10 +254,10 @@ mod tests {
 
             // WKB and HEXWKB roundtrip across all byte orders and flavors
             for &(order, flavor) in &configs {
-                let writer = WKBWriter::with_options(4, order, false, flavor).unwrap();
+                let writer = WkbWriter::with_options(4, order, false, flavor).unwrap();
                 let bytes = writer.write(&geom).unwrap();
                 let hex = writer.write_hex(&geom).unwrap();
-                assert_eq!(hex, WKBReader::print_hex(&bytes));
+                assert_eq!(hex, WkbReader::print_hex(&bytes));
 
                 let from_bin = wkb_reader.read(&bytes).unwrap_or_else(|e| {
                     panic!("WKB read failed for `{wkt}` ({order:?}/{flavor:?}): {e}")
@@ -287,8 +284,8 @@ mod tests {
 
     #[test]
     fn point_empty_wkb_writes_exact_quiet_nan_bits_in_all_dimensions_and_byte_orders() {
-        let wkt_reader = WKTReader::new();
-        let wkb_reader = WKBReader::new();
+        let wkt_reader = WktReader::new();
+        let wkb_reader = WkbReader::new();
 
         for (wkt, expected_dims) in [
             ("POINT EMPTY", 2usize),
@@ -299,7 +296,7 @@ mod tests {
             let geom = wkt_reader.read(wkt).unwrap();
             for order in [ByteOrder::LittleEndian, ByteOrder::BigEndian] {
                 for flavor in [WkbFlavor::Extended, WkbFlavor::Iso] {
-                    let writer = WKBWriter::with_options(4, order, false, flavor).unwrap();
+                    let writer = WkbWriter::with_options(4, order, false, flavor).unwrap();
                     let bytes = writer.write(&geom).unwrap();
                     assert_eq!(bytes.len(), 1 + 4 + expected_dims * 8);
 
@@ -327,10 +324,10 @@ mod tests {
 
     #[test]
     fn geojson_cross_codec_roundtrip_features_indent_and_curved_rejection() {
-        let wkt_reader = WKTReader::new();
-        let wkt_writer = WKTWriter::new();
-        let gj_reader = GeoJSONReader::new();
-        let gj_writer = GeoJSONWriter::new();
+        let wkt_reader = WktReader::new();
+        let wkt_writer = WktWriter::new();
+        let gj_reader = GeoJsonReader::new();
+        let gj_writer = GeoJsonWriter::new();
 
         let standard_wkts = [
             "POINT (1.5 -2.5)",
@@ -355,7 +352,7 @@ mod tests {
             let geom = wkt_reader.read(wkt).unwrap();
             for indent in [-1, 0, 2] {
                 let json = gj_writer
-                    .write_formatted(&geom, GeoJSONType::Geometry, indent)
+                    .write_formatted(&geom, GeoJsonType::Geometry, indent)
                     .unwrap();
                 if indent >= 0 {
                     assert!(json.contains('\n'));
@@ -373,13 +370,13 @@ mod tests {
 
             // Feature and FeatureCollection wrappers
             let feature_json = gj_writer
-                .write_with_type(&geom, GeoJSONType::Feature)
+                .write_with_type(&geom, GeoJsonType::Feature)
                 .unwrap();
             let from_feature = gj_reader.read(&feature_json).unwrap();
             assert!(geom.equals_identical(&from_feature));
 
             let fc_json = gj_writer
-                .write_with_type(&geom, GeoJSONType::FeatureCollection)
+                .write_with_type(&geom, GeoJsonType::FeatureCollection)
                 .unwrap();
             let from_fc = gj_reader.read(&fc_json).unwrap();
             assert_eq!(
@@ -394,21 +391,21 @@ mod tests {
         let mut props = BTreeMap::new();
         props.insert(
             "name".to_owned(),
-            GeoJSONValue::String("parcel-1".to_owned()),
+            GeoJsonValue::String("parcel-1".to_owned()),
         );
-        props.insert("area".to_owned(), GeoJSONValue::Number(42.5));
-        props.insert("active".to_owned(), GeoJSONValue::Boolean(true));
-        props.insert("note".to_owned(), GeoJSONValue::Null);
+        props.insert("area".to_owned(), GeoJsonValue::Number(42.5));
+        props.insert("active".to_owned(), GeoJsonValue::Boolean(true));
+        props.insert("note".to_owned(), GeoJsonValue::Null);
         props.insert(
             "tags".to_owned(),
-            GeoJSONValue::Array(vec![
-                GeoJSONValue::String("a".to_owned()),
-                GeoJSONValue::Number(7.0),
+            GeoJsonValue::Array(vec![
+                GeoJsonValue::String("a".to_owned()),
+                GeoJsonValue::Number(7.0),
             ]),
         );
 
         let pt = wkt_reader.read("POINT Z (10 20 30)").unwrap();
-        let fc = GeoJSONFeatureCollection::new(vec![GeoJSONFeature::with_id(
+        let fc = GeoJsonFeatureCollection::new(vec![GeoJsonFeature::with_id(
             pt.clone(),
             props.clone(),
             "feat-42",
@@ -424,13 +421,13 @@ mod tests {
         assert!(parsed_fc.features()[0].geometry().equals_identical(&pt));
 
         // Output dimension 2 drops Z
-        let mut gj_writer_2d = GeoJSONWriter::new();
+        let mut gj_writer_2d = GeoJsonWriter::new();
         gj_writer_2d.set_output_dimension(2).unwrap();
         assert!(gj_writer_2d.set_output_dimension(4).is_err());
         let pt_2d_json = gj_writer_2d.write(&pt).unwrap();
         assert_eq!(pt_2d_json, r#"{"type":"Point","coordinates":[10.0,20.0]}"#);
 
-        // Curved geometries are rejected cleanly by GeoJSONWriter
+        // Curved geometries are rejected cleanly by GeoJsonWriter
         for curved_wkt in [
             "CIRCULARSTRING (0 0, 1 1, 2 0)",
             "COMPOUNDCURVE ((0 0, 1 0), CIRCULARSTRING (1 0, 2 1, 3 0))",
@@ -441,7 +438,7 @@ mod tests {
             let g = wkt_reader.read(curved_wkt).unwrap();
             assert!(
                 gj_writer.write(&g).is_err(),
-                "GeoJSONWriter must reject curved geometry `{curved_wkt}`"
+                "GeoJsonWriter must reject curved geometry `{curved_wkt}`"
             );
         }
     }
@@ -451,8 +448,8 @@ mod tests {
         // FIXED precision model (scale = 10 -> 1 decimal place) rounds X/Y only, preserving Z/M
         let fixed_factory =
             GeometryFactory::with_precision_and_srid(PrecisionModel::fixed(10.0), 4326);
-        let wkt_reader = WKTReader::with_factory(fixed_factory);
-        let wkb_reader = WKBReader::with_factory(fixed_factory);
+        let wkt_reader = WktReader::with_factory(fixed_factory);
+        let wkb_reader = WkbReader::with_factory(fixed_factory);
 
         let g_wkt = wkt_reader.read("POINT ZM (1.26 3.74 5.555 9.999)").unwrap();
         assert_eq!(g_wkt.srid(), 4326);
@@ -462,18 +459,18 @@ mod tests {
         assert_eq!(c.z, 5.555);
         assert_eq!(c.m, 9.999);
 
-        // WKBReader with the same fixed PrecisionModel produces identical rounding on XY only
-        let full_geom = WKTReader::new()
+        // WkbReader with the same fixed PrecisionModel produces identical rounding on XY only
+        let full_geom = WktReader::new()
             .read("POINT ZM (1.26 3.74 5.555 9.999)")
             .unwrap();
-        let raw_wkb = WKBWriter::new().write(&full_geom).unwrap();
+        let raw_wkb = WkbWriter::new().write(&full_geom).unwrap();
         let g_wkb = wkb_reader.read(&raw_wkb).unwrap();
         assert!(g_wkt.equals_identical(&g_wkb));
 
         // FLOATING_SINGLE precision model rounds XY to f32 precision
         let single_factory =
             GeometryFactory::with_precision_model(PrecisionModel::floating_single());
-        let single_reader = WKTReader::with_factory(single_factory);
+        let single_reader = WktReader::with_factory(single_factory);
         let g_single = single_reader
             .read("POINT (1.123456789012345 2.987654321098765)")
             .unwrap();
@@ -481,27 +478,27 @@ mod tests {
         assert_eq!(cs.x, (1.123456789012345_f64 as f32) as f64);
         assert_eq!(cs.y, (2.987654321098765_f64 as f32) as f64);
 
-        // WKTWriter precision, trim, old3d, outputDim, and -0.0 normalization
-        let mut wkt_writer = WKTWriter::new();
+        // WktWriter precision, trim, old3d, outputDim, and -0.0 normalization
+        let mut wkt_writer = WktWriter::new();
         wkt_writer.set_rounding_precision(2);
         wkt_writer.set_trim(false);
-        let pt_neg_zero = WKTReader::new().read("POINT (-0.0 1.5)").unwrap();
+        let pt_neg_zero = WktReader::new().read("POINT (-0.0 1.5)").unwrap();
         assert_eq!(wkt_writer.write(&pt_neg_zero), "POINT (0.00 1.50)");
 
         wkt_writer.set_trim(true);
         assert_eq!(wkt_writer.write(&pt_neg_zero), "POINT (0 1.5)");
 
         // Old3D vs ISO tags
-        let pt_z = WKTReader::new().read("POINT Z (1 2 3)").unwrap();
-        let pt_m = WKTReader::new().read("POINT M (1 2 4)").unwrap();
-        let mut old3d_writer = WKTWriter::new();
+        let pt_z = WktReader::new().read("POINT Z (1 2 3)").unwrap();
+        let pt_m = WktReader::new().read("POINT M (1 2 4)").unwrap();
+        let mut old3d_writer = WktWriter::new();
         old3d_writer.set_old_3d(true);
         assert_eq!(old3d_writer.write(&pt_z), "POINT (1 2 3)");
         assert_eq!(old3d_writer.write(&pt_m), "POINT M (1 2 4)");
 
         // output_dimension clamps ZM -> XYZ -> XY
-        let pt_zm = WKTReader::new().read("POINT ZM (1 2 3 4)").unwrap();
-        let mut dim_writer = WKTWriter::new();
+        let pt_zm = WktReader::new().read("POINT ZM (1 2 3 4)").unwrap();
+        let mut dim_writer = WktWriter::new();
         dim_writer.set_output_dimension(3).unwrap();
         assert_eq!(dim_writer.write(&pt_zm), "POINT Z (1 2 3)");
         dim_writer.set_output_dimension(2).unwrap();
@@ -509,16 +506,16 @@ mod tests {
         assert!(dim_writer.set_output_dimension(1).is_err());
         assert!(dim_writer.set_output_dimension(5).is_err());
 
-        // fix_structure in WKTReader
+        // fix_structure in WktReader
         let unclosed_wkt = "POLYGON ((0 0, 4 0, 4 4, 0 4))";
-        let mut wkt_r = WKTReader::new();
+        let mut wkt_r = WktReader::new();
         assert!(wkt_r.read(unclosed_wkt).is_err());
         wkt_r.set_fix_structure(true);
         let fixed_poly = wkt_r.read(unclosed_wkt).unwrap();
         assert_eq!(fixed_poly.geometry_type_id(), GeometryTypeId::Polygon);
         assert_eq!(fixed_poly.num_points(), 5);
 
-        // fix_structure in WKBReader for unclosed polygon ring
+        // fix_structure in WkbReader for unclosed polygon ring
         let mut unclosed_wkb = Vec::new();
         unclosed_wkb.push(wkb_constants::WKB_NDR);
         unclosed_wkb.extend_from_slice(&3u32.to_le_bytes()); // Polygon
@@ -528,7 +525,7 @@ mod tests {
             unclosed_wkb.extend_from_slice(&x.to_le_bytes());
             unclosed_wkb.extend_from_slice(&y.to_le_bytes());
         }
-        let mut wkb_r = WKBReader::new();
+        let mut wkb_r = WkbReader::new();
         assert!(wkb_r.read(&unclosed_wkb).is_err());
         wkb_r.set_fix_structure(true);
         let fixed_wkb_poly = wkb_r.read(&unclosed_wkb).unwrap();
@@ -549,44 +546,44 @@ mod tests {
 
         // Extended WKB with include_srid = true preserves SRID; ISO omits SRID
         let ewkb_writer =
-            WKBWriter::with_options(4, ByteOrder::LittleEndian, true, WkbFlavor::Extended).unwrap();
+            WkbWriter::with_options(4, ByteOrder::LittleEndian, true, WkbFlavor::Extended).unwrap();
         let iso_writer =
-            WKBWriter::with_options(4, ByteOrder::BigEndian, true, WkbFlavor::Iso).unwrap();
+            WkbWriter::with_options(4, ByteOrder::BigEndian, true, WkbFlavor::Iso).unwrap();
 
         let ewkb_bytes = ewkb_writer.write(&pt).unwrap();
         let iso_bytes = iso_writer.write(&pt).unwrap();
-        let wkb_reader = WKBReader::new();
+        let wkb_reader = WkbReader::new();
 
         let parsed_ewkb = wkb_reader.read(&ewkb_bytes).unwrap();
         assert_eq!(parsed_ewkb.srid(), 3857);
         let parsed_iso = wkb_reader.read(&iso_bytes).unwrap();
         assert_eq!(parsed_iso.srid(), 0);
 
-        // WKBWriter output_dimension drops M before Z
-        let pt_zm = WKTReader::new().read("POINT ZM (1 2 3 4)").unwrap();
+        // WkbWriter output_dimension drops M before Z
+        let pt_zm = WktReader::new().read("POINT ZM (1 2 3 4)").unwrap();
         let wkb_3d =
-            WKBWriter::with_options(3, ByteOrder::LittleEndian, false, WkbFlavor::Iso).unwrap();
+            WkbWriter::with_options(3, ByteOrder::LittleEndian, false, WkbFlavor::Iso).unwrap();
         let parsed_3d = wkb_reader.read(&wkb_3d.write(&pt_zm).unwrap()).unwrap();
         assert!(parsed_3d.has_z());
         assert!(!parsed_3d.has_m());
-        assert_eq!(WKTWriter::new().write(&parsed_3d), "POINT Z (1 2 3)");
+        assert_eq!(WktWriter::new().write(&parsed_3d), "POINT Z (1 2 3)");
 
-        // WKBStreamReader reads newline-delimited HEXWKB stream
+        // WkbStreamReader reads newline-delimited HEXWKB stream
         let hex_stream = format!(
             "{}\n{}\n",
             ewkb_writer.write_hex(&pt).unwrap(),
             ewkb_writer.write_hex(&ls).unwrap()
         );
-        let wkb_geoms: Vec<Geometry> = WKBStreamReader::new(Cursor::new(hex_stream))
+        let wkb_geoms: Vec<Geometry> = WkbStreamReader::new(Cursor::new(hex_stream))
             .collect::<Result<Vec<_>, _>>()
             .unwrap();
         assert_eq!(wkb_geoms.len(), 2);
         assert!(wkb_geoms[0].equals_identical(&pt));
         assert!(wkb_geoms[1].equals_identical(&ls));
 
-        // WKTStreamReader reads formatted multi-line WKT and EMPTY geometries
-        let wkt_writer = WKTWriter::new();
-        let poly = WKTReader::new()
+        // WktStreamReader reads formatted multi-line WKT and EMPTY geometries
+        let wkt_writer = WktWriter::new();
+        let poly = WktReader::new()
             .read("POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))")
             .unwrap();
         let wkt_stream = format!(
@@ -594,7 +591,7 @@ mod tests {
             wkt_writer.write_formatted(&poly),
             wkt_writer.write(&ls)
         );
-        let mut sr = WKTStreamReader::new(Cursor::new(wkt_stream));
+        let mut sr = WktStreamReader::new(Cursor::new(wkt_stream));
         let g1 = sr.next_geometry().unwrap().unwrap();
         let g2 = sr.next_geometry().unwrap().unwrap();
         let g3 = sr.next_geometry().unwrap().unwrap();
@@ -606,7 +603,7 @@ mod tests {
 
     #[test]
     fn oom_bomb_counts_and_truncated_wkb_rejected_cleanly() {
-        let wkb_reader = WKBReader::new();
+        let wkb_reader = WkbReader::new();
 
         // Craft minimal OOM-bomb payloads claiming u32::MAX elements for every counted WKB type
         let counted_types = [
@@ -642,7 +639,7 @@ mod tests {
                     wkb_reader.read(&payload).is_err(),
                     "OOM bomb accepted for {wkb_type:?} ({order:?})"
                 );
-                let hex = WKBReader::print_hex(&payload);
+                let hex = WkbReader::print_hex(&payload);
                 assert!(
                     wkb_reader.read_hex(&hex).is_err(),
                     "HEX OOM bomb accepted for {wkb_type:?} ({order:?})"
@@ -659,10 +656,10 @@ mod tests {
         assert!(wkb_reader.read(&poly_ring_bomb).is_err());
 
         // Truncation fuzzing: every strict prefix of a valid complex WKB must return Err without panic
-        let complex = WKTReader::new()
+        let complex = WktReader::new()
             .read("GEOMETRYCOLLECTION (POINT (1 2), POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0)), CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0)))")
             .unwrap();
-        let full_wkb = WKBWriter::new().write(&complex).unwrap();
+        let full_wkb = WkbWriter::new().write(&complex).unwrap();
         for prefix_len in 0..full_wkb.len() {
             assert!(
                 wkb_reader.read(&full_wkb[..prefix_len]).is_err(),
@@ -674,9 +671,9 @@ mod tests {
         // Odd-length / invalid HEXWKB and malformed WKT
         assert!(wkb_reader.read_hex("010100000").is_err());
         assert!(wkb_reader.read_hex("ZZZZ").is_err());
-        assert!(WKTReader::new().read("POINT (1 2) EXTRA").is_err());
-        assert!(WKTReader::new().read("POINT (1)").is_err());
-        assert!(WKTReader::new().read("UNKNOWN (0 0)").is_err());
+        assert!(WktReader::new().read("POINT (1 2) EXTRA").is_err());
+        assert!(WktReader::new().read("POINT (1)").is_err());
+        assert!(WktReader::new().read("UNKNOWN (0 0)").is_err());
     }
 
     #[test]
@@ -687,7 +684,7 @@ mod tests {
         assert_eq!(MAX_JSON_DEPTH, 500);
 
         // 1. WKT: depth 100 allowed, depth 101 rejected
-        let wkt_reader = WKTReader::new();
+        let wkt_reader = WktReader::new();
         let make_nested_wkt = |depth: usize| -> String {
             let mut s = String::new();
             for _ in 0..(depth - 1) {
@@ -707,7 +704,7 @@ mod tests {
             .is_err());
 
         // 2. WKB and HEXWKB (both NDR and XDR): depth 100 allowed, depth 101 rejected
-        let wkb_reader = WKBReader::new();
+        let wkb_reader = WkbReader::new();
         let make_nested_wkb = |depth: usize, order: ByteOrder| -> Vec<u8> {
             let mut buf = Vec::new();
             for _ in 0..(depth - 1) {
@@ -747,14 +744,14 @@ mod tests {
             let bad_wkb = make_nested_wkb(MAX_WKB_PARSE_DEPTH + 1, order);
             assert!(wkb_reader.read(&ok_wkb).is_ok());
             assert!(wkb_reader.read(&bad_wkb).is_err());
-            assert!(wkb_reader.read_hex(&WKBReader::print_hex(&ok_wkb)).is_ok());
+            assert!(wkb_reader.read_hex(&WkbReader::print_hex(&ok_wkb)).is_ok());
             assert!(wkb_reader
-                .read_hex(&WKBReader::print_hex(&bad_wkb))
+                .read_hex(&WkbReader::print_hex(&bad_wkb))
                 .is_err());
         }
 
         // 3. GeoJSON geometry recursion: depth 100 allowed, depth 101 rejected
-        let gj_reader = GeoJSONReader::new();
+        let gj_reader = GeoJsonReader::new();
         let make_nested_gj = |depth: usize| -> String {
             let prefix = r#"{"type":"GeometryCollection","geometries":["#;
             let suffix = "]}";
