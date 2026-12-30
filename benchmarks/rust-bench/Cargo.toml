@@ -1,0 +1,19 @@
+[package]
+name = "geos-rs-bench"
+description = "Safe-Rust performance benchmark runner for geos-rs driven by benchmarks/workloads.tsv."
+version = "0.1.0"
+edition = "2021"
+license = "LGPL-2.1-only"
+rust-version = "1.75"
+repository = "https://github.com/jafreck/geos-rs"
+publish = false
+
+[[bin]]
+name = "geos-rs-bench"
+path = "src/main.rs"
+
+[dependencies]
+geos-rs = { path = "../.." }
+
+[lints]
+workspace = true

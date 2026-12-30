@@ -1,8 +1,6 @@
 .baseline/
 fixtures/
 results/
-harness/build/
-harness/build-max/
-rust-adapter/target/
-rust-adapter/Cargo.lock
+build/
+build-max/
 __pycache__/

@@ -1,16 +1,15 @@
 # geos-rs Performance Benchmarks
 
-Unified native in-process benchmarks comparing `geos-rs` (`#![forbid(unsafe_code)]`, zero external dependencies) directly against pinned C++ **GEOS 3.15.1** (`libgeos` native C++ API).
+Native in-process benchmarks comparing `geos-rs` (`#![forbid(unsafe_code)]`, zero external dependencies) directly against pinned C++ **GEOS 3.15.1** (`libgeos` native C++ API).
 
-## Single-Harness Architecture (Zero Harness Drift)
+## Architecture
 
-A single compiled executable (`geos-bench --engine cpp|rust`) drives both engines through a shared C ABI (`EngineVTable`) so timing, parameters, and concurrency code cannot drift between implementations:
+Two standalone native binaries are driven from a single authoritative workload specification (`benchmarks/workloads.tsv`) and bit-identical fixtures, with zero C/Rust FFI or `unsafe` code:
 
-- **`benchmarks/harness/engine.h` & `benchmarks/harness/main.cpp`**: Owns the single CLI, fixture loader, authoritative 47-workload registry (names, categories, `iters`, `samples`, buffer widths, tolerances, clip rectangles, thread counts), warmup and timing loop, multithreaded `ReusableBarrier` + work-stealing pool, and JSON emitter.
-- **`benchmarks/harness/cpp_adapter.cpp`**: Thin C++17 adapter calling direct `geos::*` APIs in `libgeos` (no C-API `try`/`catch` or callback indirection).
-- **`benchmarks/rust-adapter/`**: Thin Rust `staticlib` adapter calling `geos-rs` directly (`geos-rs` itself remains 100% `#![forbid(unsafe_code)]`).
-
-Batch workloads (`100k` points, `50k` STRtree queries, `10k` nearest-neighbor queries) keep their tight loops inside each adapter so there is only one dispatch call per sample (zero FFI overhead in inner loops and full LTO/inlining on both sides).
+- **`benchmarks/workloads.tsv`**: Single source of truth for all 47 workloads (names, categories, `ops_per_call`, `iters`, thread counts, buffer widths, tolerances, clip rectangles, and metadata).
+- **`benchmarks/cpp_bench.cpp`**: Direct C++17 benchmark binary calling `geos::*` APIs in `libgeos` (no C-API `try`/`catch` indirection).
+- **`benchmarks/rust-bench/`**: Safe-Rust workspace member (`geos-rs-bench`, inheriting `unsafe_code = "forbid"`) calling `geos-rs` directly.
+- **`benchmarks/gen_fixtures.py` & `benchmarks/run.py`**: Deterministic SplitMix64 fixture generator, build/interleaved runner, lockstep parity verifier, and report generator.
 
 ## Methodology & Fairness Guarantees
 
@@ -18,9 +17,8 @@ Batch workloads (`100k` points, `50k` STRtree queries, `10k` nearest-neighbor qu
 - **Two Symmetric Build Profiles:**
   - `--profile default`: Cargo `--release` (`opt-level=3`, `lto=false`, `codegen-units=16`) vs standard CMake Release (`-O3 -DNDEBUG`, shared `libgeos`, upstream `-ffp-contract=off`).
   - `--profile max`: Cargo `--profile max` (`opt-level=3`, `lto="fat"`, `codegen-units=1`, `panic="abort"`, `-C target-cpu=native`) vs static C++ GEOS (`-DBUILD_SHARED_LIBS=OFF`, `-O3 -DNDEBUG -flto -mcpu=native`, upstream `-ffp-contract=off`).
-- **SHA-256-Verified Bit-Identical Inputs:** `benchmarks/gen_fixtures.py` deterministically generates 24 WKB/WKT/binary fixtures and records every file's SHA-256 plus `generator_sha256` in `manifest.json`. `benchmarks/run.py` verifies every file's SHA-256 before every run and auto-regenerates if stale.
-- **Symmetric Interleaved Rounds:** Full runs execute 4 alternating rounds (`cpp -> rust`, `rust -> cpp`, `cpp -> rust`, `rust -> cpp`), pooling 20 samples per workload and reporting medians, IQR, p95, and deterministic 95% bootstrap confidence intervals.
-- **Mandatory Parity & Actual Build Introspection:** Every workload verifies exact `i64` counts, exact `u64` hashes (WKB/WKT FNV-1a, DE-9IM, mixed validity bitmasks), and floating-point parity within `1e-10`. `benchmarks/run.py` reads actual CMake flags from `CMakeCache.txt` and git SHA from the GEOS baseline checkout.
+- **Bit-Identical Inputs:** `benchmarks/gen_fixtures.py` deterministically generates 24 WKB/WKT/binary fixtures and records `generator_sha256` plus file sizes/SHA-256s in `manifest.json`. `benchmarks/run.py` checks `generator_sha256` and fixture sizes before every run and auto-regenerates if stale.
+- **Symmetric Interleaved Rounds & Mandatory Parity:** Full runs execute 4 alternating rounds (`cpp -> rust`, `rust -> cpp`, `cpp -> rust`, `rust -> cpp`), pooling 20 samples per workload and reporting medians, IQR, p95, and deterministic 95% bootstrap confidence intervals. Every workload verifies lockstep metadata (`category`, `ops_per_call`, `iters_per_sample`, sample count), exact `i64` counts, exact `u64` hashes (WKB/WKT FNV-1a, DE-9IM, mixed validity bitmasks), and `f64` parity within `1e-10`.
 
 ## Building the Pinned C++ GEOS 3.15.1 Baseline
 

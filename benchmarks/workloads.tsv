@@ -1,0 +1,71 @@
+# Authoritative 47-workload specification shared by cpp-bench and geos-rs-bench.
+# Columns: name	category	op	ops_per_call	iters	threads	param_f64	param_i32	count	rect	meta
+#
+# 1. I/O (8)
+io_wkt_parse_dense_poly	io	io_wkt_parse_dense_poly	1	5	1	0	0	0	-	14k_vert_poly
+io_wkt_write_dense_poly	io	io_wkt_write_dense_poly	1	5	1	0	0	0	-	exact_wkt_fnv1a
+io_wkb_parse_dense_poly	io	io_wkb_parse_dense_poly	1	50	1	0	0	0	-	14k_vert_poly
+io_wkb_write_dense_poly	io	io_wkb_write_dense_poly	1	50	1	0	0	0	-	exact_wkb_fnv1a
+io_wkt_parse_collection	io	io_wkt_parse_collection	1	5	1	0	0	0	-	700_geoms
+io_wkt_write_collection	io	io_wkt_write_collection	1	5	1	0	0	0	-	exact_wkt_fnv1a
+io_wkb_parse_collection	io	io_wkb_parse_collection	1	50	1	0	0	0	-	700_geoms
+io_wkb_write_collection	io	io_wkb_write_collection	1	50	1	0	0	0	-	exact_wkb_fnv1a
+#
+# 2. Predicates (8)
+pred_prepared_build_dense	predicates	pred_prepared_build_dense	1	5	1	0	0	0	-	prepare_plus_pia_index
+pred_prepared_intersects_100k	predicates	pred_prepared_intersects_100k	100000	1	1	0	0	0	-	100k_pts_vs_14k_poly
+pred_prepared_contains_100k	predicates	pred_prepared_contains_100k	100000	1	1	0	0	0	-	100k_pts_vs_14k_poly
+pred_prepared_contains_xy_100k	predicates	pred_prepared_contains_xy_100k	100000	1	1	0	0	0	-	100k_xy_vs_14k_poly
+pred_unprepared_intersects_500	predicates	pred_unprepared_intersects_500	500	1	1	0	0	500	-	500_pts_vs_14k_poly
+pred_unprepared_contains_500	predicates	pred_unprepared_contains_500	500	1	1	0	0	500	-	500_pts_vs_14k_poly
+pred_relate_poly_poly	predicates	pred_relate_poly_poly	1	5	1	0	0	0	-	3.6k_x_3.6k_de9im
+pred_prepared_poly_intersects_batch	predicates	pred_prepared_poly_intersects_batch	200	5	1	0	0	0	-	200_polys_vs_14k_poly
+#
+# 3. Overlay (4)
+overlay_intersection	overlay	overlay_intersection	1	5	1	0	0	0	-	3.6k_x_3.6k_polys
+overlay_difference	overlay	overlay_difference	1	5	1	0	0	0	-	3.6k_x_3.6k_polys
+overlay_unary_union	overlay	overlay_unary_union	1	1	1	0	0	0	-	200_overlapping_polys
+overlay_clip_by_rect	overlay	overlay_clip_by_rect	1	10	1	0	0	0	200.0,200.0,800.0,800.0	14k_poly_clip_rect
+#
+# 4. Buffer (3)
+buffer_linestring_pos	buffer	buffer_linestring_pos	1	1	1	2.5	8	0	-	2k_line_w2.5_q8
+buffer_polygon_pos	buffer	buffer_polygon	1	5	1	3.0	8	0	-	1.9k_poly_w+3.0_q8
+buffer_polygon_neg	buffer	buffer_polygon	1	5	1	-2.0	8	0	-	1.9k_poly_w-2.0_q8
+#
+# 5. Distance (3)
+dist_polygon_pair	distance	dist_polygon_pair	1	5	1	0	0	0	-	2k_x_2k_disjoint_polys
+dist_indexed_polygon_pair	distance	dist_indexed_polygon_pair	1	5	1	0	0	0	-	2k_x_2k_indexed_facet
+dist_hausdorff_linestrings	distance	dist_hausdorff_linestrings	1	1	1	0	0	0	-	1k_x_1k_lines
+#
+# 6. Simplify (2)
+simplify_dp_dense_poly	simplify	simplify_dp_dense_poly	1	10	1	2.0	0	0	-	14k_poly_dp_tol2
+simplify_tp_dense_poly	simplify	simplify_tp_dense_poly	1	5	1	2.0	0	0	-	14k_poly_tp_tol2
+#
+# 7. Construction (3)
+hull_convex_10k	construction	hull_convex_10k	10000	10	1	0	0	0	-	10k_sites_convex
+hull_concave_2k	construction	hull_concave_2k	2000	1	1	0.15	0	0	-	2k_sites_ratio0.15
+construct_polygonize_grid	construction	construct_polygonize_grid	840	5	1	0	0	0	-	840_segs_400_faces
+#
+# 8. Triangulation (4)
+tri_delaunay_2k	triangulation	tri_delaunay_2k	2000	3	1	0.0	0	0	-	2k_sites_triangles
+tri_delaunay_10k	triangulation	tri_delaunay_10k	10000	1	1	0.0	0	0	-	10k_sites_triangles
+tri_voronoi_2k	triangulation	tri_voronoi_2k	2000	1	1	0.0	0	0	-	2k_sites_cells
+tri_voronoi_10k	triangulation	tri_voronoi_10k	10000	1	1	0.0	0	0	-	10k_sites_cells
+#
+# 9. Spatial Index (3)
+strtree_build_50k	spatial_index	strtree_build_50k	50000	1	1	0	10	0	-	50k_items_cap10
+strtree_query_50k	spatial_index	strtree_query_50k	50000	1	1	0	0	0	-	50k_queries_vs_50k_items
+strtree_nearest_10k	spatial_index	strtree_nearest_10k	10000	1	1	0	0	10000	-	10k_nn_vs_50k_items
+#
+# 10. Validation (3)
+valid_is_valid_complex	validation	valid_is_valid_complex	1	5	1	0	0	0	-	14k_valid_poly
+valid_is_valid_mixed_batch	validation	valid_is_valid_mixed_batch	100	5	1	0	0	0	-	50_valid_50_invalid_polys
+valid_make_valid_batch	validation	valid_make_valid_batch	100	1	1	0	0	0	-	100_invalid_repaired
+#
+# 11. Multithreaded (6)
+mt_prepared_contains_1t	multithreaded	mt_prepared_contains	400000	1	1	0	0	0	-	400k_pts_1t
+mt_prepared_contains_4t	multithreaded	mt_prepared_contains	400000	1	4	0	0	0	-	400k_pts_4t
+mt_prepared_contains_8t	multithreaded	mt_prepared_contains	400000	1	8	0	0	0	-	400k_pts_8t
+mt_buffer_batch_1t	multithreaded	mt_buffer_batch	64	1	1	2.0	8	0	-	64_geoms_1t
+mt_buffer_batch_4t	multithreaded	mt_buffer_batch	64	1	4	2.0	8	0	-	64_geoms_4t
+mt_buffer_batch_8t	multithreaded	mt_buffer_batch	64	1	8	2.0	8	0	-	64_geoms_8t

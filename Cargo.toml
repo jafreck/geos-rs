@@ -17,6 +17,7 @@ resolver = "2"
 members = [
     ".",
     "crates/geos-oracle-runner",
+    "benchmarks/rust-bench",
 ]
 default-members = [
     ".",
@@ -28,3 +29,10 @@ unsafe_code = "forbid"
 
 [lints]
 workspace = true
+
+[profile.max]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

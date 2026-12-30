@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Unified benchmark runner, parity verifier, and report generator for geos-rs vs C++ GEOS 3.15.1.
+"""Benchmark runner, parity verifier, and report generator for geos-rs vs C++ GEOS 3.15.1.
 
-Builds a single shared harness executable (`geos-bench`) linking two thin native engine adapters:
-  - cpp:  direct C++17 GEOS 3.15.1 API (`libgeos`)
-  - rust: geos-rs (`#![forbid(unsafe_code)]`, zero external deps) via staticlib adapter
-
-Both engines share one CLI, fixture loader, authoritative 47-workload table, timing loop,
-multithreaded barrier/work-stealing pool, and JSON emitter to eliminate harness drift.
+Builds and runs two standalone native binaries driven by a single shared workload spec
+(`benchmarks/workloads.tsv`) and bit-identical fixtures:
+  - cpp:  benchmarks/cpp_bench.cpp linked directly against C++ GEOS 3.15.1 (`libgeos`)
+  - rust: benchmarks/rust-bench (`geos-rs-bench`, 100% safe Rust workspace member)
 """
 
 from __future__ import annotations
@@ -20,28 +18,17 @@ import os
 import platform
 import random
 import shutil
-import statistics
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 BENCH_DIR = Path(__file__).resolve().parent
 REPO_DIR = BENCH_DIR.parent
-DEFAULT_GEOS_SRC = (
-    Path(os.environ["GEOS_SRC"]) if "GEOS_SRC" in os.environ else BENCH_DIR / ".baseline" / "geos"
-)
-DEFAULT_GEOS_BUILD = (
-    Path(os.environ["GEOS_BUILD"])
-    if "GEOS_BUILD" in os.environ
-    else BENCH_DIR / ".baseline" / "geos-build"
-)
-DEFAULT_GEOS_BUILD_MAX = (
-    Path(os.environ["GEOS_BUILD_MAX"])
-    if "GEOS_BUILD_MAX" in os.environ
-    else BENCH_DIR / ".baseline" / "geos-build-max"
-)
+SPEC_PATH = BENCH_DIR / "workloads.tsv"
+DEFAULT_GEOS_SRC = Path(os.environ.get("GEOS_SRC", BENCH_DIR / ".baseline" / "geos"))
+DEFAULT_GEOS_BUILD = Path(os.environ.get("GEOS_BUILD", BENCH_DIR / ".baseline" / "geos-build"))
+DEFAULT_GEOS_BUILD_MAX = Path(os.environ.get("GEOS_BUILD_MAX", BENCH_DIR / ".baseline" / "geos-build-max"))
 CORE_GEOM_CATEGORIES = {
     "predicates",
     "overlay",
@@ -53,7 +40,6 @@ CORE_GEOM_CATEGORIES = {
     "spatial_index",
     "validation",
 }
-ENGINES = ("cpp", "rust")
 REL_ERR_TOL = 1e-10
 
 
@@ -84,11 +70,7 @@ def cmd_output(cmd: List[str], cwd: Optional[Path] = None) -> str:
 
 
 def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def verify_fixtures(fixtures_dir: Path) -> Tuple[bool, str]:
@@ -102,25 +84,17 @@ def verify_fixtures(fixtures_dir: Path) -> Tuple[bool, str]:
 
     if manifest.get("version") != 2:
         return False, f"manifest version {manifest.get('version')} != 2"
-
-    expected_gen_sha = sha256_file(BENCH_DIR / "gen_fixtures.py")
-    if manifest.get("generator_sha256") != expected_gen_sha:
+    if manifest.get("generator_sha256") != sha256_file(BENCH_DIR / "gen_fixtures.py"):
         return False, "gen_fixtures.py changed since fixtures were generated"
 
     files = manifest.get("files", {})
     if not files:
         return False, "manifest has no files"
-
     for fname, meta in files.items():
         p = fixtures_dir / fname
-        if not p.exists():
-            return False, f"missing fixture file: {fname}"
-        if p.stat().st_size != meta.get("bytes"):
-            return False, f"size mismatch for {fname}"
-        if sha256_file(p) != meta.get("sha256"):
-            return False, f"SHA-256 mismatch for {fname}"
-
-    return True, f"verified {len(files)} fixture files (SHA-256 OK)"
+        if not p.exists() or p.stat().st_size != meta.get("bytes"):
+            return False, f"missing or size-mismatched fixture: {fname}"
+    return True, f"verified {len(files)} fixtures (generator SHA-256 + sizes OK)"
 
 
 def ensure_fixtures(fixtures_dir: Path) -> str:
@@ -128,20 +102,16 @@ def ensure_fixtures(fixtures_dir: Path) -> str:
     if not ok:
         print(f"[fixtures] Regenerating fixtures ({reason})...")
         run_cmd([sys.executable, str(BENCH_DIR / "gen_fixtures.py"), "--out", str(fixtures_dir)])
-        ok2, reason2 = verify_fixtures(fixtures_dir)
-        if not ok2:
-            raise RuntimeError(f"Fixture verification failed after regeneration: {reason2}")
-        print(f"[fixtures] {reason2}")
-        return reason2
-    print(f"[fixtures] Reusing fixtures in {fixtures_dir}: {reason}")
+        ok, reason = verify_fixtures(fixtures_dir)
+        if not ok:
+            raise RuntimeError(f"Fixture verification failed after regeneration: {reason}")
+    print(f"[fixtures] {fixtures_dir}: {reason}")
     return reason
 
 
 def pick_cxx() -> str:
-    if "CXX" in os.environ and os.environ["CXX"].strip():
+    if os.environ.get("CXX", "").strip():
         return os.environ["CXX"].strip()
-    if sys.platform == "darwin" and shutil.which("clang++"):
-        return "clang++"
     for cand in ("clang++", "g++", "c++"):
         if shutil.which(cand):
             return cand
@@ -149,209 +119,68 @@ def pick_cxx() -> str:
 
 
 def native_cpu_flag() -> str:
-    if platform.machine().lower() in ("arm64", "aarch64"):
-        return "-mcpu=native"
-    return "-march=native"
+    return "-mcpu=native" if platform.machine().lower() in ("arm64", "aarch64") else "-march=native"
 
 
-def parse_cmake_cache(geos_build: Path) -> Dict[str, str]:
-    cache_path = geos_build / "CMakeCache.txt"
-    want = {
-        "CMAKE_BUILD_TYPE",
-        "CMAKE_CXX_COMPILER",
-        "CMAKE_CXX_FLAGS",
-        "CMAKE_CXX_FLAGS_RELEASE",
-        "BUILD_SHARED_LIBS",
-    }
-    out: Dict[str, str] = {}
-    if not cache_path.exists():
-        return out
-    for line in cache_path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if not line or line.startswith("#") or line.startswith("//") or "=" not in line:
-            continue
-        lhs, rhs = line.split("=", 1)
-        key = lhs.split(":", 1)[0]
-        if key in want:
-            out[key] = rhs.strip()
-    return out
+def is_static_geos(geos_build: Path) -> bool:
+    cache = geos_build / "CMakeCache.txt"
+    if cache.exists():
+        for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("BUILD_SHARED_LIBS:"):
+                return line.split("=", 1)[1].strip().upper() == "OFF"
+    lib_dir = geos_build / "lib"
+    return (lib_dir / "libgeos.a").exists() and not any((lib_dir / f).exists() for f in ("libgeos.dylib", "libgeos.so"))
 
 
-def percentile(sorted_vals: List[float], p: float) -> float:
-    if not sorted_vals:
-        return 0.0
-    if len(sorted_vals) == 1:
-        return sorted_vals[0]
-    k = (len(sorted_vals) - 1) * p
-    lo = math.floor(k)
-    hi = math.ceil(k)
-    if lo == hi:
-        return sorted_vals[lo]
-    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo)
-
-
-def bootstrap_ratio_ci(
-    rust_samples: List[float],
-    cpp_samples: List[float],
-    seed: int = 0x5EED1234,
-    n_boot: int = 2000,
-) -> Tuple[float, float]:
-    """Deterministic 95% percentile bootstrap CI for median(rust) / median(cpp)."""
-    if not rust_samples or not cpp_samples:
-        return (0.0, 0.0)
-    rng = random.Random(seed)
-    nr = len(rust_samples)
-    nc = len(cpp_samples)
-    ratios: List[float] = []
-    for _ in range(n_boot):
-        rs = sorted(rust_samples[rng.randrange(nr)] for _ in range(nr))
-        cs = sorted(cpp_samples[rng.randrange(nc)] for _ in range(nc))
-        rm = percentile(rs, 0.50)
-        cm = percentile(cs, 0.50)
-        if cm > 0.0:
-            ratios.append(rm / cm)
-    if not ratios:
-        return (0.0, 0.0)
-    ratios.sort()
-    return (percentile(ratios, 0.025), percentile(ratios, 0.975))
-
-
-def compute_stats(rec: Dict[str, Any]) -> Dict[str, Any]:
-    iters = rec["iters_per_sample"]
-    ops_per_call = rec["ops_per_call"]
-    per_call_ms = sorted((ns / iters) / 1e6 for ns in rec["samples_ns"])
-    med_ms = percentile(per_call_ms, 0.50)
-    p25_ms = percentile(per_call_ms, 0.25)
-    p75_ms = percentile(per_call_ms, 0.75)
-    p95_ms = percentile(per_call_ms, 0.95)
-    return {
-        "n_samples": len(per_call_ms),
-        "iters_per_sample": iters,
-        "ops_per_call": ops_per_call,
-        "median_ms": med_ms,
-        "mean_ms": statistics.fmean(per_call_ms),
-        "min_ms": per_call_ms[0],
-        "max_ms": per_call_ms[-1],
-        "p25_ms": p25_ms,
-        "p75_ms": p75_ms,
-        "iqr_ms": p75_ms - p25_ms,
-        "p95_ms": p95_ms,
-        "ops_per_sec": (ops_per_call / (med_ms / 1000.0)) if med_ms > 0 else 0.0,
-        "samples_ms": per_call_ms,
-    }
-
-
-def check_parity(cpp: Dict[str, Any], rust: Dict[str, Any]) -> Tuple[bool, str, float]:
-    c_i, r_i = cpp["checksum_i64"], rust["checksum_i64"]
-    c_u, r_u = cpp["checksum_u64"], rust["checksum_u64"]
-    c_f, r_f = cpp["checksum_f64"], rust["checksum_f64"]
-
-    notes: List[str] = []
-    ok = True
-    if c_i != r_i:
-        ok = False
-        notes.append(f"i64 mismatch: cpp={c_i} rust={r_i}")
-    if c_u != r_u:
-        ok = False
-        notes.append(f"u64 mismatch: cpp={c_u} rust={r_u}")
-
-    denom = max(1.0, abs(c_f), abs(r_f))
-    rel_err = abs(c_f - r_f) / denom
-    if rel_err > REL_ERR_TOL:
-        ok = False
-        notes.append(f"f64 mismatch: cpp={c_f:.15g} rust={r_f:.15g} (rel={rel_err:.2e})")
-
-    if ok:
-        if c_f != 0.0:
-            return True, f"PASS (i64={c_i}, u64={c_u}, f64_rel={rel_err:.1e})", rel_err
-        return True, f"PASS (i64={c_i}, u64={c_u})", rel_err
-    return False, "FAIL (" + "; ".join(notes) + ")", rel_err
-
-
-def build_rust_adapter(profile: str) -> Tuple[Path, str]:
-    rust_dir = BENCH_DIR / "rust-adapter"
+def build_rust_bench(profile: str) -> Tuple[Path, str]:
     env = os.environ.copy()
-    rustflags_note = ""
+    exe = ".exe" if sys.platform == "win32" else ""
+    prefix = ""
     if profile == "max":
         existing = env.get("RUSTFLAGS", "").strip()
-        extra = "-C target-cpu=native"
-        env["RUSTFLAGS"] = f"{existing} {extra}".strip() if existing else extra
-        rustflags_note = f"RUSTFLAGS='{env['RUSTFLAGS']}' "
-        cmd = ["cargo", "build", "--profile", "max", "--manifest-path", str(rust_dir / "Cargo.toml")]
-        lib_path = rust_dir / "target" / "max" / "libgeos_rs_bench_adapter.a"
+        env["RUSTFLAGS"] = f"{existing} -C target-cpu=native".strip()
+        prefix = f"RUSTFLAGS='{env['RUSTFLAGS']}' "
+        cmd = ["cargo", "build", "--profile", "max", "-p", "geos-rs-bench", "--locked"]
+        bin_path = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
     else:
-        cmd = ["cargo", "build", "--release", "--manifest-path", str(rust_dir / "Cargo.toml")]
-        lib_path = rust_dir / "target" / "release" / "libgeos_rs_bench_adapter.a"
-    cmd_str = f"{rustflags_note}{' '.join(cmd)}"
-    print(f"[build] rust-adapter ({profile}): {cmd_str}")
-    run_cmd(cmd, env=env)
-    return lib_path, cmd_str
+        cmd = ["cargo", "build", "--release", "-p", "geos-rs-bench", "--locked"]
+        bin_path = REPO_DIR / "target" / "release" / f"geos-rs-bench{exe}"
+    cmd_str = f"{prefix}{' '.join(cmd)}"
+    print(f"[build] geos-rs-bench ({profile}): {cmd_str}")
+    run_cmd(cmd, cwd=REPO_DIR, env=env)
+    return bin_path, cmd_str
 
 
-def build_unified_harness(
-    cxx: str,
-    geos_build: Path,
-    geos_src: Path,
-    rust_lib: Path,
-    out_bin: Path,
-    profile: str,
-) -> List[str]:
+def build_cpp_bench(cxx: str, geos_build: Path, geos_src: Path, out_bin: Path, profile: str) -> str:
     out_bin.parent.mkdir(parents=True, exist_ok=True)
     lib_dir = geos_build / "lib"
-    build_inc = geos_build / "include"
-    src_inc = geos_src / "include"
-    harness_dir = BENCH_DIR / "harness"
+    static = is_static_geos(geos_build)
 
-    cmake_info = parse_cmake_cache(geos_build)
-    is_static = cmake_info.get("BUILD_SHARED_LIBS", "").upper() == "OFF" or (
-        (lib_dir / "libgeos.a").exists()
-        and not (lib_dir / "libgeos.dylib").exists()
-        and not (lib_dir / "libgeos.so").exists()
-    )
-
-    cmd = [
-        cxx,
-        "-std=c++17",
-        "-O3",
-        "-DNDEBUG",
-        "-ffp-contract=off",
-        "-pthread",
-    ]
+    cmd = [cxx, "-std=c++17", "-O3", "-DNDEBUG", "-ffp-contract=off", "-pthread"]
     if profile == "max":
         cmd += ["-flto", native_cpu_flag()]
-
-    cmd += [
-        f"-I{harness_dir}",
-        f"-I{build_inc}",
-        f"-I{src_inc}",
-        str(harness_dir / "main.cpp"),
-        str(harness_dir / "cpp_adapter.cpp"),
-    ]
-
-    if is_static:
+    cmd += [f"-I{geos_build / 'include'}", f"-I{geos_src / 'include'}", str(BENCH_DIR / "cpp_bench.cpp")]
+    if static:
         cmd += [str(lib_dir / "libgeos.a")]
     else:
         cmd += [f"-L{lib_dir}", f"-Wl,-rpath,{lib_dir}", "-lgeos"]
-
-    cmd += [str(rust_lib)]
-    if sys.platform != "darwin":
-        cmd += ["-ldl", "-lm"]
-
     cmd += ["-o", str(out_bin)]
-    print(f"[build] geos-bench ({profile}, {'static' if is_static else 'shared'}): {' '.join(cmd)}")
+
+    cmd_str = " ".join(cmd)
+    print(f"[build] cpp-bench ({profile}, {'static' if static else 'shared'}): {cmd_str}")
     run_cmd(cmd)
-    return cmd
+    return cmd_str
 
 
-def run_engine(
+def run_binary(
     bin_path: Path,
-    engine: str,
     fixtures_dir: Path,
     mode: str,
     warmup: Optional[int],
     samples: Optional[int],
     filt: str,
 ) -> List[Dict[str, Any]]:
-    cmd = [str(bin_path), "--engine", engine, "--fixtures", str(fixtures_dir), "--mode", mode]
+    cmd = [str(bin_path), "--fixtures", str(fixtures_dir), "--spec", str(SPEC_PATH), "--mode", mode]
     if warmup is not None:
         cmd += ["--warmup", str(warmup)]
     if samples is not None:
@@ -362,121 +191,77 @@ def run_engine(
     return [json.loads(line) for line in res.stdout.splitlines() if line.strip()]
 
 
-def read_linux_cpu_and_mem() -> Tuple[str, Optional[float]]:
-    cpu = platform.processor() or platform.machine()
-    mem_gb: Optional[float] = None
-    cpuinfo = Path("/proc/cpuinfo")
-    if cpuinfo.exists():
-        for line in cpuinfo.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.lower().startswith("model name") and ":" in line:
-                cpu = line.split(":", 1)[1].strip()
-                break
-    meminfo = Path("/proc/meminfo")
-    if meminfo.exists():
-        for line in meminfo.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.startswith("MemTotal:"):
-                parts = line.split()
-                if len(parts) >= 2:
-                    mem_gb = round(int(parts[1]) / (1024 * 1024), 1)
-                break
-    return cpu, mem_gb
+def percentile(sorted_vals: List[float], p: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    k = (len(sorted_vals) - 1) * p
+    lo, hi = math.floor(k), math.ceil(k)
+    return sorted_vals[lo] if lo == hi else sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (k - lo)
 
 
-def collect_env_info(
-    cxx: str,
-    profile: str,
-    geos_src: Path,
-    geos_build: Path,
-    bench_bin: Path,
-    harness_cmd: List[str],
-    rust_cmd_str: str,
-    fixture_status: str,
-    rounds: int,
-) -> Dict[str, Any]:
-    if sys.platform == "darwin":
-        cpu = cmd_output(["sysctl", "-n", "machdep.cpu.brand_string"])
-        mem_gb: Optional[float] = round(int(cmd_output(["sysctl", "-n", "hw.memsize"])) / (1024 ** 3), 1)
-        os_ver = cmd_output(["sw_vers", "-productVersion"])
-    else:
-        cpu, mem_gb = read_linux_cpu_and_mem()
-        os_ver = platform.release()
+def bootstrap_ratio_ci(
+    rust_samples: List[float],
+    cpp_samples: List[float],
+    seed: int,
+    n_boot: int = 2000,
+) -> Tuple[float, float]:
+    """Deterministic 95% percentile bootstrap CI for median(rust) / median(cpp)."""
+    if not rust_samples or not cpp_samples:
+        return (0.0, 0.0)
+    rng = random.Random(seed)
+    nr, nc = len(rust_samples), len(cpp_samples)
+    ratios = []
+    for _ in range(n_boot):
+        rs = sorted(rust_samples[rng.randrange(nr)] for _ in range(nr))
+        cs = sorted(cpp_samples[rng.randrange(nc)] for _ in range(nc))
+        cm = percentile(cs, 0.50)
+        if cm > 0.0:
+            ratios.append(percentile(rs, 0.50) / cm)
+    if not ratios:
+        return (0.0, 0.0)
+    ratios.sort()
+    return (percentile(ratios, 0.025), percentile(ratios, 0.975))
 
-    rustc_v = cmd_output(["rustc", "--version"])
-    cxx_v = cmd_output([cxx, "--version"]).splitlines()[0]
-    git_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=REPO_DIR)
-    git_branch = cmd_output(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=REPO_DIR)
-    cpp_v = cmd_output([str(bench_bin), "--engine", "cpp", "--version"])
-    rust_v = cmd_output([str(bench_bin), "--engine", "rust", "--version"])
 
-    geos_git_sha = "unknown"
-    if (geos_src / ".git").exists():
-        try:
-            geos_git_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=geos_src)
-        except Exception:
-            pass
-
-    cmake_info = parse_cmake_cache(geos_build)
-    cmake_summary = (
-        f"CMAKE_BUILD_TYPE={cmake_info.get('CMAKE_BUILD_TYPE', 'unknown')}, "
-        f"BUILD_SHARED_LIBS={cmake_info.get('BUILD_SHARED_LIBS', 'unknown')}, "
-        f"CMAKE_CXX_FLAGS_RELEASE='{cmake_info.get('CMAKE_CXX_FLAGS_RELEASE', '')}', "
-        f"CMAKE_CXX_FLAGS='{cmake_info.get('CMAKE_CXX_FLAGS', '')}' "
-        "(upstream CMakeLists.txt adds -ffp-contract=off)"
-    )
-
-    rust_profile = (
-        "max (opt-level=3, lto=fat, codegen-units=1, panic=abort, -C target-cpu=native)"
-        if profile == "max"
-        else "default --release (opt-level=3, codegen-units=16, lto=false, panic=unwind)"
-    )
-
+def compute_stats(rec: Dict[str, Any]) -> Dict[str, Any]:
+    iters = rec["iters_per_sample"]
+    per_call_ms = sorted((ns / iters) / 1e6 for ns in rec["samples_ns"])
+    p25 = percentile(per_call_ms, 0.25)
+    p75 = percentile(per_call_ms, 0.75)
     return {
-        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "profile": profile,
-        "harness": "unified single binary (benchmarks/harness/main.cpp + C++/Rust EngineVTable adapters)",
-        "os": f"{platform.system()} {os_ver} ({platform.machine()})",
-        "cpu": cpu,
-        "logical_cpus": os.cpu_count(),
-        "ram_gib": mem_gb,
-        "rustc": rustc_v,
-        "cxx": cxx_v,
-        "geos_cpp_version": cpp_v,
-        "geos_cpp_git_sha": geos_git_sha,
-        "geos_cpp_cmake_cache": cmake_summary,
-        "geos_rs_version": rust_v,
-        "geos_rs_git_sha": git_sha,
-        "geos_rs_branch": git_branch,
-        "rust_profile": rust_profile,
-        "fixtures": fixture_status,
-        "interleaved_rounds": rounds,
-        "harness_build_cmd": " ".join(harness_cmd),
-        "rust_adapter_build_cmd": rust_cmd_str,
+        "n_samples": len(per_call_ms),
+        "iters_per_sample": iters,
+        "median_ms": percentile(per_call_ms, 0.50),
+        "iqr_ms": p75 - p25,
+        "p95_ms": percentile(per_call_ms, 0.95),
+        "samples_ms": per_call_ms,
     }
 
 
-def fmt_ms(v: float) -> str:
-    if v >= 100.0:
-        return f"{v:.1f}"
-    if v >= 10.0:
-        return f"{v:.2f}"
-    if v >= 1.0:
-        return f"{v:.3f}"
-    return f"{v:.4f}"
+def check_parity(cpp: Dict[str, Any], rust: Dict[str, Any]) -> Tuple[bool, str, float]:
+    notes: List[str] = []
+    for field in ("category", "ops_per_call", "iters_per_sample"):
+        if cpp[field] != rust[field]:
+            notes.append(f"{field} mismatch: cpp={cpp[field]} rust={rust[field]}")
+    if len(cpp["samples_ns"]) != len(rust["samples_ns"]):
+        notes.append(f"sample count mismatch: cpp={len(cpp['samples_ns'])} rust={len(rust['samples_ns'])}")
 
+    c_i, r_i = cpp["checksum_i64"], rust["checksum_i64"]
+    c_u, r_u = cpp["checksum_u64"], rust["checksum_u64"]
+    c_f, r_f = cpp["checksum_f64"], rust["checksum_f64"]
+    if c_i != r_i:
+        notes.append(f"i64 mismatch: cpp={c_i} rust={r_i}")
+    if c_u != r_u:
+        notes.append(f"u64 mismatch: cpp={c_u} rust={r_u}")
+    rel_err = abs(c_f - r_f) / max(1.0, abs(c_f), abs(r_f))
+    if rel_err > REL_ERR_TOL:
+        notes.append(f"f64 mismatch: cpp={c_f:.15g} rust={r_f:.15g} (rel={rel_err:.2e})")
 
-def fmt_ratio(ratio: float) -> str:
-    if ratio <= 0.0:
-        return "n/a"
-    if ratio < 1.0:
-        return f"{1.0 / ratio:.2f}x faster ({ratio:.2f}x)"
-    return f"{ratio:.2f}x slower ({ratio:.2f}x)"
-
-
-def geomean(vals: List[float]) -> float:
-    pos = [v for v in vals if v > 0.0]
-    if not pos:
-        return 0.0
-    return math.exp(sum(math.log(v) for v in pos) / len(pos))
+    if not notes:
+        return True, f"PASS (i64={c_i}, u64={c_u}, f64_rel={rel_err:.1e})", rel_err
+    return False, "FAIL (" + "; ".join(notes) + ")", rel_err
 
 
 def merge_rounds(round_records: List[List[Dict[str, Any]]]) -> Dict[str, Dict[str, Any]]:
@@ -496,6 +281,63 @@ def merge_rounds(round_records: List[List[Dict[str, Any]]]) -> Dict[str, Dict[st
     return merged
 
 
+def collect_env_info(
+    cxx: str,
+    profile: str,
+    geos_src: Path,
+    cpp_bin: Path,
+    rust_bin: Path,
+    cpp_cmd: str,
+    rust_cmd: str,
+    fixture_status: str,
+    rounds: int,
+) -> Dict[str, Any]:
+    cpu = (
+        cmd_output(["sysctl", "-n", "machdep.cpu.brand_string"])
+        if sys.platform == "darwin"
+        else (platform.processor() or platform.machine())
+    )
+    geos_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=geos_src) if (geos_src / ".git").exists() else "unknown"
+    return {
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "profile": profile,
+        "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
+        "cpu": cpu,
+        "logical_cpus": os.cpu_count(),
+        "rustc": cmd_output(["rustc", "--version"]),
+        "cxx": cmd_output([cxx, "--version"]).splitlines()[0],
+        "geos_cpp_version": cmd_output([str(cpp_bin), "--version"]),
+        "geos_cpp_git_sha": geos_sha,
+        "geos_rs_version": cmd_output([str(rust_bin), "--version"]),
+        "geos_rs_git_sha": cmd_output(["git", "rev-parse", "HEAD"], cwd=REPO_DIR),
+        "fixtures": fixture_status,
+        "interleaved_rounds": rounds,
+        "cpp_build_cmd": cpp_cmd,
+        "rust_build_cmd": rust_cmd,
+    }
+
+
+def fmt_ms(v: float) -> str:
+    if v >= 100.0:
+        return f"{v:.1f}"
+    if v >= 10.0:
+        return f"{v:.2f}"
+    if v >= 1.0:
+        return f"{v:.3f}"
+    return f"{v:.4f}"
+
+
+def fmt_ratio(ratio: float) -> str:
+    if ratio <= 0.0:
+        return "n/a"
+    return f"{1.0 / ratio:.2f}x faster ({ratio:.2f}x)" if ratio < 1.0 else f"{ratio:.2f}x slower ({ratio:.2f}x)"
+
+
+def geomean(vals: List[float]) -> float:
+    pos = [v for v in vals if v > 0.0]
+    return math.exp(sum(math.log(v) for v in pos) / len(pos)) if pos else 0.0
+
+
 def render_markdown(
     mode: str,
     profile: str,
@@ -504,129 +346,100 @@ def render_markdown(
     all_parity_ok: bool,
     max_f64_rel: float,
 ) -> str:
-    lines: List[str] = []
-    lines.append(f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode}, profile={profile})")
-    lines.append("")
-    lines.append("## Environment & Build Configuration")
-    lines.append("")
-    for k, v in env_info.items():
-        lines.append(f"- **{k}**: `{v}`")
-    lines.append("")
-    lines.append(
-        f"## Parity Verification (`cpp == rust`): "
-        f"**{'ALL PASS' if all_parity_ok else 'FAILURES DETECTED'}** "
-        f"(max `f64` rel err: `{max_f64_rel:.2e}`)"
-    )
-    lines.append("")
+    lines = [
+        f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode}, profile={profile})",
+        "",
+        "## Environment",
+        "",
+        *[f"- **{k}**: `{v}`" for k, v in env_info.items()],
+        "",
+        f"## Parity (`cpp == rust`): **{'ALL PASS' if all_parity_ok else 'FAILURES DETECTED'}** "
+        f"(max `f64` rel err: `{max_f64_rel:.2e}`)",
+        "",
+    ]
 
-    core_rows = [r for r in comparisons if r["category"] in CORE_GEOM_CATEGORIES]
-    io_rows = [r for r in comparisons if r["category"] == "io"]
-    mt_rows = [r for r in comparisons if r["category"] == "multithreaded"]
-
-    lines.append("## Headline Summary (Geometric Mean of Median Ratios; `< 1.00x` = Rust Faster)")
-    lines.append("")
-    lines.append("| Scope | Workloads | Rust / C++ |")
-    lines.append("| --- | ---: | --- |")
-    for label, subset in (
-        ("**Core Computational Geometry (single-threaded)**", core_rows),
-        ("I/O (WKT/WKB parse & write)", io_rows),
-        ("Multithreaded (1T / 4T / 8T)", mt_rows),
+    scopes = (
+        ("**Core Computational Geometry (single-threaded)**", [r for r in comparisons if r["category"] in CORE_GEOM_CATEGORIES]),
+        ("I/O (WKT/WKB parse & write)", [r for r in comparisons if r["category"] == "io"]),
+        ("Multithreaded (1T / 4T / 8T)", [r for r in comparisons if r["category"] == "multithreaded"]),
         ("All Workloads Combined", comparisons),
-    ):
-        if not subset:
-            continue
-        gm = geomean([r["rust_over_cpp_ratio"] for r in subset])
-        lines.append(f"| {label} | {len(subset)} | {fmt_ratio(gm)} |")
-    lines.append("")
+    )
+    lines += [
+        "## Headline Summary (Geometric Mean of Median Ratios; `< 1.00x` = Rust Faster)",
+        "",
+        "| Scope | Workloads | Rust / C++ |",
+        "| --- | ---: | --- |",
+    ]
+    for label, subset in scopes:
+        if subset:
+            lines.append(f"| {label} | {len(subset)} | {fmt_ratio(geomean([r['rust_over_cpp_ratio'] for r in subset]))} |")
 
     cats: Dict[str, List[Dict[str, Any]]] = {}
     for row in comparisons:
         cats.setdefault(row["category"], []).append(row)
-
-    lines.append("## Category Geometric Mean")
-    lines.append("")
-    lines.append("| Category | Workloads | Rust / C++ |")
-    lines.append("| --- | ---: | --- |")
+    lines += ["", "## Category Geometric Mean", "", "| Category | Workloads | Rust / C++ |", "| --- | ---: | --- |"]
     for cat, rows in cats.items():
-        gm = geomean([r["rust_over_cpp_ratio"] for r in rows])
-        lines.append(f"| {cat} | {len(rows)} | {fmt_ratio(gm)} |")
-    lines.append("")
+        lines.append(f"| {cat} | {len(rows)} | {fmt_ratio(geomean([r['rust_over_cpp_ratio'] for r in rows]))} |")
 
-    lines.append("## Per-Benchmark Results (Median Time per Call)")
-    lines.append("")
-    lines.append("| Category | Benchmark | C++ (ms) | C++ IQR | Rust (ms) | Rust IQR | Rust / C++ [95% CI] | Parity |")
-    lines.append("| --- | --- | ---: | ---: | ---: | ---: | --- | --- |")
+    lines += [
+        "",
+        "## Per-Benchmark Results (Median / IQR / p95 in ms)",
+        "",
+        "| Category | Benchmark | C++ med / IQR / p95 | Rust med / IQR / p95 | Rust / C++ [95% CI] | Parity |",
+        "| --- | --- | ---: | ---: | --- | --- |",
+    ]
     for row in comparisons:
-        c = row["cpp_stats"]
-        r = row["rust_stats"]
-        ratio = row["rust_over_cpp_ratio"]
+        c, r = row["cpp_stats"], row["rust_stats"]
         ci_lo, ci_hi = row["rust_over_cpp_ci95"]
-        badge = "PASS" if row["parity_ok"] else "FAIL"
+        cs = f"{fmt_ms(c['median_ms'])} / {fmt_ms(c['iqr_ms'])} / {fmt_ms(c['p95_ms'])}"
+        rs = f"{fmt_ms(r['median_ms'])} / {fmt_ms(r['iqr_ms'])} / {fmt_ms(r['p95_ms'])}"
         lines.append(
-            f"| {row['category']} | `{row['name']}` | {fmt_ms(c['median_ms'])} | {fmt_ms(c['iqr_ms'])} | "
-            f"{fmt_ms(r['median_ms'])} | {fmt_ms(r['iqr_ms'])} | {ratio:.2f}x [{ci_lo:.2f}–{ci_hi:.2f}] | {badge} |"
+            f"| {row['category']} | `{row['name']}` | {cs} | {rs} | "
+            f"{row['rust_over_cpp_ratio']:.2f}x [{ci_lo:.2f}-{ci_hi:.2f}] | {'PASS' if row['parity_ok'] else 'FAIL'} |"
         )
-    lines.append("")
 
     by_name = {row["name"]: row for row in comparisons}
-    mt_groups = [
+    mt_groups = (
         ("Prepared Contains (400k pts)", "mt_prepared_contains"),
         ("Buffer Batch (64 interleaved geoms)", "mt_buffer_batch"),
-    ]
+    )
     if any(f"{prefix}_1t" in by_name for _, prefix in mt_groups):
-        lines.append("## Multithreaded Scaling (1 vs 4 vs 8 Threads)")
-        lines.append("")
-        lines.append("| Workload | Threads | C++ (ms / scale) | Rust (ms / scale) | Rust / C++ |")
-        lines.append("| --- | ---: | ---: | ---: | --- |")
+        lines += [
+            "",
+            "## Multithreaded Scaling (1 vs 4 vs 8 Threads)",
+            "",
+            "| Workload | Threads | C++ (ms / scale) | Rust (ms / scale) | Rust / C++ |",
+            "| --- | ---: | ---: | ---: | --- |",
+        ]
         for label, prefix in mt_groups:
             base = by_name.get(f"{prefix}_1t")
             if not base:
                 continue
-            c1 = base["cpp_stats"]["median_ms"]
-            r1 = base["rust_stats"]["median_ms"]
+            c1, r1 = base["cpp_stats"]["median_ms"], base["rust_stats"]["median_ms"]
             for t in (1, 4, 8):
                 row = by_name.get(f"{prefix}_{t}t")
                 if not row:
                     continue
-                cm = row["cpp_stats"]["median_ms"]
-                rm = row["rust_stats"]["median_ms"]
-                lines.append(
-                    f"| {label} | {t} | {fmt_ms(cm)} ({c1 / cm:.2f}x) | "
-                    f"{fmt_ms(rm)} ({r1 / rm:.2f}x) | {fmt_ratio(rm / cm)} |"
-                )
-        lines.append("")
+                cm, rm = row["cpp_stats"]["median_ms"], row["rust_stats"]["median_ms"]
+                lines.append(f"| {label} | {t} | {fmt_ms(cm)} ({c1 / cm:.2f}x) | {fmt_ms(rm)} ({r1 / rm:.2f}x) | {fmt_ratio(rm / cm)} |")
 
-    lines.append("## Detailed Distribution (p95) and Parity Checksums")
-    lines.append("")
-    lines.append("| Benchmark | Samples | C++ med / IQR / p95 (ms) | Rust med / IQR / p95 (ms) | Parity Details |")
-    lines.append("| --- | ---: | --- | --- | --- |")
-    for row in comparisons:
-        c = row["cpp_stats"]
-        r = row["rust_stats"]
-        cs = f"{fmt_ms(c['median_ms'])} / {fmt_ms(c['iqr_ms'])} / {fmt_ms(c['p95_ms'])}"
-        rs = f"{fmt_ms(r['median_ms'])} / {fmt_ms(r['iqr_ms'])} / {fmt_ms(r['p95_ms'])}"
-        lines.append(f"| `{row['name']}` | {r['n_samples']} | {cs} | {rs} | {row['parity_detail']} |")
+    failures = [row for row in comparisons if not row["parity_ok"]]
+    if failures:
+        lines += ["", "## Parity Failures", ""]
+        for row in failures:
+            lines.append(f"- `{row['name']}`: {row['parity_detail']}")
+
     lines.append("")
     return "\n".join(lines)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run unified geos-rs vs C++ GEOS 3.15.1 benchmarks.")
+    parser = argparse.ArgumentParser(description="Run geos-rs vs C++ GEOS 3.15.1 benchmarks.")
     parser.add_argument("--smoke", action="store_true", help="Fast smoke test + parity verification")
-    parser.add_argument(
-        "--profile",
-        choices=("default", "max"),
-        default="default",
-        help="Build profile: 'default' (standard release) or 'max' (static full LTO + native CPU + Rust panic=abort)",
-    )
-    parser.add_argument("--build-only", action="store_true", help="Generate/verify fixtures and compile only")
+    parser.add_argument("--profile", choices=("default", "max"), default="default")
+    parser.add_argument("--build-only", action="store_true", help="Verify fixtures and compile binaries only")
     parser.add_argument("--skip-build", action="store_true", help="Skip compilation (still verifies fixtures)")
-    parser.add_argument(
-        "--rounds",
-        type=int,
-        default=None,
-        help="Interleaved A/B rounds (default: 4 full = 2 cpp-first + 2 rust-first, 1 smoke)",
-    )
+    parser.add_argument("--rounds", type=int, default=None, help="Interleaved A/B rounds (default: 4 full, 1 smoke)")
     parser.add_argument("--warmup", type=int, default=None, help="Override warmup count per round")
     parser.add_argument("--samples", type=int, default=None, help="Override sample count per round")
     parser.add_argument("--filter", type=str, default="", help="Substring filter for benchmark names")
@@ -637,7 +450,6 @@ def main() -> None:
 
     profile = args.profile
     geos_build = args.geos_build or (DEFAULT_GEOS_BUILD_MAX if profile == "max" else DEFAULT_GEOS_BUILD)
-
     mode = "smoke" if args.smoke else "full"
     rounds = args.rounds if args.rounds is not None else (1 if args.smoke else 4)
     if rounds < 1:
@@ -648,14 +460,14 @@ def main() -> None:
         samples_per_round = max(3, math.ceil(20 / rounds))
 
     fixtures_dir = BENCH_DIR / "fixtures"
-    build_subdir = "build-max" if profile == "max" else "build"
-    bench_bin = BENCH_DIR / "harness" / build_subdir / "geos-bench"
+    exe = ".exe" if sys.platform == "win32" else ""
+    cpp_bin = BENCH_DIR / ("build-max" if profile == "max" else "build") / f"cpp-bench{exe}"
+    rust_bin = REPO_DIR / "target" / ("max" if profile == "max" else "release") / f"geos-rs-bench{exe}"
 
     cxx = pick_cxx()
     fixture_status = ensure_fixtures(fixtures_dir)
 
-    harness_cmd: List[str] = []
-    rust_cmd_str = ""
+    cpp_cmd, rust_cmd = "", ""
     if not args.skip_build:
         if not geos_build.exists() or not args.geos_src.exists():
             raise FileNotFoundError(
@@ -663,55 +475,40 @@ def main() -> None:
                 f"(geos_src={args.geos_src}, geos_build={geos_build}). "
                 "See benchmarks/README.md to build into benchmarks/.baseline/ or pass --geos-src / --geos-build."
             )
-        rust_lib, rust_cmd_str = build_rust_adapter(profile)
-        harness_cmd = build_unified_harness(cxx, geos_build, args.geos_src, rust_lib, bench_bin, profile)
-        if not args.build_only and not args.smoke:
-            time.sleep(1.0)
+        rust_bin, rust_cmd = build_rust_bench(profile)
+        cpp_cmd = build_cpp_bench(cxx, geos_build, args.geos_src, cpp_bin, profile)
 
     if args.build_only:
         print("[done] Build-only complete.")
         return
 
-    env_info = collect_env_info(
-        cxx,
-        profile,
-        args.geos_src,
-        geos_build,
-        bench_bin,
-        harness_cmd,
-        rust_cmd_str,
-        fixture_status,
-        rounds,
-    )
+    env_info = collect_env_info(cxx, profile, args.geos_src, cpp_bin, rust_bin, cpp_cmd, rust_cmd, fixture_status, rounds)
+    bins = {"cpp": cpp_bin, "rust": rust_bin}
+    rounds_by_engine: Dict[str, List[List[Dict[str, Any]]]] = {"cpp": [], "rust": []}
 
-    rounds_by_engine: Dict[str, List[List[Dict[str, Any]]]] = {e: [] for e in ENGINES}
     for r_idx in range(rounds):
-        order = ENGINES if (r_idx % 2 == 0) else tuple(reversed(ENGINES))
+        order = ("cpp", "rust") if (r_idx % 2 == 0) else ("rust", "cpp")
         print(f"[round {r_idx + 1}/{rounds}] Execution order: {' -> '.join(order)}")
         for eng in order:
             print(f"  [run] {eng} ({mode}, samples/round={samples_per_round or 'default'})...")
-            recs = run_engine(bench_bin, eng, fixtures_dir, mode, args.warmup, samples_per_round, args.filter)
-            rounds_by_engine[eng].append(recs)
+            rounds_by_engine[eng].append(
+                run_binary(bins[eng], fixtures_dir, mode, args.warmup, samples_per_round, args.filter)
+            )
 
-    merged = {eng: merge_rounds(rounds_by_engine[eng]) for eng in ENGINES}
-    names_cpp = list(merged["cpp"].keys())
-    names_rust = list(merged["rust"].keys())
-    if names_cpp != names_rust:
-        raise RuntimeError(f"Benchmark list mismatch: cpp={names_cpp} vs rust={names_rust}")
+    merged_cpp = merge_rounds(rounds_by_engine["cpp"])
+    merged_rust = merge_rounds(rounds_by_engine["rust"])
+    if list(merged_cpp.keys()) != list(merged_rust.keys()):
+        raise RuntimeError(f"Benchmark list mismatch: cpp={list(merged_cpp)} vs rust={list(merged_rust)}")
 
     comparisons: List[Dict[str, Any]] = []
     all_parity_ok = True
     max_f64_rel = 0.0
-    for idx, name in enumerate(names_cpp):
-        c = merged["cpp"][name]
-        r = merged["rust"][name]
+    for idx, name in enumerate(merged_cpp):
+        c, r = merged_cpp[name], merged_rust[name]
         ok, detail, rel = check_parity(c, r)
-        if rel > max_f64_rel:
-            max_f64_rel = rel
-        if not ok:
-            all_parity_ok = False
-        c_stats = compute_stats(c)
-        r_stats = compute_stats(r)
+        max_f64_rel = max(max_f64_rel, rel)
+        all_parity_ok &= ok
+        c_stats, r_stats = compute_stats(c), compute_stats(r)
         ratio = r_stats["median_ms"] / c_stats["median_ms"] if c_stats["median_ms"] > 0 else 0.0
         ci = bootstrap_ratio_ci(r_stats["samples_ms"], c_stats["samples_ms"], seed=1000 + idx)
         comparisons.append(
@@ -753,7 +550,6 @@ def main() -> None:
     print(md_text)
     print(f"[saved] JSON: {json_path}")
     print(f"[saved] Markdown: {md_path}")
-
     if not all_parity_ok:
         print("[ERROR] One or more parity checks FAILED!", file=sys.stderr)
         sys.exit(1)
