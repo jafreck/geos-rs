@@ -13,49 +13,24 @@ use crate::io::{
     ByteOrder, GeoJSONReader, GeoJSONWriter, WKBReader, WKBWriter, WKTReader, WKTWriter,
 };
 
-/// Major GEOS library version (`Version.txt`: `GEOS_VERSION_MAJOR=3`).
-pub const GEOS_VERSION_MAJOR: u32 = 3;
+pub use crate::core::constants::{
+    CRATE_VERSION, GEOS_CAPI_FIRST_INTERFACE, GEOS_CAPI_LAST_INTERFACE, GEOS_CAPI_VERSION,
+    GEOS_CAPI_VERSION_MAJOR, GEOS_CAPI_VERSION_MINOR, GEOS_CAPI_VERSION_PATCH, GEOS_JTS_PORT,
+    GEOS_VERSION, GEOS_VERSION_MAJOR, GEOS_VERSION_MINOR, GEOS_VERSION_PATCH,
+};
 
-/// Minor GEOS library version (`Version.txt`: `GEOS_VERSION_MINOR=15`).
-pub const GEOS_VERSION_MINOR: u32 = 15;
-
-/// Patch GEOS library version (`Version.txt`: `GEOS_VERSION_PATCH=1`).
-pub const GEOS_VERSION_PATCH: u32 = 1;
-
-/// Full GEOS library version string (`"3.15.1"`).
-pub const GEOS_VERSION: &str = "3.15.1";
-
-/// Major GEOS C-API version (`CURRENT - AGE = 22 - 21 = 1`).
-pub const GEOS_CAPI_VERSION_MAJOR: u32 = 1;
-
-/// Minor GEOS C-API version (`AGE = 21`).
-pub const GEOS_CAPI_VERSION_MINOR: u32 = 21;
-
-/// Patch GEOS C-API version (`REVISION = 2`).
-pub const GEOS_CAPI_VERSION_PATCH: u32 = 2;
-
-/// Combined GEOS + C-API version string returned by `GEOSversion()` (`"3.15.1-CAPI-1.21.2"`).
-pub const GEOS_CAPI_VERSION: &str = "3.15.1-CAPI-1.21.2";
-
-/// First supported C-API interface number (`GEOS_CAPI_FIRST_INTERFACE`).
-pub const GEOS_CAPI_FIRST_INTERFACE: u32 = GEOS_CAPI_VERSION_MAJOR;
-
-/// Last supported C-API interface number (`GEOS_CAPI_LAST_INTERFACE`).
-pub const GEOS_CAPI_LAST_INTERFACE: u32 = GEOS_CAPI_VERSION_MAJOR + GEOS_CAPI_VERSION_MINOR;
-
-/// Ported JTS version string returned by `GEOSjtsport()` (`"1.20.0"`).
-pub const GEOS_JTS_PORT: &str = "1.20.0";
-
-/// Structured GEOS library, C-API, and JTS port version metadata.
+/// Structured `geos-rs` crate and upstream GEOS / C-API / JTS version metadata.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VersionInfo {
-    /// Library version string (`"3.15.1"`).
+    /// `geos-rs` Rust crate SemVer version string (from `Cargo.toml`).
+    pub crate_version: &'static str,
+    /// Upstream GEOS library version string (`"3.15.1"`).
     pub geos_version: &'static str,
-    /// Library major version (`3`).
+    /// Upstream GEOS library major version (`3`).
     pub geos_major: u32,
-    /// Library minor version (`15`).
+    /// Upstream GEOS library minor version (`15`).
     pub geos_minor: u32,
-    /// Library patch version (`1`).
+    /// Upstream GEOS library patch version (`1`).
     pub geos_patch: u32,
     /// Combined C-API version string (`"3.15.1-CAPI-1.21.2"`).
     pub capi_version: &'static str,
@@ -69,14 +44,20 @@ pub struct VersionInfo {
     pub jts_port: &'static str,
 }
 
-/// Returns the combined GEOS + C-API version string (`"3.15.1-CAPI-1.21.2"`),
+/// Returns the `geos-rs` Rust crate SemVer version string (from `Cargo.toml`).
+#[inline]
+pub const fn crate_version() -> &'static str {
+    CRATE_VERSION
+}
+
+/// Returns the combined upstream GEOS + C-API version string (`"3.15.1-CAPI-1.21.2"`),
 /// matching C-API `GEOSversion()`.
 #[inline]
 pub const fn geos_version() -> &'static str {
     GEOS_CAPI_VERSION
 }
 
-/// Returns the core GEOS library version string (`"3.15.1"`).
+/// Returns the core upstream GEOS library version string (`"3.15.1"`).
 #[inline]
 pub const fn geos_library_version() -> &'static str {
     GEOS_VERSION
@@ -88,10 +69,12 @@ pub const fn geos_jts_port() -> &'static str {
     GEOS_JTS_PORT
 }
 
-/// Returns structured [`VersionInfo`] metadata for GEOS 3.15.1 / C-API 1.21.2 / JTS 1.20.0.
+/// Returns structured [`VersionInfo`] metadata for the `geos-rs` crate and upstream GEOS 3.15.1 /
+/// C-API 1.21.2 / JTS 1.20.0.
 #[inline]
 pub const fn version_info() -> VersionInfo {
     VersionInfo {
+        crate_version: CRATE_VERSION,
         geos_version: GEOS_VERSION,
         geos_major: GEOS_VERSION_MAJOR,
         geos_minor: GEOS_VERSION_MINOR,
@@ -332,6 +315,7 @@ mod tests {
 
     #[test]
     fn version_metadata_matches_geos_3_15_1_capi_1_21_2() {
+        assert_eq!(crate_version(), env!("CARGO_PKG_VERSION"));
         assert_eq!(GEOS_VERSION_MAJOR, 3);
         assert_eq!(GEOS_VERSION_MINOR, 15);
         assert_eq!(GEOS_VERSION_PATCH, 1);
@@ -342,6 +326,7 @@ mod tests {
         assert_eq!(GEOS_CAPI_LAST_INTERFACE, 22);
 
         let info = version_info();
+        assert_eq!(info.crate_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.geos_version, "3.15.1");
         assert_eq!(info.capi_version, "3.15.1-CAPI-1.21.2");
         assert_eq!(info.capi_major, 1);

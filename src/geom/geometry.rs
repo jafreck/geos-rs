@@ -30,23 +30,7 @@ use crate::geom::type_name::{
     MULTI_POLYGON_TYPE_NAME, MULTI_SURFACE_TYPE_NAME, POINT_TYPE_NAME, POLYGON_TYPE_NAME,
 };
 
-/// Current ported GEOS version string (`geos::geom::geosversion()`).
-pub const GEOS_VERSION: &str = "3.15.1";
-
-/// Ported JTS version string (`geos::geom::jtsport()`).
-pub const GEOS_JTS_PORT: &str = "1.20.0";
-
-/// Returns the GEOS version string (`"3.15.1"`).
-#[inline]
-pub const fn geos_version() -> &'static str {
-    GEOS_VERSION
-}
-
-/// Returns the JTS port version string (`"1.20.0"`).
-#[inline]
-pub const fn jts_port() -> &'static str {
-    GEOS_JTS_PORT
-}
+pub use crate::core::constants::{GEOS_JTS_PORT, GEOS_VERSION};
 
 /// Numeric geometry type identifiers matching `geos::geom::GeometryTypeId` (all 13 types).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1841,8 +1825,8 @@ mod tests {
 
     #[test]
     fn type_id_and_sort_index_match_geos_3_15() {
-        assert_eq!(geos_version(), "3.15.1");
-        assert_eq!(jts_port(), "1.20.0");
+        assert_eq!(GEOS_VERSION, "3.15.1");
+        assert_eq!(GEOS_JTS_PORT, "1.20.0");
 
         let all = [
             (GeometryTypeId::Point, 0, "Point", false, false),
