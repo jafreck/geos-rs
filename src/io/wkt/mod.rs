@@ -4,6 +4,8 @@
 //! with GEOS 3.15.1 semantics across all 13 geometry types (2D/Z/M/ZM and EMPTY).
 
 pub mod reader;
+mod ryu;
+mod ryu_tables;
 pub mod stream;
 pub mod writer;
 

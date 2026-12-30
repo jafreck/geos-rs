@@ -232,47 +232,21 @@ impl WKTWriter {
     ///
     /// Normalizes `-0.0` to `0.0` and formats non-finite values as `"NaN"`, `"Inf"`, or `"-Inf"`.
     pub fn write_number(d: f64, trim: bool, precision: u32) -> String {
-        if trim {
-            Self::write_trimmed_number(d, precision)
-        } else {
-            write_fixed_untrimmed_number(d, precision)
-        }
+        let mut writer = Writer::with_capacity(28);
+        append_number(d, trim, precision, &mut writer);
+        writer.into_string()
     }
 
     /// Formats a floating-point ordinate using GEOS's trimmed Ryu-compatible formatting rules:
     /// - Non-finite values: `"NaN"`, `"Inf"`, `"-Inf"`
     /// - Zero (`0.0` and `-0.0`): `"0"`
-    /// - `|d| >= 1e+17` or `|d| < 1e-4`: trimmed scientific notation (`1e-05`, `1.25e+17`)
+    /// - `|d| >= 1e+17` or `|d| < 1e-4`: trimmed scientific notation (`1e-5`, `1.25e+17`)
     /// - Otherwise: trimmed positional notation, adjusting precision upward for `|d| < 1.0`
     ///   when `precision < 4` to avoid rounding non-zero coordinates to zero.
-    pub fn write_trimmed_number(d: f64, mut precision: u32) -> String {
-        if d.is_nan() {
-            return "NaN".to_owned();
-        }
-        if d.is_infinite() {
-            return if d.is_sign_negative() {
-                "-Inf".to_owned()
-            } else {
-                "Inf".to_owned()
-            };
-        }
-        if d == 0.0 {
-            return "0".to_owned();
-        }
-
-        let da = d.abs();
-        if da >= 1e+17 || da < 1e-4 {
-            format_trimmed_exp(d, precision)
-        } else {
-            if precision < 4 && da < 1.0 {
-                // Adjust precision to avoid rounding small non-zero values to zero
-                let higher_prec = (-da.log10().floor()) as u32;
-                if higher_prec > precision {
-                    precision = higher_prec;
-                }
-            }
-            format_trimmed_fixed(d, precision)
-        }
+    pub fn write_trimmed_number(d: f64, precision: u32) -> String {
+        let mut writer = Writer::with_capacity(28);
+        append_trimmed_number(d, precision, &mut writer);
+        writer.into_string()
     }
 
     fn write_ref_with_format(
@@ -816,15 +790,44 @@ impl WKTWriter {
             if do_indent {
                 self.indent(level, ctx, writer);
             }
+            let est_per_coord = 24usize
+                + usize::from(output_ordinates.has_z()) * 12
+                + usize::from(output_ordinates.has_m()) * 12;
+            writer.reserve(
+                writer
+                    .len()
+                    .saturating_add(seq.len().saturating_mul(est_per_coord)),
+            );
             writer.write("(");
-            for i in 0..seq.len() {
-                if i > 0 {
-                    writer.write(", ");
-                    if Self::COORDS_PER_LINE > 0 && i % Self::COORDS_PER_LINE == 0 {
-                        self.indent(level + 2, ctx, writer);
+            let precision = ctx.decimal_places.max(0) as u32;
+            if !ctx.is_formatted
+                && self.trim
+                && !output_ordinates.has_z()
+                && !output_ordinates.has_m()
+            {
+                let stride = seq.stride();
+                let mut chunks = seq.as_slice().chunks_exact(stride);
+                if let Some(first) = chunks.next() {
+                    append_trimmed_number(first[0], precision, writer);
+                    writer.write_char(' ');
+                    append_trimmed_number(first[1], precision, writer);
+                    for c in chunks {
+                        writer.write(", ");
+                        append_trimmed_number(c[0], precision, writer);
+                        writer.write_char(' ');
+                        append_trimmed_number(c[1], precision, writer);
                     }
                 }
-                self.append_coordinate(seq.get_xyzm(i), output_ordinates, ctx, writer);
+            } else {
+                for i in 0..seq.len() {
+                    if i > 0 {
+                        writer.write(", ");
+                        if Self::COORDS_PER_LINE > 0 && i % Self::COORDS_PER_LINE == 0 {
+                            self.indent(level + 2, ctx, writer);
+                        }
+                    }
+                    self.append_coordinate(seq.get_xyzm(i), output_ordinates, ctx, writer);
+                }
             }
             writer.write(")");
         }
@@ -838,18 +841,18 @@ impl WKTWriter {
         writer: &mut Writer,
     ) {
         let precision = ctx.decimal_places.max(0) as u32;
-        writer.write(&Self::write_number(coord.x, self.trim, precision));
-        writer.write(" ");
-        writer.write(&Self::write_number(coord.y, self.trim, precision));
+        append_number(coord.x, self.trim, precision, writer);
+        writer.write_char(' ');
+        append_number(coord.y, self.trim, precision, writer);
 
         if output_ordinates.has_z() {
-            writer.write(" ");
-            writer.write(&Self::write_number(coord.z, self.trim, precision));
+            writer.write_char(' ');
+            append_number(coord.z, self.trim, precision, writer);
         }
 
         if output_ordinates.has_m() {
-            writer.write(" ");
-            writer.write(&Self::write_number(coord.m, self.trim, precision));
+            writer.write_char(' ');
+            append_number(coord.m, self.trim, precision, writer);
         }
     }
 
@@ -881,199 +884,64 @@ fn normalize_zero(d: f64) -> f64 {
     }
 }
 
-/// Formats a double with `trim == false` (fixed-point with `precision` decimal places),
-/// normalizing `-0.0` to `0.0` and non-finite values to `"NaN"`/`"Inf"`/`"-Inf"`.
-fn write_fixed_untrimmed_number(d: f64, precision: u32) -> String {
+#[inline]
+fn append_number(d: f64, trim: bool, precision: u32, writer: &mut Writer) {
+    if trim {
+        append_trimmed_number(d, precision, writer);
+    } else {
+        append_fixed_untrimmed_number(d, precision, writer);
+    }
+}
+
+/// Appends a double using GEOS's trimmed Ryu formatting directly into `writer` with zero heap
+/// allocations.
+#[inline]
+fn append_trimmed_number(d: f64, mut precision: u32, writer: &mut Writer) {
     if d.is_nan() {
-        return "NaN".to_owned();
+        writer.write("NaN");
+        return;
     }
     if d.is_infinite() {
-        return if d.is_sign_negative() {
-            "-Inf".to_owned()
-        } else {
-            "Inf".to_owned()
-        };
+        writer.write(if d.is_sign_negative() { "-Inf" } else { "Inf" });
+        return;
+    }
+    if d == 0.0 {
+        writer.write_char('0');
+        return;
+    }
+
+    let mut buf = [0u8; 32];
+    let da = d.abs();
+    let len = if da >= 1e+17 || da < 1e-4 {
+        super::ryu::format_trimmed_exp_buf(d, precision, &mut buf)
+    } else {
+        if precision < 4 && da < 1.0 {
+            // Adjust precision to avoid rounding small non-zero values to zero
+            let higher_prec = (-da.log10().floor()) as u32;
+            if higher_prec > precision {
+                precision = higher_prec;
+            }
+        }
+        super::ryu::format_trimmed_fixed_buf(d, precision, &mut buf)
+    };
+    if let Ok(s) = std::str::from_utf8(&buf[..len]) {
+        writer.write(s);
+    }
+}
+
+/// Appends a double with `trim == false` (fixed-point with `precision` decimal places),
+/// normalizing `-0.0` to `0.0` and non-finite values to `"NaN"`/`"Inf"`/`"-Inf"`.
+fn append_fixed_untrimmed_number(d: f64, precision: u32, writer: &mut Writer) {
+    if d.is_nan() {
+        writer.write("NaN");
+        return;
+    }
+    if d.is_infinite() {
+        writer.write(if d.is_sign_negative() { "-Inf" } else { "Inf" });
+        return;
     }
     let d = normalize_zero(d);
-    format!("{d:.prec$}", prec = precision as usize)
-}
-
-/// Extracts the shortest round-trip decimal digits and leading-digit exponent (`e_first`)
-/// for a strictly positive finite `f64`, equivalent to Ryu `d2d`.
-///
-/// The exact value represented is `(digits[0].digits[1]...) * 10^e_first`, with no trailing zeros.
-fn shortest_decimal_digits(abs_val: f64) -> (Vec<u8>, i32) {
-    debug_assert!(abs_val.is_finite() && abs_val > 0.0);
-    let s = format!("{abs_val:e}");
-    let (mantissa_str, exp_str) = s
-        .split_once('e')
-        .expect("scientific formatting always contains 'e'");
-    let e_first: i32 = exp_str
-        .parse()
-        .expect("scientific formatting always has valid integer exponent");
-
-    let mut digits = Vec::with_capacity(mantissa_str.len());
-    for b in mantissa_str.bytes() {
-        if b.is_ascii_digit() {
-            digits.push(b - b'0');
-        }
-    }
-    // Trim any unexpected trailing zeros (Rust's Dragonbox already strips them)
-    while digits.len() > 1 && *digits.last().unwrap_or(&1) == 0 {
-        digits.pop();
-    }
-    (digits, e_first)
-}
-
-/// Rounds `digits` (with leading exponent `e_first`) to at most `keep` significant digits
-/// using IEEE-754 round-half-to-even, returning `(rounded_digits, new_e_first)`.
-///
-/// If `keep == 0`, the value rounds either to `0` (empty vec) or `1 * 10^(e_first + 1)`.
-fn round_decimal_digits(digits: &[u8], e_first: i32, keep: usize) -> (Vec<u8>, i32) {
-    if keep >= digits.len() {
-        return (digits.to_vec(), e_first);
-    }
-
-    let next = digits[keep];
-    let has_tail = digits[keep + 1..].iter().any(|&d| d != 0);
-    let prev_odd = keep > 0 && (digits[keep - 1] % 2 == 1);
-    let round_up = next > 5 || (next == 5 && (has_tail || prev_odd));
-
-    let mut out = digits[..keep].to_vec();
-    let mut new_e = e_first;
-
-    if round_up {
-        let mut carry = true;
-        for d in out.iter_mut().rev() {
-            if *d < 9 {
-                *d += 1;
-                carry = false;
-                break;
-            }
-            *d = 0;
-        }
-        if carry {
-            out.insert(0, 1);
-            new_e += 1;
-        }
-    }
-
-    // Strip trailing zeros
-    while out.len() > 1 && *out.last().unwrap_or(&1) == 0 {
-        out.pop();
-    }
-    if out.iter().all(|&d| d == 0) {
-        out.clear();
-    }
-    (out, new_e)
-}
-
-/// Trimmed positional formatting (`geos_d2sfixed_buffered_n` equivalent) for finite non-zero `d`.
-fn format_trimmed_fixed(d: f64, precision: u32) -> String {
-    let negative = d.is_sign_negative();
-    let (mut digits, mut e_first) = shortest_decimal_digits(d.abs());
-
-    // Value is digits[0..len] * 10^exp where exp = e_first - (len - 1)
-    let exp = i64::from(e_first) - (digits.len() as i64 - 1);
-    if exp < 0 {
-        let frac_digits = (-exp) as u64;
-        if frac_digits > u64::from(precision) {
-            let keep_i64 = i64::from(e_first) + 1 + i64::from(precision);
-            if keep_i64 < 0 {
-                return "0".to_owned();
-            }
-            let (rounded, new_e) = round_decimal_digits(&digits, e_first, keep_i64 as usize);
-            if rounded.is_empty() {
-                return "0".to_owned();
-            }
-            digits = rounded;
-            e_first = new_e;
-        }
-    }
-
-    // Strip trailing zeros in case rounding left any
-    while digits.len() > 1 && *digits.last().unwrap_or(&1) == 0 {
-        digits.pop();
-    }
-    if digits.is_empty() || digits.iter().all(|&x| x == 0) {
-        return "0".to_owned();
-    }
-
-    let mut out = String::with_capacity(28);
-    if negative {
-        out.push('-');
-    }
-
-    let point_pos = i64::from(e_first) + 1;
-    let n = digits.len() as i64;
-    if point_pos >= n {
-        // Pure integer: emit digits followed by (point_pos - n) trailing zeros
-        for &dig in &digits {
-            out.push((b'0' + dig) as char);
-        }
-        for _ in 0..(point_pos - n) {
-            out.push('0');
-        }
-    } else if point_pos > 0 {
-        // Mixed integer and fractional parts
-        let split = point_pos as usize;
-        for &dig in &digits[..split] {
-            out.push((b'0' + dig) as char);
-        }
-        out.push('.');
-        for &dig in &digits[split..] {
-            out.push((b'0' + dig) as char);
-        }
-    } else {
-        // Strictly < 1: "0." + (-point_pos) zeros + digits
-        out.push_str("0.");
-        for _ in 0..(-point_pos) {
-            out.push('0');
-        }
-        for &dig in &digits {
-            out.push((b'0' + dig) as char);
-        }
-    }
-
-    out
-}
-
-/// Trimmed scientific formatting (`geos_d2sexp_buffered_n` equivalent) for finite non-zero `d`.
-fn format_trimmed_exp(d: f64, precision: u32) -> String {
-    let negative = d.is_sign_negative();
-    let (digits_raw, e_raw) = shortest_decimal_digits(d.abs());
-    let max_digits = (precision as usize).saturating_add(1);
-    let (digits, e_first) = if digits_raw.len() > max_digits {
-        round_decimal_digits(&digits_raw, e_raw, max_digits)
-    } else {
-        (digits_raw, e_raw)
-    };
-
-    if digits.is_empty() {
-        return "0".to_owned();
-    }
-
-    let mut out = String::with_capacity(28);
-    if negative {
-        out.push('-');
-    }
-    out.push((b'0' + digits[0]) as char);
-    if digits.len() > 1 {
-        out.push('.');
-        for &dig in &digits[1..] {
-            out.push((b'0' + dig) as char);
-        }
-    }
-    out.push('e');
-    if e_first < 0 {
-        out.push('-');
-        let abs_e = e_first.unsigned_abs();
-        let _ = write!(out, "{abs_e}");
-    } else {
-        out.push('+');
-        let _ = write!(out, "{e_first}");
-    }
-    out
+    let _ = write!(writer, "{d:.prec$}", prec = precision as usize);
 }
 
 #[cfg(test)]
