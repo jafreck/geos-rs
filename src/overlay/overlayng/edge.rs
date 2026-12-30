@@ -6,9 +6,9 @@
 //! - [`EdgeNodingBuilder`] (`EdgeNodingBuilder.h` / `EdgeNodingBuilder.cpp`)
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use crate::core::fxhash::fx_hash_map_with_capacity;
 use crate::core::{
     CoordKey2D, CoordinateSequence, CoordinateXY, Dimension, Envelope, GeosError, GeosResult,
     Location, Orientation, PrecisionModel,
@@ -433,7 +433,7 @@ impl EdgeMerger {
     /// Deduplicates and merges coincident edges from `edges` (`EdgeMerger::merge`).
     pub fn merge(edges: Vec<Edge>) -> GeosResult<Vec<Edge>> {
         let mut merged_edges: Vec<Edge> = Vec::with_capacity(edges.len());
-        let mut edge_map: BTreeMap<EdgeKey, usize> = BTreeMap::new();
+        let mut edge_map = fx_hash_map_with_capacity::<EdgeKey, usize>(edges.len());
 
         for edge in edges {
             let key = EdgeKey::from_edge(&edge)?;

@@ -311,7 +311,7 @@ fn create_rectangle(
     points.push(CoordinateXY::new(env.max_x(), env.min_y()));
     points.push(CoordinateXY::new(env.max_x(), env.max_y()));
 
-    points.sort_by(|a, b| PerimeterDistance::cmp_on_perimeter(env, a, b));
+    points.sort_unstable_by(|a, b| PerimeterDistance::cmp_on_perimeter(env, a, b));
     let first = points[0];
     points.push(first);
 

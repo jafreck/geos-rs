@@ -598,7 +598,9 @@ where
         box_points.push(CoordinateXY::new(box_env.min_x(), box_env.max_y()));
 
         if sort_is_needed {
-            box_points.sort_by(|lhs, rhs| PerimeterDistance::cmp_on_perimeter(box_env, lhs, rhs));
+            box_points.sort_unstable_by(|lhs, rhs| {
+                PerimeterDistance::cmp_on_perimeter(box_env, lhs, rhs)
+            });
         }
 
         let first = box_points[0];

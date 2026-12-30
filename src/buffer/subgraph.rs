@@ -3,7 +3,9 @@
 //! `src/operation/buffer/BufferSubgraph.cpp`).
 
 use std::cmp::Ordering;
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
+
+use crate::core::fxhash::fx_hash_set_with_capacity;
 
 use crate::core::{Coordinate, Envelope, GeosError, GeosResult, Position};
 use crate::noding::geomgraph::{DirectedEdgeId, GraphComponent, NodeId, PlanarGraph};
@@ -248,7 +250,7 @@ impl BufferSubgraph {
         start_edge: DirectedEdgeId,
         graph: &mut PlanarGraph,
     ) -> GeosResult<()> {
-        let mut nodes_visited: HashSet<NodeId> = HashSet::with_capacity(self.nodes.len());
+        let mut nodes_visited = fx_hash_set_with_capacity::<NodeId>(self.nodes.len());
         let mut node_queue: VecDeque<NodeId> = VecDeque::new();
 
         let start_node = graph

@@ -11,11 +11,11 @@
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
 use crate::algorithm::{LineIntersector, PointLocation};
+use crate::core::fxhash::{fx_hash_map, FxHashMap};
 use crate::core::{
     BoundaryNodeRule, Coord, Coordinate, CoordinateSequence, CoordinateXY, Dimension, Envelope,
     GeosError, GeosResult, IntersectionMatrix, Location, Orientation, Position, Quadrant,
@@ -721,7 +721,7 @@ impl fmt::Display for Edge {
 #[derive(Debug, Clone, Default)]
 pub struct EdgeList {
     edges: Vec<Edge>,
-    oca_map: HashMap<OrientedCoordinateArray, EdgeId>,
+    oca_map: FxHashMap<OrientedCoordinateArray, EdgeId>,
 }
 
 impl EdgeList {
@@ -730,7 +730,7 @@ impl EdgeList {
     pub fn new() -> Self {
         Self {
             edges: Vec::new(),
-            oca_map: HashMap::new(),
+            oca_map: fx_hash_map(),
         }
     }
 

@@ -4,9 +4,11 @@
 //! - [`OverlayGraph`] (`OverlayGraph.h` / `OverlayGraph.cpp`)
 //! - [`OverlayLabeller`] (`OverlayLabeller.h` / `OverlayLabeller.cpp`)
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
+
+use crate::core::fxhash::{fx_hash_map_with_capacity, FxHashMap};
 
 use crate::core::{
     Coord, CoordKey2D, CoordinateSequence, CoordinateXY, CoordinateXYZM, GeosError, GeosResult,
@@ -290,7 +292,7 @@ impl OverlayEdge {
 /// follows deterministic insertion order via `node_edges: Vec<OverlayEdgeId>`.
 #[derive(Debug, Default, Clone)]
 pub struct OverlayGraph {
-    node_map: HashMap<CoordKey2D, OverlayEdgeId>,
+    node_map: FxHashMap<CoordKey2D, OverlayEdgeId>,
     node_edges: Vec<OverlayEdgeId>,
     edges: Vec<OverlayEdge>,
     labels: Vec<OverlayLabel>,
@@ -306,7 +308,7 @@ impl OverlayGraph {
     /// Creates an empty `OverlayGraph` pre-sized for `num_undirected_edges` edges.
     pub fn with_capacity(num_undirected_edges: usize) -> Self {
         Self {
-            node_map: HashMap::with_capacity(num_undirected_edges),
+            node_map: fx_hash_map_with_capacity(num_undirected_edges),
             node_edges: Vec::with_capacity(num_undirected_edges),
             edges: Vec::with_capacity(num_undirected_edges * 2),
             labels: Vec::with_capacity(num_undirected_edges),

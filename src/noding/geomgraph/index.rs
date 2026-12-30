@@ -849,7 +849,7 @@ impl SimpleSweepLineIntersector {
         self.events.extend(0..self.event_store.len());
         let event_store = &self.event_store;
         self.events
-            .sort_by(|&a, &b| event_store[a].compare_to(&event_store[b]));
+            .sort_unstable_by(|&a, &b| event_store[a].compare_to(&event_store[b]));
 
         for (pos, &ev_idx) in self.events.iter().enumerate() {
             if let Some(insert_idx) = self.event_store[ev_idx].insert_event_idx {
@@ -1011,7 +1011,7 @@ impl SimpleMCSweepLineIntersector {
         self.events.extend(0..self.event_store.len());
         let event_store = &self.event_store;
         self.events
-            .sort_by(|&a, &b| event_store[a].compare_to(&event_store[b]));
+            .sort_unstable_by(|&a, &b| event_store[a].compare_to(&event_store[b]));
 
         for (pos, &ev_idx) in self.events.iter().enumerate() {
             if let Some(insert_idx) = self.event_store[ev_idx].insert_event_idx {
