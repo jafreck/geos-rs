@@ -9,6 +9,8 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-30
+
 ### Added
 - `NOTICE` file with upstream GEOS 3.15.1, JTS 1.20.0, and Ryu (Boost Software License 1.0) copyright attributions.
 - `SECURITY.md`, crate root quickstart doctest, README badges, and CI MSRV 1.75 + Dependabot checks.
@@ -32,5 +34,6 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 - Optimized `IndexedFacetDistance`, `DistanceOp`, and `DistanceToPoint` hot loops.
 - Adopted internal `FxHasher` and unstable sorts in overlay, noding, and validation hot paths.
 
-[Unreleased]: https://github.com/jafreck/geos-rs/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jafreck/geos-rs/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/jafreck/geos-rs/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/jafreck/geos-rs/releases/tag/v0.1.0
