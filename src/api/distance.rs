@@ -118,20 +118,6 @@ pub fn nearest_points_with_context(
     Ok(DistanceOp::nearest_points_between(&input1, &input2))
 }
 
-/// Convenience helper returning the nearest points between `g1` and `g2` as
-/// `[x0, y0, x1, y1]`, or `Ok(None)` if either geometry is empty.
-pub fn nearest_points_coords(g1: &Geometry, g2: &Geometry) -> GeosResult<Option<[f64; 4]>> {
-    let Some(seq) = nearest_points(g1, g2)? else {
-        return Ok(None);
-    };
-    if seq.len() < 2 {
-        return Ok(None);
-    }
-    let p0 = seq.get_xy(0);
-    let p1 = seq.get_xy(1);
-    Ok(Some([p0.x, p0.y, p1.x, p1.y]))
-}
-
 // ============================================================================
 // Discrete Hausdorff Distance
 // ============================================================================
@@ -471,10 +457,7 @@ mod tests {
         assert_eq!(np.get_xy(0), CoordinateXY::new(10.0, 5.0));
         assert_eq!(np.get_xy(1), CoordinateXY::new(15.0, 5.0));
 
-        let coords = nearest_points_coords(&a, &b).unwrap().unwrap();
-        assert_eq!(coords, [10.0, 5.0, 15.0, 5.0]);
         assert!(nearest_points(&a, &empty).unwrap().is_none());
-        assert!(nearest_points_coords(&a, &empty).unwrap().is_none());
     }
 
     #[test]

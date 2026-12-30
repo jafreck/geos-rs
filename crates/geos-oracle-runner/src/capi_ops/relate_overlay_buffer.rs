@@ -14,12 +14,13 @@ use geos_rs::geom::Geometry;
 use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
     self, boundary_node_rule_from_i32, end_cap_style_from_i32, join_style_from_i32,
-    BoundaryNodeRule, BufferParameters, EndCapStyle, InputFormat, JoinStyle,
-    GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
+    BoundaryNodeRule, BufferParameters, EndCapStyle, JoinStyle, GEOS_PREC_KEEP_COLLAPSED,
+    GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
 };
 
 use crate::format::{encode_f64, encode_f64_array, format_wkt_normalized, geometry_response};
-use crate::protocol::{Request, Response};
+use crate::helpers::{prepared_batch, prepared_suite};
+use crate::protocol::{InputFormat, Request, Response};
 
 /// Upper bound on total grid cells (`nx * ny`) to guard against OOM-bomb requests.
 const MAX_GRID_CELLS: usize = 10_000_000;
@@ -240,7 +241,7 @@ fn op_prepared_suite(req: &Request) -> GeosResult<Response> {
         }
     };
 
-    let suite = geos_rs::prepared_suite(&a, &b, dist, pattern, xy)?;
+    let suite = prepared_suite(&a, &b, dist, pattern, xy)?;
 
     let mut obj = JsonObject::with_capacity(17);
     obj.insert("contains", JsonValue::Bool(suite.contains));
@@ -302,7 +303,7 @@ fn op_prepared_batch(req: &Request) -> GeosResult<Response> {
         None => (false, Vec::new()),
     };
 
-    let batch = geos_rs::prepared_batch(&base, &queries, &xy_queries)?;
+    let batch = prepared_batch(&base, &queries, &xy_queries)?;
 
     let mut obj = JsonObject::with_capacity(6);
     obj.insert("intersects", bools_to_json(batch.intersects));

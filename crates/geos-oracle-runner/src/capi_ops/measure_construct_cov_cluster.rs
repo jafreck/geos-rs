@@ -22,14 +22,16 @@ use geos_rs::geom::Geometry;
 use geos_rs::io::json::{JsonObject, JsonValue};
 use geos_rs::{
     self, make_valid_method_from_i32, ClusterInfo, CoverageCleanParams, CoverageEdgeType,
-    HausdorffDistanceResult, InputFormat, MakeValidMethod, MakeValidParams, OverlapMergeStrategy,
+    HausdorffDistanceResult, MakeValidMethod, MakeValidParams, OverlapMergeStrategy,
     PolygonHullParameterMode,
 };
 
 use crate::format::{
     encode_f64, encode_f64_array, format_wkt_normalized, format_wkt_raw, geometry_response,
 };
-use crate::protocol::{Request, Response};
+use crate::helpers::minimum_spanning_tree_summary;
+use crate::helpers::strtree_scenario;
+use crate::protocol::{InputFormat, Request, Response};
 
 /// Dispatches a measurement, construction, coverage, clustering, or STRtree C-API operation.
 pub fn try_execute(req: &Request) -> Option<GeosResult<Response>> {
@@ -311,7 +313,13 @@ fn op_distance_indexed(req: &Request) -> GeosResult<Response> {
 fn op_nearest_points(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;
-    let coords = geos_rs::nearest_points_coords(&a, &b)?;
+    let coords = geos_rs::nearest_points(&a, &b)?.and_then(|seq| {
+        (seq.len() >= 2).then(|| {
+            let p0 = seq.get_xy(0);
+            let p1 = seq.get_xy(1);
+            [p0.x, p0.y, p1.x, p1.y]
+        })
+    });
     Ok(Response::nullable_number_array(
         req.id.clone(),
         coords.as_ref().map(|c| c.as_slice()),
@@ -551,12 +559,13 @@ fn op_hilbert_code(req: &Request) -> GeosResult<Response> {
 fn op_morton_code(req: &Request) -> GeosResult<Response> {
     let x = req.require_param_u32("x")?;
     let y = req.require_param_u32("y")?;
-    let res = geos_rs::morton_code(x, y);
+    let code = geos_rs::morton_encode(x as i32, y as i32);
+    let decoded = geos_rs::morton_decode(code);
 
     let mut obj = JsonObject::with_capacity(3);
-    obj.insert("code", JsonValue::from(u64::from(res.code)));
-    obj.insert("x", JsonValue::from(u64::from(res.x)));
-    obj.insert("y", JsonValue::from(u64::from(res.y)));
+    obj.insert("code", JsonValue::from(u64::from(code)));
+    obj.insert("x", JsonValue::from(u64::from(decoded.x as u32)));
+    obj.insert("y", JsonValue::from(u64::from(decoded.y as u32)));
     Ok(Response::json(req.id.clone(), JsonValue::Object(obj)))
 }
 
@@ -573,7 +582,7 @@ fn op_minimum_spanning_tree(req: &Request) -> GeosResult<Response> {
         }
         items
     };
-    let summary = geos_rs::minimum_spanning_tree_summary(&geoms);
+    let summary = minimum_spanning_tree_summary(&geoms);
 
     let selected = JsonValue::Array(
         summary
@@ -751,7 +760,7 @@ fn op_strtree_scenario(req: &Request) -> GeosResult<Response> {
     let queries = parse_geom_string_array_param(req, "queries")?;
     let nearest_queries = parse_geom_string_array_param(req, "nearestQueries")?;
 
-    let res = geos_rs::strtree_scenario(
+    let res = strtree_scenario(
         &geoms,
         node_capacity,
         use_simple_nearest,

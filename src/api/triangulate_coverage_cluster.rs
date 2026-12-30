@@ -748,148 +748,6 @@ impl StrTree<Geometry> {
     }
 }
 
-/// Output of [`strtree_scenario`] matching the `strtree_scenario` C-API exercise contract.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StrTreeScenarioResult {
-    /// Per-removal boolean results in `removes` order.
-    pub removed: Vec<bool>,
-    /// Per-query sorted matching item indices in `queries` order.
-    pub queries: Vec<Vec<usize>>,
-    /// Per-nearest-query nearest item index (`None` if tree or query is empty).
-    pub nearest: Vec<Option<usize>>,
-    /// Sorted indices of all remaining live items after removals.
-    pub remaining: Vec<usize>,
-}
-
-/// Executes an end-to-end `STRtree` scenario (insert `geoms`, build, execute `removes`,
-/// run envelope `queries`, run `nearest_queries`, and collect `remaining` items).
-///
-/// - When `use_simple_nearest` is `false`, uses [`StrTree::nearest_generic_infallible`]
-///   with exact geometry distance (`GEOSSTRtree_nearest_generic_r`).
-/// - When `use_simple_nearest` is `true`, exercises direct geometry-payload nearest search
-///   (`GEOSSTRtree_nearest_r` semantics) over indexed geometries.
-pub fn strtree_scenario(
-    geoms: &[Geometry],
-    node_capacity: usize,
-    use_simple_nearest: bool,
-    removes: &[usize],
-    queries: &[Geometry],
-    nearest_queries: &[Geometry],
-) -> GeosResult<StrTreeScenarioResult> {
-    if use_simple_nearest {
-        #[derive(Clone)]
-        struct IndexedGeom {
-            idx: usize,
-            geom: Geometry,
-        }
-        impl PartialEq for IndexedGeom {
-            fn eq(&self, other: &Self) -> bool {
-                self.idx == other.idx
-            }
-        }
-
-        let mut tree = StrTree::<IndexedGeom>::with_capacities(node_capacity, geoms.len())?;
-        for (idx, g) in geoms.iter().enumerate() {
-            tree.insert(
-                g,
-                IndexedGeom {
-                    idx,
-                    geom: g.clone(),
-                },
-            )?;
-        }
-        tree.build();
-
-        let mut removed = Vec::with_capacity(removes.len());
-        for &idx in removes {
-            if let Some(g) = geoms.get(idx) {
-                let probe = IndexedGeom {
-                    idx,
-                    geom: g.clone(),
-                };
-                removed.push(tree.remove(g, &probe));
-            } else {
-                removed.push(false);
-            }
-        }
-
-        let mut query_results = Vec::with_capacity(queries.len());
-        for q in queries {
-            let mut hits: Vec<usize> = tree.query_to_vec(q).into_iter().map(|ig| ig.idx).collect();
-            hits.sort_unstable();
-            query_results.push(hits);
-        }
-
-        let mut nearest_results = Vec::with_capacity(nearest_queries.len());
-        for q in nearest_queries {
-            let probe = IndexedGeom {
-                idx: usize::MAX,
-                geom: q.clone(),
-            };
-            let found = tree
-                .nearest_generic_infallible(q, &probe, |a, b| {
-                    DistanceOp::distance_between(&a.geom, &b.geom)
-                })
-                .map(|ig| ig.idx);
-            nearest_results.push(found);
-        }
-
-        let mut remaining: Vec<usize> = tree.items().into_iter().map(|ig| ig.idx).collect();
-        remaining.sort_unstable();
-
-        return Ok(StrTreeScenarioResult {
-            removed,
-            queries: query_results,
-            nearest: nearest_results,
-            remaining,
-        });
-    }
-
-    let mut tree = StrTree::<usize>::with_capacities(node_capacity, geoms.len())?;
-    for (idx, g) in geoms.iter().enumerate() {
-        tree.insert(g, idx)?;
-    }
-    tree.build();
-
-    let mut removed = Vec::with_capacity(removes.len());
-    for &idx in removes {
-        if let Some(g) = geoms.get(idx) {
-            removed.push(tree.remove(g, &idx));
-        } else {
-            removed.push(false);
-        }
-    }
-
-    let mut query_results = Vec::with_capacity(queries.len());
-    for q in queries {
-        let mut hits: Vec<usize> = tree.query_to_vec(q).into_iter().copied().collect();
-        hits.sort_unstable();
-        query_results.push(hits);
-    }
-
-    let mut nearest_results = Vec::with_capacity(nearest_queries.len());
-    for q in nearest_queries {
-        let found = tree
-            .nearest_generic_infallible(q, &usize::MAX, |&a, &b| {
-                let ga = if a == usize::MAX { q } else { &geoms[a] };
-                let gb = if b == usize::MAX { q } else { &geoms[b] };
-                DistanceOp::distance_between(ga, gb)
-            })
-            .copied();
-        nearest_results.push(found);
-    }
-
-    let mut remaining: Vec<usize> = tree.items().into_iter().copied().collect();
-    remaining.sort_unstable();
-
-    Ok(StrTreeScenarioResult {
-        removed,
-        queries: query_results,
-        nearest: nearest_results,
-        remaining,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1029,7 +887,7 @@ mod tests {
     }
 
     #[test]
-    fn safe_strtree_handle_and_scenario_api() {
+    fn safe_strtree_handle_api() {
         fn assert_send_sync<T: Send + Sync>() {}
         assert_send_sync::<StrTree<usize>>();
         assert_send_sync::<StrTree<Geometry>>();
@@ -1062,7 +920,7 @@ mod tests {
             Some(CoordinateXY::new(10.0, 0.0))
         );
 
-        // Fallible nearest_generic error propagation
+        // Fallible nearest_generic error propagation & infallible nearest_generic_infallible
         let mut itree = StrTree::<usize>::with_capacity(4).unwrap();
         for (i, g) in geoms.iter().enumerate() {
             itree.insert(g, i).unwrap();
@@ -1072,28 +930,30 @@ mod tests {
         });
         assert!(err_res.is_err());
 
-        // Scenario parity between generic nearest and simple nearest
-        let q_win = read_wkt("POLYGON ((5 -1, 15 -1, 15 1, 5 1, 5 -1))");
-        let nq = read_wkt("POINT (10.1 0)");
-        let removes = [5, 5, 99]; // valid remove, duplicate remove, out-of-bounds
-        let s_generic = strtree_scenario(
-            &geoms,
-            4,
-            false,
-            &removes,
-            std::slice::from_ref(&q_win),
-            std::slice::from_ref(&nq),
-        )
-        .unwrap();
-        let s_simple = strtree_scenario(&geoms, 4, true, &removes, &[q_win], &[nq]).unwrap();
+        let nearest_idx = itree
+            .nearest_generic_infallible(&probe, &usize::MAX, |&a, &b| {
+                let ga = if a == usize::MAX { &probe } else { &geoms[a] };
+                let gb = if b == usize::MAX { &probe } else { &geoms[b] };
+                crate::algorithm::DistanceOp::distance_between(ga, gb)
+            })
+            .copied();
+        assert_eq!(nearest_idx, Some(5));
 
-        assert_eq!(s_generic, s_simple);
-        assert_eq!(s_generic.removed, vec![true, false, false]);
-        // Item 5 at x=10 was removed, so remaining hits in [5, 15] are indices 3,4,6,7 (x=6,8,12,14)
-        assert_eq!(s_generic.queries, vec![vec![3, 4, 6, 7]]);
-        // Nearest to x=10.1 after removing x=10 is x=12 (index 6, dist=1.9 vs x=8 dist=2.1)
-        assert_eq!(s_generic.nearest, vec![Some(6)]);
-        assert_eq!(s_generic.remaining.len(), 19);
-        assert!(!s_generic.remaining.contains(&5));
+        // Query (both auto-build query_to_vec and pre-built query_built_to_vec), remove, items
+        let q_win = read_wkt("POLYGON ((5 -1, 15 -1, 15 1, 5 1, 5 -1))");
+        let mut before_rm: Vec<usize> = itree.query_to_vec(&q_win).into_iter().copied().collect();
+        before_rm.sort_unstable();
+        assert_eq!(before_rm, vec![3, 4, 5, 6, 7]);
+
+        assert!(itree.remove(&geoms[5], &5));
+        assert!(!itree.remove(&geoms[5], &5));
+        let mut hits: Vec<usize> = itree
+            .query_built_to_vec(&q_win)
+            .into_iter()
+            .copied()
+            .collect();
+        hits.sort_unstable();
+        assert_eq!(hits, vec![3, 4, 6, 7]);
+        assert_eq!(itree.items().len(), 19);
     }
 }

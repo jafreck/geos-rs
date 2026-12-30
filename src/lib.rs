@@ -87,11 +87,10 @@ pub use api::distance::{
     hausdorff_distance_with_context, hausdorff_distance_with_points,
     hausdorff_distance_with_points_with_context, interpolate, interpolate_normalized,
     interpolate_normalized_with_context, interpolate_with_context, line_substring,
-    line_substring_with_context, nearest_points, nearest_points_coords,
-    nearest_points_with_context, project, project_normalized, project_normalized_with_context,
-    project_with_context, DiscreteFrechetDistance, DiscreteHausdorffDistance, DistanceOp,
-    HausdorffDistanceResult, IndexedFacetDistance, LengthIndexedLine, LinearLocation,
-    LocationIndexedLine,
+    line_substring_with_context, nearest_points, nearest_points_with_context, project,
+    project_normalized, project_normalized_with_context, project_with_context,
+    DiscreteFrechetDistance, DiscreteHausdorffDistance, DistanceOp, HausdorffDistanceResult,
+    IndexedFacetDistance, LengthIndexedLine, LinearLocation, LocationIndexedLine,
 };
 pub use api::geom_ops::{
     area, clone_geom, coord_seq_is_ccw, create_circular_string, create_collection,
@@ -104,29 +103,22 @@ pub use api::geom_ops::{
     envelope, extract_unique_points, geom_get_coord_seq, geom_get_coordinate_dimension,
     geom_get_dimensions, geom_get_end_point, geom_get_extent, geom_get_m, geom_get_num_points,
     geom_get_point_n, geom_get_precision, geom_get_start_point, geom_get_x, geom_get_xmax,
-    geom_get_xmin, geom_get_y, geom_get_ymax, geom_get_ymin, geom_get_z, geom_info, geom_type,
-    geom_type_id, get_curve_n, get_exterior_ring, get_geometry_n, get_interior_ring_n,
-    get_num_coordinates, get_num_curves, get_num_geometries, get_num_interior_rings, get_srid,
-    has_m, has_z, hilbert_code, hilbert_decode, hilbert_encode, is_closed, is_empty, is_ring,
-    length, line_to_curve, line_to_curve_default, minimum_spanning_tree,
-    minimum_spanning_tree_summary, morton_code, morton_decode, morton_encode, normalize,
-    normalized, orient_polygons, orientation_index, oriented_polygons, release_collection,
-    remove_repeated_points, reverse, segment_intersection, segment_intersection_coords, set_srid,
-    transform_xy, transform_xy_affine, transform_xyz, transform_xyz_affine, GeometryInfo,
-    MinimumSpanningTreeResult, MortonCodeResult,
+    geom_get_xmin, geom_get_y, geom_get_ymax, geom_get_ymin, geom_get_z, geom_type, geom_type_id,
+    get_curve_n, get_exterior_ring, get_geometry_n, get_interior_ring_n, get_num_coordinates,
+    get_num_curves, get_num_geometries, get_num_interior_rings, get_srid, has_m, has_z,
+    hilbert_code, hilbert_decode, hilbert_encode, is_closed, is_empty, is_ring, length,
+    line_to_curve, line_to_curve_default, minimum_spanning_tree, morton_decode, morton_encode,
+    normalize, normalized, orient_polygons, orientation_index, oriented_polygons,
+    release_collection, remove_repeated_points, reverse, segment_intersection,
+    segment_intersection_coords, set_srid, transform_xy, transform_xyz,
 };
 pub use api::io::{
-    byte_order_from_i32, geojson_roundtrip, geojson_roundtrip_str, geojson_roundtrip_with_factory,
-    geom_from_geojson, geom_from_geojson_with_factory, geom_from_hex_wkb,
+    byte_order_from_i32, geom_from_geojson, geom_from_geojson_with_factory, geom_from_hex_wkb,
     geom_from_hex_wkb_with_factory, geom_from_wkb, geom_from_wkb_with_factory, geom_from_wkt,
     geom_from_wkt_with_factory, geom_to_geojson, geom_to_geojson_formatted, geom_to_hex_wkb,
-    geom_to_wkb, geom_to_wkt, parse_input_format, read_geometry, read_wkt_with_options,
-    wkb_flavor_from_i32, wkb_roundtrip, wkb_roundtrip_hex, wkb_roundtrip_with_factory,
-    wkt_roundtrip, wkt_roundtrip_with_factory, write_canonical_wkt, write_wkt_with_options,
-    ByteOrder, GeoJSONFeature, GeoJSONFeatureCollection, GeoJSONReader, GeoJSONType, GeoJSONValue,
-    GeoJSONWriter, GeoJsonRoundtripOptions, GeoJsonRoundtripResult, InputFormat, WKBReader,
-    WKBWriter, WKTReader, WKTWriter, WkbFlavor, WkbRoundtripOptions, WkbRoundtripResult,
-    WktRoundtripOptions,
+    geom_to_wkb, geom_to_wkt, wkb_flavor_from_i32, write_canonical_wkt, ByteOrder, GeoJSONFeature,
+    GeoJSONFeatureCollection, GeoJSONReader, GeoJSONType, GeoJSONValue, GeoJSONWriter, WKBReader,
+    WKBWriter, WKTReader, WKTWriter, WkbFlavor,
 };
 pub use api::overlay::{
     build_area, clip_by_rect, clip_by_rect_with_context, difference, difference_prec,
@@ -134,25 +126,25 @@ pub use api::overlay::{
     grid_intersection_fractions, grid_intersection_fractions_vec,
     grid_intersection_fractions_with_context, heuristic_overlay, heuristic_overlay_binary,
     intersection, intersection_prec, intersection_sr, line_dissolve, line_merge,
-    line_merge_directed, node, overlay_area_stats, polygonize, polygonize_full,
-    polygonize_geometry, polygonize_valid, polygonize_valid_geometry, polygonizer_get_cut_edges,
-    polygonizer_get_cut_edges_geometry, set_precision, shared_paths, shared_paths_with_context,
-    snap, split, subdivide_by_grid, subdivide_by_grid_with_context, sym_difference,
-    sym_difference_prec, sym_difference_sr, unary_union, unary_union_ng, unary_union_prec,
-    unary_union_sr, union, union_cascaded, union_prec, union_sr, BoundedGrid, BuildArea,
-    CascadedPolygonUnion, CommonBitsOp, DisjointSubsetUnion, EnhancedPrecisionOp, GeometryFixer,
-    GeometryNoder, GeometryPrecisionReducer, GeometrySnapper, GeometrySplitter, GridIntersection,
-    LineDissolver, LineMerger, LineSequencer, Matrix, OverlapUnion, OverlayAreaStats, OverlayNG,
-    OverlayNGRobust, OverlayOpCode, OverlayResultValidator, PolygonizeFullResult, Polygonizer,
-    PrecisionReducer, Rectangle, RectangleIntersection, SharedPathsOp, SnapOverlayOp, UnaryUnionNG,
-    UnaryUnionOp, GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
+    line_merge_directed, node, polygonize, polygonize_full, polygonize_geometry, polygonize_valid,
+    polygonize_valid_geometry, polygonizer_get_cut_edges, polygonizer_get_cut_edges_geometry,
+    set_precision, shared_paths, shared_paths_with_context, snap, split, subdivide_by_grid,
+    subdivide_by_grid_with_context, sym_difference, sym_difference_prec, sym_difference_sr,
+    unary_union, unary_union_ng, unary_union_prec, unary_union_sr, union, union_cascaded,
+    union_prec, union_sr, BoundedGrid, BuildArea, CascadedPolygonUnion, CommonBitsOp,
+    DisjointSubsetUnion, EnhancedPrecisionOp, GeometryFixer, GeometryNoder,
+    GeometryPrecisionReducer, GeometrySnapper, GeometrySplitter, GridIntersection, LineDissolver,
+    LineMerger, LineSequencer, Matrix, OverlapUnion, OverlayNG, OverlayNGRobust, OverlayOpCode,
+    OverlayResultValidator, PolygonizeFullResult, Polygonizer, PrecisionReducer, Rectangle,
+    RectangleIntersection, SharedPathsOp, SnapOverlayOp, UnaryUnionNG, UnaryUnionOp,
+    GEOS_PREC_KEEP_COLLAPSED, GEOS_PREC_NO_TOPO, GEOS_PREC_VALID_OUTPUT,
 };
 pub use api::predicates::{
     boundary_node_rule_from_i32, contains, contains_with_context, covered_by,
     covered_by_with_context, covers, covers_with_context, crosses, crosses_with_context, disjoint,
     disjoint_with_context, equals, equals_exact, equals_identical, equals_norm, equals_topo,
     equals_with_context, intersects, intersects_with_context, overlaps, overlaps_with_context,
-    prepare, prepared_batch, prepared_contains, prepared_contains_properly,
+    prepare, prepared_contains, prepared_contains_properly,
     prepared_contains_properly_with_context, prepared_contains_with_context, prepared_contains_xy,
     prepared_covered_by, prepared_covered_by_with_context, prepared_covers,
     prepared_covers_with_context, prepared_crosses, prepared_crosses_with_context,
@@ -160,16 +152,15 @@ pub use api::predicates::{
     prepared_intersects, prepared_intersects_with_context, prepared_intersects_xy,
     prepared_nearest_points, prepared_overlaps, prepared_overlaps_with_context, prepared_relate,
     prepared_relate_pattern, prepared_relate_pattern_with_context, prepared_relate_string,
-    prepared_relate_with_context, prepared_suite, prepared_touches, prepared_touches_with_context,
-    prepared_within, prepared_within_with_context, relate, relate_boundary_node_rule,
+    prepared_relate_with_context, prepared_touches, prepared_touches_with_context, prepared_within,
+    prepared_within_with_context, relate, relate_boundary_node_rule,
     relate_boundary_node_rule_code, relate_boundary_node_rule_string,
     relate_boundary_node_rule_with_context, relate_pattern, relate_pattern_match,
     relate_pattern_with_context, relate_pattern_with_rule, relate_string, relate_with_context,
-    touches, touches_with_context, within, within_with_context, PreparedBatchResult,
-    PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps, PreparedRelateNG,
-    PreparedSuiteResult, RelateNG, RelateOp, RelatePredicate, TopologyPredicate,
-    GEOSRELATE_BNR_ENDPOINT, GEOSRELATE_BNR_MOD2, GEOSRELATE_BNR_MONOVALENT_ENDPOINT,
-    GEOSRELATE_BNR_MULTIVALENT_ENDPOINT, GEOSRELATE_BNR_OGC,
+    touches, touches_with_context, within, within_with_context, PreparedGeometry,
+    PreparedGeometryFactory, PreparedGeometryOps, PreparedRelateNG, RelateNG, RelateOp,
+    RelatePredicate, TopologyPredicate, GEOSRELATE_BNR_ENDPOINT, GEOSRELATE_BNR_MOD2,
+    GEOSRELATE_BNR_MONOVALENT_ENDPOINT, GEOSRELATE_BNR_MULTIVALENT_ENDPOINT, GEOSRELATE_BNR_OGC,
 };
 pub use api::triangulate_coverage_cluster::{
     cluster_dbscan, cluster_dbscan_slice, cluster_dbscan_with_context, cluster_envelope_distance,
@@ -181,15 +172,14 @@ pub use api::triangulate_coverage_cluster::{
     coverage_clean, coverage_clean_with_context, coverage_clean_with_params, coverage_edges,
     coverage_edges_i32, coverage_is_valid, coverage_is_valid_with_context, coverage_simplify_vw,
     coverage_simplify_vw_i32, coverage_simplify_vw_with_context, coverage_union,
-    coverage_union_with_context, delaunay_triangulation, strtree_scenario, voronoi_diagram,
-    voronoi_diagram_flags, voronoi_diagram_with_options, AbstractClusterFinder, ClusterInfo,
-    Clusters, ConstrainedDelaunayTriangulator, CoverageCleanParams, CoverageCleaner,
-    CoverageEdgeType, CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidationResult,
-    CoverageValidator, DBSCANClusterFinder, DelaunayTriangulationBuilder,
-    EnvelopeDistanceClusterFinder, EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
-    GeometryIntersectsClusterFinder, OverlapMergeStrategy, StrTree, StrTreeScenarioResult,
-    VoronoiDiagramBuilder, VoronoiOptions, CLUSTER_NONE, GEOS_VORONOI_ONLY_EDGES,
-    GEOS_VORONOI_PRESERVE_ORDER,
+    coverage_union_with_context, delaunay_triangulation, voronoi_diagram, voronoi_diagram_flags,
+    voronoi_diagram_with_options, AbstractClusterFinder, ClusterInfo, Clusters,
+    ConstrainedDelaunayTriangulator, CoverageCleanParams, CoverageCleaner, CoverageEdgeType,
+    CoverageEdges, CoverageSimplifier, CoverageUnion, CoverageValidationResult, CoverageValidator,
+    DBSCANClusterFinder, DelaunayTriangulationBuilder, EnvelopeDistanceClusterFinder,
+    EnvelopeIntersectsClusterFinder, GeometryDistanceClusterFinder,
+    GeometryIntersectsClusterFinder, OverlapMergeStrategy, StrTree, VoronoiDiagramBuilder,
+    VoronoiOptions, CLUSTER_NONE, GEOS_VORONOI_ONLY_EDGES, GEOS_VORONOI_PRESERVE_ORDER,
 };
 pub use api::valid_simplify::{
     concave_hull, concave_hull_by_length, concave_hull_by_length_with_context,
@@ -320,9 +310,6 @@ pub trait GeometryExt: sealed::Sealed {
 
     /// Serializes this geometry to GeoJSON with indentation (`indent < 0` for compact).
     fn to_geojson_formatted(&self, indent: i32) -> GeosResult<String>;
-
-    /// Returns comprehensive [`GeometryInfo`] metadata for this geometry.
-    fn info(&self) -> GeometryInfo;
 
     // -- Spatial predicates & DE-9IM -----------------------------------------
 
@@ -778,11 +765,6 @@ impl GeometryExt for Geometry {
     #[inline]
     fn to_geojson_formatted(&self, indent: i32) -> GeosResult<String> {
         geom_to_geojson_formatted(self, indent)
-    }
-
-    #[inline]
-    fn info(&self) -> GeometryInfo {
-        geom_info(self, None)
     }
 
     #[inline]
@@ -1526,11 +1508,6 @@ mod tests {
         assert!(a.to_canonical_wkt().starts_with("POLYGON"));
         assert!(a.to_wkt().starts_with("POLYGON"));
 
-        let info = a.info();
-        assert_eq!(info.type_id, GeometryTypeId::Polygon);
-        assert_eq!(info.dim, 2);
-        assert_eq!(info.extent, Some([0.0, 0.0, 10.0, 10.0]));
-
         // Predicates & RelateNG
         assert!(a.intersects(&b).unwrap());
         assert!(a.overlaps(&b).unwrap());
@@ -1548,12 +1525,10 @@ mod tests {
         // PreparedGeometry via GeometryExt
         let pg = a.prepare().unwrap();
         assert!(pg.intersects(&b).unwrap());
+        assert!(pg.overlaps(&b).unwrap());
+        assert!(pg.relate_pattern(&b, "212101212").unwrap());
         assert!(pg.contains_xy(5.0, 5.0).unwrap());
         assert!(!pg.contains_xy(15.0, 15.0).unwrap());
-        let suite = prepared_suite(&a, &b, 1.0, Some("212101212"), Some((5.0, 5.0))).unwrap();
-        assert!(suite.overlaps);
-        assert!(suite.relate_pattern);
-        assert_eq!(suite.contains_xy, Some(true));
 
         // Overlay, precision, snap, node, clip, grid, split, line ops, polygonize, build_area
         let inter = a.intersection(&b).unwrap();
@@ -1564,9 +1539,6 @@ mod tests {
         assert!((uni.area() - 175.0).abs() < 1e-10);
         assert!((diff.area() - 75.0).abs() < 1e-10);
         assert!((sym.area() - 150.0).abs() < 1e-10);
-
-        let stats = overlay_area_stats(&a, &b).unwrap();
-        assert!(stats.max_diff < 1e-10);
 
         let inter_p = a.intersection_prec(&b, 1.0).unwrap();
         assert!((inter_p.area() - 25.0).abs() < 1e-10);

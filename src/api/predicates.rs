@@ -1,6 +1,6 @@
 //! DE-9IM spatial predicates (`RelateNG`, all 4 `BoundaryNodeRule`s, pattern matching),
 //! equality / distance predicates, and [`PreparedGeometry`] facades (predicates, distance,
-//! `nearest_points`, XY fast paths, suite & batch helpers).
+//! `nearest_points`, and XY fast paths).
 //!
 //! Mirrors the C-API predicate and prepared-geometry surface from `capi/geos_ts_c.cpp`
 //! (`GEOSDisjoint`, `GEOSTouches`, `GEOSIntersects`, `GEOSCrosses`, `GEOSWithin`,
@@ -654,170 +654,6 @@ pub fn prepared_distance_within(
     pg.is_within_distance(g, dist)
 }
 
-// ============================================================================
-// Prepared Suite & Batch Helpers
-// ============================================================================
-
-/// Result of running the full prepared-geometry operation suite against a pair `(a, b)`
-/// (and optional `(x, y)` probe point), mirroring the `prepared_suite` contract.
-#[derive(Debug, Clone, PartialEq)]
-pub struct PreparedSuiteResult {
-    /// `contains(a, b)`
-    pub contains: bool,
-    /// `containsProperly(a, b)`
-    pub contains_properly: bool,
-    /// `coveredBy(a, b)`
-    pub covered_by: bool,
-    /// `covers(a, b)`
-    pub covers: bool,
-    /// `crosses(a, b)`
-    pub crosses: bool,
-    /// `disjoint(a, b)`
-    pub disjoint: bool,
-    /// `intersects(a, b)`
-    pub intersects: bool,
-    /// `overlaps(a, b)`
-    pub overlaps: bool,
-    /// `touches(a, b)`
-    pub touches: bool,
-    /// `within(a, b)`
-    pub within: bool,
-    /// 9-character DE-9IM matrix string (`relate(a, b)`).
-    pub relate: String,
-    /// Pattern match against `pattern` (if provided) or the computed `relate` string.
-    pub relate_pattern: bool,
-    /// Minimum Euclidean distance (`distance(a, b)`).
-    pub distance: f64,
-    /// Whether `distance(a, b) <= threshold` (`distanceWithin`).
-    pub distance_within: bool,
-    /// Nearest point coordinates `[x0, y0, x1, y1]`, or `None` if either geometry is empty.
-    pub nearest_points: Option<[f64; 4]>,
-    /// Optional fast-path `containsXY(a, x, y)`.
-    pub contains_xy: Option<bool>,
-    /// Optional fast-path `intersectsXY(a, x, y)`.
-    pub intersects_xy: Option<bool>,
-}
-
-/// Prepares `g1` once and evaluates all prepared predicates, DE-9IM relation, distance,
-/// `distance_within`, `nearest_points`, and optional `(x, y)` fast-path queries against `g2`.
-pub fn prepared_suite(
-    g1: &Geometry,
-    g2: &Geometry,
-    distance_threshold: f64,
-    pattern: Option<&str>,
-    xy: Option<(f64, f64)>,
-) -> GeosResult<PreparedSuiteResult> {
-    let pg = prepare(g1)?;
-
-    let contains = prepared_contains(&pg, g2)?;
-    let contains_properly = prepared_contains_properly(&pg, g2)?;
-    let covered_by = prepared_covered_by(&pg, g2)?;
-    let covers = prepared_covers(&pg, g2)?;
-    let crosses = prepared_crosses(&pg, g2)?;
-    let disjoint = prepared_disjoint(&pg, g2)?;
-    let intersects = prepared_intersects(&pg, g2)?;
-    let overlaps = prepared_overlaps(&pg, g2)?;
-    let touches = prepared_touches(&pg, g2)?;
-    let within = prepared_within(&pg, g2)?;
-    let relate_str = prepared_relate_string(&pg, g2)?;
-    let pat = pattern.unwrap_or(&relate_str);
-    let relate_pattern = prepared_relate_pattern(&pg, g2, pat)?;
-    let distance = prepared_distance(&pg, g2)?;
-    let distance_within = prepared_distance_within(&pg, g2, distance_threshold)?;
-    let nearest_points = prepared_nearest_points(&pg, g2)?.and_then(|seq| {
-        if seq.len() >= 2 {
-            let p0 = seq.get_xy(0);
-            let p1 = seq.get_xy(1);
-            Some([p0.x, p0.y, p1.x, p1.y])
-        } else {
-            None
-        }
-    });
-    let (contains_xy, intersects_xy) = match xy {
-        Some((x, y)) => (
-            Some(prepared_contains_xy(&pg, x, y)?),
-            Some(prepared_intersects_xy(&pg, x, y)?),
-        ),
-        None => (None, None),
-    };
-
-    Ok(PreparedSuiteResult {
-        contains,
-        contains_properly,
-        covered_by,
-        covers,
-        crosses,
-        disjoint,
-        intersects,
-        overlaps,
-        touches,
-        within,
-        relate: relate_str,
-        relate_pattern,
-        distance,
-        distance_within,
-        nearest_points,
-        contains_xy,
-        intersects_xy,
-    })
-}
-
-/// Result of evaluating a batch of geometry and/or `(x, y)` queries against a single
-/// [`PreparedGeometry`], mirroring the `prepared_batch` contract.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct PreparedBatchResult {
-    /// Per-query `intersects(base, q)` results.
-    pub intersects: Vec<bool>,
-    /// Per-query `contains(base, q)` results.
-    pub contains: Vec<bool>,
-    /// Per-query `covers(base, q)` results.
-    pub covers: Vec<bool>,
-    /// Per-query `disjoint(base, q)` results.
-    pub disjoint: Vec<bool>,
-    /// Per-point `containsXY(base, x, y)` results (empty if `xy_queries` is empty).
-    pub contains_xy: Vec<bool>,
-    /// Per-point `intersectsXY(base, x, y)` results (empty if `xy_queries` is empty).
-    pub intersects_xy: Vec<bool>,
-}
-
-/// Prepares `base` once and evaluates `queries` and `xy_queries` against the prepared spatial
-/// index.
-pub fn prepared_batch(
-    base: &Geometry,
-    queries: &[Geometry],
-    xy_queries: &[(f64, f64)],
-) -> GeosResult<PreparedBatchResult> {
-    let pg = prepare(base)?;
-
-    let mut intersects_vec = Vec::with_capacity(queries.len());
-    let mut contains_vec = Vec::with_capacity(queries.len());
-    let mut covers_vec = Vec::with_capacity(queries.len());
-    let mut disjoint_vec = Vec::with_capacity(queries.len());
-
-    for q in queries {
-        intersects_vec.push(pg.intersects(q)?);
-        contains_vec.push(pg.contains(q)?);
-        covers_vec.push(pg.covers(q)?);
-        disjoint_vec.push(pg.disjoint(q)?);
-    }
-
-    let mut contains_xy_vec = Vec::with_capacity(xy_queries.len());
-    let mut intersects_xy_vec = Vec::with_capacity(xy_queries.len());
-    for &(x, y) in xy_queries {
-        contains_xy_vec.push(pg.contains_xy(x, y)?);
-        intersects_xy_vec.push(pg.intersects_xy(x, y)?);
-    }
-
-    Ok(PreparedBatchResult {
-        intersects: intersects_vec,
-        contains: contains_vec,
-        covers: covers_vec,
-        disjoint: disjoint_vec,
-        contains_xy: contains_xy_vec,
-        intersects_xy: intersects_xy_vec,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -942,54 +778,35 @@ mod tests {
     }
 
     #[test]
-    fn prepared_geometry_suite_batch_and_curved_fallback() {
+    fn prepared_geometry_operations_and_curved_fallback() {
         let poly = wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (3 3, 7 3, 7 7, 3 7, 3 3))");
         let inner = wkt("POINT (1 1)");
         let hole_pt = wkt("POINT (5 5)");
         let bnd_pt = wkt("POINT (0 5)");
         let far_pt = wkt("POINT (20 5)");
 
-        let suite =
-            prepared_suite(&poly, &inner, 1.0, Some("0F2FF1FF2"), Some((1.0, 1.0))).unwrap();
-        assert!(suite.contains);
-        assert!(suite.contains_properly);
-        assert!(!suite.covered_by);
-        assert!(suite.covers);
-        assert!(!suite.crosses);
-        assert!(!suite.disjoint);
-        assert!(suite.intersects);
-        assert!(!suite.overlaps);
-        assert!(!suite.touches);
-        assert!(!suite.within);
-        assert_eq!(suite.relate, "0F2FF1FF2");
-        assert!(suite.relate_pattern);
-        assert_eq!(suite.distance, 0.0);
-        assert!(suite.distance_within);
-        assert_eq!(suite.nearest_points, Some([1.0, 1.0, 1.0, 1.0]));
-        assert_eq!(suite.contains_xy, Some(true));
-        assert_eq!(suite.intersects_xy, Some(true));
-
-        // Batch queries
-        let batch = prepared_batch(
-            &poly,
-            &[
-                inner.clone(),
-                hole_pt.clone(),
-                bnd_pt.clone(),
-                far_pt.clone(),
-            ],
-            &[(1.0, 1.0), (5.0, 5.0), (0.0, 5.0), (20.0, 5.0)],
-        )
-        .unwrap();
-        assert_eq!(batch.intersects, vec![true, false, true, false]);
-        assert_eq!(batch.contains, vec![true, false, false, false]);
-        assert_eq!(batch.covers, vec![true, false, true, false]);
-        assert_eq!(batch.disjoint, vec![false, true, false, true]);
-        assert_eq!(batch.contains_xy, vec![true, false, false, false]);
-        assert_eq!(batch.intersects_xy, vec![true, false, true, false]);
+        let pg = prepare(&poly).unwrap();
+        assert!(prepared_contains(&pg, &inner).unwrap());
+        assert!(prepared_contains_properly(&pg, &inner).unwrap());
+        assert!(!prepared_covered_by(&pg, &inner).unwrap());
+        assert!(prepared_covers(&pg, &inner).unwrap());
+        assert!(!prepared_crosses(&pg, &inner).unwrap());
+        assert!(!prepared_disjoint(&pg, &inner).unwrap());
+        assert!(prepared_intersects(&pg, &inner).unwrap());
+        assert!(!prepared_overlaps(&pg, &inner).unwrap());
+        assert!(!prepared_touches(&pg, &inner).unwrap());
+        assert!(!prepared_within(&pg, &inner).unwrap());
+        assert_eq!(prepared_relate_string(&pg, &inner).unwrap(), "0F2FF1FF2");
+        assert!(prepared_relate_pattern(&pg, &inner, "0F2FF1FF2").unwrap());
+        assert_eq!(prepared_distance(&pg, &inner).unwrap(), 0.0);
+        assert!(prepared_distance_within(&pg, &inner, 1.0).unwrap());
+        assert!(prepared_contains_xy(&pg, 1.0, 1.0).unwrap());
+        assert!(prepared_intersects_xy(&pg, 1.0, 1.0).unwrap());
+        assert!(!pg.intersects(&hole_pt).unwrap());
+        assert!(pg.covers(&bnd_pt).unwrap());
+        assert!(!pg.contains(&bnd_pt).unwrap());
 
         // Distance / nearestPoints against a disjoint geometry and empty geometry
-        let pg = prepare(&poly).unwrap();
         assert!((prepared_distance(&pg, &far_pt).unwrap() - 10.0).abs() < 1e-12);
         assert!(prepared_distance_within(&pg, &far_pt, 10.0).unwrap());
         assert!(!prepared_distance_within(&pg, &far_pt, 9.9).unwrap());
@@ -1150,8 +967,13 @@ mod tests {
 
         let run = || {
             let im = relate_string(&poly, &line).unwrap();
-            let suite = prepared_suite(&poly, &line, 0.5, None, Some((5.0, 5.0))).unwrap();
-            (im, suite)
+            let pg = prepare(&poly).unwrap();
+            (
+                im,
+                pg.intersects(&line).unwrap(),
+                pg.contains_xy(5.0, 5.0).unwrap(),
+                pg.relate(&line).unwrap().to_string(),
+            )
         };
         let baseline = run();
         std::thread::scope(|s| {
