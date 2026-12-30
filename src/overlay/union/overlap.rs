@@ -166,8 +166,8 @@ impl<'a> OverlapUnion<'a> {
             return false;
         }
 
-        segs0.sort_by(line_segment_cmp);
-        segs1.sort_by(line_segment_cmp);
+        segs0.sort_unstable_by(line_segment_cmp);
+        segs1.sort_unstable_by(line_segment_cmp);
 
         for (a, b) in segs0.iter().zip(segs1.iter()) {
             if a.p0.x != b.p0.x || a.p0.y != b.p0.y || a.p1.x != b.p1.x || a.p1.y != b.p1.y {

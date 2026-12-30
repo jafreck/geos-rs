@@ -3,9 +3,8 @@
 //! - [`GeometryGraphOperation`] (`include/geos/operation/GeometryGraphOperation.h`,
 //!   `src/operation/GeometryGraphOperation.cpp`)
 
-use std::collections::HashMap;
-
 use crate::algorithm::LineIntersector;
+use crate::core::fxhash::{fx_hash_map, FxHashMap};
 use crate::core::{
     BoundaryNodeRule, Coord, Coordinate, CoordinateSequence, Envelope, GeosError, GeosResult,
     Location, Orientation, Position, PrecisionModel,
@@ -29,7 +28,7 @@ use crate::noding::geomgraph::planar_graph::PlanarGraph;
 pub struct GeometryGraph<'a> {
     planar_graph: PlanarGraph,
     parent_geom: Option<GeometryRef<'a>>,
-    line_edge_map: HashMap<usize, EdgeId>,
+    line_edge_map: FxHashMap<usize, EdgeId>,
     use_boundary_determination_rule: bool,
     boundary_node_rule: BoundaryNodeRule,
     arg_index: usize,
@@ -83,7 +82,7 @@ impl<'a> GeometryGraph<'a> {
         let mut graph = Self {
             planar_graph: PlanarGraph::new(),
             parent_geom,
-            line_edge_map: HashMap::new(),
+            line_edge_map: fx_hash_map(),
             use_boundary_determination_rule: true,
             boundary_node_rule,
             arg_index,

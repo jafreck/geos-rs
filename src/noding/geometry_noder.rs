@@ -1,10 +1,11 @@
 //! Geometry-level noder (`geos::noding::GeometryNoder`) matching GEOS 3.15.1
 //! (`include/geos/noding/GeometryNoder.h`, `src/noding/GeometryNoder.cpp`).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::algorithm::CircularArcIntersector;
+use crate::core::fxhash::{fx_hash_map, fx_hash_set, FxHashMap};
 use crate::core::{Assert, CoordKey2D, GeosError, GeosResult};
 use crate::geom::{
     CompoundCurve, Curve, FnGeometryComponentFilter, Geometry, GeometryFactory, GeometryRef,
@@ -160,7 +161,7 @@ impl<'a> GeometryNoder<'a> {
 
         let mut ocas: BTreeSet<OrientedCoordinateArray> = BTreeSet::new();
         #[allow(clippy::mutable_key_type)]
-        let mut arc_strings: HashSet<DirectionIndependentArcString<ArcString>> = HashSet::new();
+        let mut arc_strings = fx_hash_set::<DirectionIndependentArcString<ArcString>>();
 
         let mut kept_indices: Vec<usize> = Vec::with_capacity(noded_edges.len());
 
@@ -327,8 +328,8 @@ struct CurveRebuilder<'a> {
     src_geom: &'a Geometry,
     paths: &'a [NodablePathItem],
     consumed: Vec<bool>,
-    path_for_start_point: HashMap<CoordKey2D, Vec<usize>>,
-    path_for_context: HashMap<usize, Vec<usize>>,
+    path_for_start_point: FxHashMap<CoordKey2D, Vec<usize>>,
+    path_for_context: FxHashMap<usize, Vec<usize>>,
     result_geoms: Vec<Geometry>,
     next_id: usize,
 }
@@ -339,8 +340,8 @@ impl<'a> CurveRebuilder<'a> {
             src_geom,
             paths,
             consumed: vec![false; paths.len()],
-            path_for_start_point: HashMap::new(),
-            path_for_context: HashMap::new(),
+            path_for_start_point: fx_hash_map(),
+            path_for_context: fx_hash_map(),
             result_geoms: Vec::new(),
             next_id: 0,
         }

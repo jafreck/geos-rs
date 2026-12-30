@@ -1,10 +1,10 @@
 //! OGC geometry simplicity checking (`geos::operation::valid::IsSimpleOp`) matching GEOS 3.15.1
 //! (`include/geos/operation/valid/IsSimpleOp.h` and `src/operation/valid/IsSimpleOp.cpp`).
 
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::algorithm::LineIntersector;
+use crate::core::fxhash::fx_hash_set;
 use crate::core::{
     BoundaryNodeRule, Coord, CoordKey2D, CoordinateSequence, CoordinateXY, GeosError, GeosResult,
 };
@@ -212,7 +212,7 @@ impl<'a> IsSimpleOp<'a> {
             return true;
         }
         let mut is_simple = true;
-        let mut points: HashSet<CoordKey2D> = HashSet::new();
+        let mut points = fx_hash_set::<CoordKey2D>();
 
         for pt in mp.geometries() {
             if pt.is_empty() {
@@ -639,7 +639,7 @@ mod tests {
             true,
         )
         .unwrap();
-        locs_all.sort_by(|a, b| a.x.total_cmp(&b.x).then_with(|| a.y.total_cmp(&b.y)));
+        locs_all.sort_unstable_by(|a, b| a.x.total_cmp(&b.x).then_with(|| a.y.total_cmp(&b.y)));
         assert_eq!(
             locs_all,
             vec![CoordinateXY::new(5.0, 5.0), CoordinateXY::new(15.0, 5.0)]

@@ -8,8 +8,8 @@
 //! - [`BoundaryChainNoder`] (`include/geos/noding/BoundaryChainNoder.h`, `src/noding/BoundaryChainNoder.cpp`)
 //! - [`SegmentExtractingNoder`] (`include/geos/noding/SegmentExtractingNoder.h`, `src/noding/SegmentExtractingNoder.cpp`)
 
+use crate::core::fxhash::{fx_hash_map, fx_hash_set, FxHashMap, FxHashSet};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::algorithm::LineIntersector;
@@ -755,7 +755,7 @@ impl BoundaryChainNoder {
     fn add_segments(
         &mut self,
         seg_strings: &[NodedSegmentString],
-        seg_set: &mut HashMap<BoundarySegmentKey, (usize, usize)>,
+        seg_set: &mut FxHashMap<BoundarySegmentKey, (usize, usize)>,
         boundary_chains: &mut Vec<BoundaryChainMap>,
     ) {
         for (ss_idx, ss) in seg_strings.iter().enumerate() {
@@ -774,7 +774,7 @@ impl BoundaryChainNoder {
     }
 
     fn mark_boundary_segments(
-        seg_set: &HashMap<BoundarySegmentKey, (usize, usize)>,
+        seg_set: &FxHashMap<BoundarySegmentKey, (usize, usize)>,
         boundary_chains: &mut [BoundaryChainMap],
     ) {
         for &(ss_idx, seg_idx) in seg_set.values() {
@@ -799,9 +799,9 @@ impl BoundaryChainNoder {
         chains
     }
 
-    fn find_node_pts(seg_strings: &[NodedSegmentString]) -> HashSet<CoordKey2D> {
-        let mut interior_vertices = HashSet::new();
-        let mut nodes = HashSet::new();
+    fn find_node_pts(seg_strings: &[NodedSegmentString]) -> FxHashSet<CoordKey2D> {
+        let mut interior_vertices = fx_hash_set();
+        let mut nodes = fx_hash_set();
         for ss in seg_strings {
             let n = ss.size();
             if n == 0 {
@@ -824,7 +824,7 @@ impl BoundaryChainNoder {
 
     fn node_chains(
         chains: Vec<NodedSegmentString>,
-        node_pts: &HashSet<CoordKey2D>,
+        node_pts: &FxHashSet<CoordKey2D>,
     ) -> Vec<NodedSegmentString> {
         let mut noded_chains = Vec::with_capacity(chains.len());
         for chain in chains {
@@ -835,7 +835,7 @@ impl BoundaryChainNoder {
 
     fn node_chain(
         chain: NodedSegmentString,
-        node_pts: &HashSet<CoordKey2D>,
+        node_pts: &FxHashSet<CoordKey2D>,
         noded_chains: &mut Vec<NodedSegmentString>,
     ) {
         let n = chain.size();
@@ -857,7 +857,7 @@ impl BoundaryChainNoder {
     fn find_node_index(
         chain: &NodedSegmentString,
         start: usize,
-        node_pts: &HashSet<CoordKey2D>,
+        node_pts: &FxHashSet<CoordKey2D>,
     ) -> usize {
         let n = chain.size();
         for i in (start + 1)..n {
@@ -888,7 +888,7 @@ impl Noder for BoundaryChainNoder {
         self.construct_m = false;
         self.chain_list.clear();
 
-        let mut boundary_seg_set = HashMap::new();
+        let mut boundary_seg_set = fx_hash_map();
         let mut boundary_chains = Vec::with_capacity(seg_strings.len());
         self.add_segments(&seg_strings, &mut boundary_seg_set, &mut boundary_chains);
         Self::mark_boundary_segments(&boundary_seg_set, &mut boundary_chains);

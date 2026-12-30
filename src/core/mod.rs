@@ -12,6 +12,7 @@ pub mod curve_params;
 pub mod dd;
 pub mod envelope;
 pub mod error;
+pub(crate) mod fxhash;
 pub mod intersection_matrix;
 pub mod line_segment;
 pub mod precision;

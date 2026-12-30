@@ -1334,7 +1334,7 @@ mod tests {
 
         // Strict clockwise total ordering around boundary
         let mut pts = vec![bot_mid, tr, left_mid, br, top_mid, bl, right_mid, tl];
-        pts.sort_by(|a, b| PerimeterDistance::cmp_on_perimeter(&env, a, b));
+        pts.sort_unstable_by(|a, b| PerimeterDistance::cmp_on_perimeter(&env, a, b));
         assert_eq!(
             pts,
             vec![bl, left_mid, tl, top_mid, tr, right_mid, br, bot_mid]
