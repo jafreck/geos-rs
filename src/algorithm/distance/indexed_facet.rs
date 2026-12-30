@@ -7,7 +7,9 @@ use crate::core::{CoordinateSequence, Envelope, GeosError, GeosResult};
 use crate::geom::{Geometry, GeometryRef};
 use crate::index::{ItemDistance, TemplateSTRtree};
 
-use crate::algorithm::distance::facet_sequence::{FacetSequence, FacetSequenceTreeBuilder};
+use crate::algorithm::distance::facet_sequence::{
+    FacetSequence, FacetSequenceRef, FacetSequenceTreeBuilder,
+};
 
 /// Computes the distance between the facets (segments and vertices) of two geometries using
 /// a Branch-and-Bound traversal over packed R-trees
@@ -30,6 +32,56 @@ impl ItemDistance<FacetSequence> for FacetDistance {
     #[inline]
     fn distance(&mut self, a: &FacetSequence, b: &FacetSequence) -> f64 {
         a.distance(b)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TrackingFacetDistance {
+    min_dist: f64,
+}
+
+impl TrackingFacetDistance {
+    #[inline]
+    const fn new() -> Self {
+        Self {
+            min_dist: f64::INFINITY,
+        }
+    }
+}
+
+impl ItemDistance<FacetSequence> for TrackingFacetDistance {
+    #[inline]
+    fn distance(&mut self, a: &FacetSequence, b: &FacetSequence) -> f64 {
+        let d = a.distance(b);
+        if d < self.min_dist {
+            self.min_dist = d;
+        }
+        d
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BorrowedFacetDistance {
+    min_dist: f64,
+}
+
+impl BorrowedFacetDistance {
+    #[inline]
+    const fn new() -> Self {
+        Self {
+            min_dist: f64::INFINITY,
+        }
+    }
+}
+
+impl ItemDistance<FacetSequenceRef<'_>> for BorrowedFacetDistance {
+    #[inline]
+    fn distance(&mut self, a: &FacetSequenceRef<'_>, b: &FacetSequenceRef<'_>) -> f64 {
+        let d = a.distance(b);
+        if d < self.min_dist {
+            self.min_dist = d;
+        }
+        d
     }
 }
 
@@ -60,6 +112,22 @@ impl IndexedFacetDistance {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::distance_between`].
     pub fn distance_between_refs(g1: GeometryRef<'_>, g2: GeometryRef<'_>) -> GeosResult<f64> {
+        if let (Some(t1), Some(t2)) = (
+            FacetSequenceTreeBuilder::try_build_borrowed(g1)?,
+            FacetSequenceTreeBuilder::try_build_borrowed(g2)?,
+        ) {
+            let mut dist = BorrowedFacetDistance::new();
+            let Some((fs1, fs2)) = t1.nearest_neighbour_tree_built(&t2, &mut dist) else {
+                return Err(GeosError::Generic(
+                    "Cannot calculate IndexedFacetDistance on empty geometries.".to_owned(),
+                ));
+            };
+            return Ok(if dist.min_dist.is_finite() {
+                dist.min_dist
+            } else {
+                fs1.distance(fs2)
+            });
+        }
         let ifd = Self::from_ref(g1)?;
         ifd.distance_ref(g2)
     }
@@ -95,6 +163,18 @@ impl IndexedFacetDistance {
         g1: GeometryRef<'_>,
         g2: GeometryRef<'_>,
     ) -> GeosResult<CoordinateSequence> {
+        if let (Some(t1), Some(t2)) = (
+            FacetSequenceTreeBuilder::try_build_borrowed(g1)?,
+            FacetSequenceTreeBuilder::try_build_borrowed(g2)?,
+        ) {
+            let mut dist = BorrowedFacetDistance::new();
+            let Some((fs1, fs2)) = t1.nearest_neighbour_tree_built(&t2, &mut dist) else {
+                return Err(GeosError::Generic(
+                    "Cannot calculate IndexedFacetDistance on empty geometries.".to_owned(),
+                ));
+            };
+            return Ok(fs1.nearest_locations_sequence(fs2));
+        }
         let ifd = Self::from_ref(g1)?;
         ifd.nearest_points_ref(g2)
     }
@@ -110,7 +190,7 @@ impl IndexedFacetDistance {
     /// Borrowed-[`GeometryRef`] variant of [`Self::distance`].
     pub fn distance_ref(&self, g: GeometryRef<'_>) -> GeosResult<f64> {
         let tree2 = FacetSequenceTreeBuilder::build_ref(g)?;
-        let mut dist = FacetDistance;
+        let mut dist = TrackingFacetDistance::new();
         let Some((fs1, fs2)) = self
             .cached_tree
             .nearest_neighbour_tree_built(&tree2, &mut dist)
@@ -119,7 +199,11 @@ impl IndexedFacetDistance {
                 "Cannot calculate IndexedFacetDistance on empty geometries.".to_owned(),
             ));
         };
-        Ok(fs1.distance(fs2))
+        Ok(if dist.min_dist.is_finite() {
+            dist.min_dist
+        } else {
+            fs1.distance(fs2)
+        })
     }
 
     /// Computes the nearest points on the facets of the indexed base geometry and `g`.

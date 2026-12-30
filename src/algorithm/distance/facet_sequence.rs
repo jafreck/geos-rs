@@ -40,10 +40,7 @@ impl FacetSequence {
             "FacetSequence range {start}..{end} out of bounds for len {}",
             pts.len()
         );
-        let mut env = Envelope::NULL;
-        for i in start..end {
-            env.expand_to_include_coord(&pts.get_xy(i));
-        }
+        let env = compute_range_envelope(&pts, start, end);
         Self {
             pts,
             start,
@@ -89,23 +86,17 @@ impl FacetSequence {
     }
 
     /// Computes the minimum Euclidean distance between `self` and `other`.
+    #[inline]
     pub fn distance(&self, other: &FacetSequence) -> f64 {
-        let is_point_this = self.is_point();
-        let is_point_other = other.is_point();
-
-        if is_point_this && is_point_other {
-            let pt = self.pts.get_xyz(self.start);
-            let seq_pt = other.pts.get_xyz(other.start);
-            pt.distance(&seq_pt)
-        } else if is_point_this {
-            let pt = self.pts.get_xyz(self.start);
-            Self::compute_distance_point_line(&pt, other, None)
-        } else if is_point_other {
-            let seq_pt = other.pts.get_xyz(other.start);
-            Self::compute_distance_point_line(&seq_pt, self, None)
-        } else {
-            self.compute_distance_line_line(other, None)
-        }
+        facet_distance_raw(
+            &self.pts,
+            self.start,
+            self.end,
+            &other.pts,
+            other.start,
+            other.end,
+            &other.env,
+        )
     }
 
     /// Computes the locations of the nearest points between `self` and `other` in input order.
@@ -246,6 +237,235 @@ impl HasBounds<crate::index::EnvelopeTraits> for FacetSequence {
     }
 }
 
+/// Borrowed zero-Arc subsequence of vertices for one-shot [`IndexedFacetDistance`]
+/// queries without atomic reference-count churn.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FacetSequenceRef<'a> {
+    pts: &'a CoordinateSequence,
+    start: usize,
+    end: usize,
+    env: Envelope,
+}
+
+impl<'a> FacetSequenceRef<'a> {
+    #[inline]
+    fn new(pts: &'a CoordinateSequence, start: usize, end: usize) -> Self {
+        Self {
+            pts,
+            start,
+            end,
+            env: compute_range_envelope(pts, start, end),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn distance(&self, other: &Self) -> f64 {
+        facet_distance_raw(
+            self.pts,
+            self.start,
+            self.end,
+            other.pts,
+            other.start,
+            other.end,
+            &other.env,
+        )
+    }
+
+    pub(crate) fn nearest_locations_sequence(&self, other: &Self) -> CoordinateSequence {
+        let fs1 = FacetSequence {
+            pts: Arc::new(self.pts.clone()),
+            start: self.start,
+            end: self.end,
+            env: self.env,
+        };
+        let fs2 = FacetSequence {
+            pts: Arc::new(other.pts.clone()),
+            start: other.start,
+            end: other.end,
+            env: other.env,
+        };
+        fs1.nearest_locations_sequence(&fs2)
+    }
+}
+
+#[inline]
+fn compute_range_envelope(pts: &CoordinateSequence, start: usize, end: usize) -> Envelope {
+    if start >= end {
+        return Envelope::NULL;
+    }
+    let stride = pts.stride();
+    let slice = &pts.as_slice()[start * stride..end * stride];
+    let mut chunks = slice.chunks_exact(stride);
+    let Some(first) = chunks.next() else {
+        return Envelope::NULL;
+    };
+    let mut min_x = first[0];
+    let mut max_x = first[0];
+    let mut min_y = first[1];
+    let mut max_y = first[1];
+    for c in chunks {
+        let x = c[0];
+        let y = c[1];
+        if x < min_x {
+            min_x = x;
+        } else if x > max_x {
+            max_x = x;
+        }
+        if y < min_y {
+            min_y = y;
+        } else if y > max_y {
+            max_y = y;
+        }
+    }
+    Envelope::from_xy(min_x, max_x, min_y, max_y)
+}
+
+#[inline]
+fn box_dist_sq(a: [f64; 4], b: [f64; 4]) -> f64 {
+    let dx = 0.0_f64.max((a[0] - b[1]).max(b[0] - a[1]));
+    let dy = 0.0_f64.max((a[2] - b[3]).max(b[2] - a[3]));
+    dx * dx + dy * dy
+}
+
+#[inline]
+fn facet_distance_point_line_2d(
+    pt: &CoordinateXY,
+    pts: &CoordinateSequence,
+    start: usize,
+    end: usize,
+) -> f64 {
+    if end - start < 2 {
+        return f64::INFINITY;
+    }
+    let stride = pts.stride();
+    let slice = &pts.as_slice()[start * stride..end * stride];
+    let mut chunks = slice.chunks_exact(stride);
+    let Some(first) = chunks.next() else {
+        return f64::INFINITY;
+    };
+    let mut q0 = CoordinateXY::new(first[0], first[1]);
+    let mut min_distance = f64::INFINITY;
+    for c in chunks {
+        let q1 = CoordinateXY::new(c[0], c[1]);
+        let dist = Distance::point_to_segment(pt, &q0, &q1);
+        if dist < min_distance {
+            min_distance = dist;
+            if min_distance <= 0.0 {
+                return min_distance;
+            }
+        }
+        q0 = q1;
+    }
+    min_distance
+}
+
+#[inline]
+fn facet_distance_line_line_2d(
+    pts1: &CoordinateSequence,
+    start1: usize,
+    end1: usize,
+    pts2: &CoordinateSequence,
+    start2: usize,
+    end2: usize,
+    env2: &Envelope,
+) -> f64 {
+    if end1 - start1 < 2 || end2 - start2 < 2 {
+        return f64::INFINITY;
+    }
+    let stride1 = pts1.stride();
+    let stride2 = pts2.stride();
+    let slice1 = &pts1.as_slice()[start1 * stride1..end1 * stride1];
+    let slice2 = &pts2.as_slice()[start2 * stride2..end2 * stride2];
+
+    let mut min_distance = f64::INFINITY;
+    let mut min_dist_sq = f64::INFINITY;
+
+    let mut chunks1 = slice1.chunks_exact(stride1);
+    let Some(f1) = chunks1.next() else {
+        return f64::INFINITY;
+    };
+    let mut p0 = CoordinateXY::new(f1[0], f1[1]);
+
+    for c1 in chunks1 {
+        let p1 = CoordinateXY::new(c1[0], c1[1]);
+        if p0 != p1 {
+            let (p_minx, p_maxx) = if p0.x <= p1.x {
+                (p0.x, p1.x)
+            } else {
+                (p1.x, p0.x)
+            };
+            let (p_miny, p_maxy) = if p0.y <= p1.y {
+                (p0.y, p1.y)
+            } else {
+                (p1.y, p0.y)
+            };
+
+            let p_box = [p_minx, p_maxx, p_miny, p_maxy];
+            let env2_box = [env2.min_x(), env2.max_x(), env2.min_y(), env2.max_y()];
+            if box_dist_sq(p_box, env2_box) <= min_dist_sq {
+                let mut chunks2 = slice2.chunks_exact(stride2);
+                let first2 = chunks2.next().unwrap();
+                let mut q0 = CoordinateXY::new(first2[0], first2[1]);
+                for c2 in chunks2 {
+                    let q1 = CoordinateXY::new(c2[0], c2[1]);
+                    if q0 != q1 {
+                        let (q_minx, q_maxx) = if q0.x <= q1.x {
+                            (q0.x, q1.x)
+                        } else {
+                            (q1.x, q0.x)
+                        };
+                        let (q_miny, q_maxy) = if q0.y <= q1.y {
+                            (q0.y, q1.y)
+                        } else {
+                            (q1.y, q0.y)
+                        };
+                        if box_dist_sq(p_box, [q_minx, q_maxx, q_miny, q_maxy]) <= min_dist_sq {
+                            let dist = Distance::segment_to_segment(&p0, &p1, &q0, &q1);
+                            if dist <= min_distance {
+                                min_distance = dist;
+                                min_dist_sq = dist * dist;
+                                if min_distance <= 0.0 {
+                                    return min_distance;
+                                }
+                            }
+                        }
+                    }
+                    q0 = q1;
+                }
+            }
+        }
+        p0 = p1;
+    }
+
+    min_distance
+}
+
+#[inline]
+fn facet_distance_raw(
+    pts1: &CoordinateSequence,
+    start1: usize,
+    end1: usize,
+    pts2: &CoordinateSequence,
+    start2: usize,
+    end2: usize,
+    env2: &Envelope,
+) -> f64 {
+    let is_point_1 = end1 - start1 == 1;
+    let is_point_2 = end2 - start2 == 1;
+
+    if is_point_1 && is_point_2 {
+        pts1.get_xy(start1).distance(&pts2.get_xy(start2))
+    } else if is_point_1 {
+        let pt = pts1.get_xy(start1);
+        facet_distance_point_line_2d(&pt, pts2, start2, end2)
+    } else if is_point_2 {
+        let pt = pts2.get_xy(start2);
+        facet_distance_point_line_2d(&pt, pts1, start1, end1)
+    } else {
+        facet_distance_line_line_2d(pts1, start1, end1, pts2, start2, end2, env2)
+    }
+}
+
 /// Builds a packed [`TemplateSTRtree`] of [`FacetSequence`]s from a [`Geometry`]
 /// (`geos::operation::distance::FacetSequenceTreeBuilder`).
 pub struct FacetSequenceTreeBuilder;
@@ -280,6 +500,53 @@ impl FacetSequenceTreeBuilder {
         Ok(tree)
     }
 
+    /// Builds a borrowed zero-`Arc` [`TemplateSTRtree<FacetSequenceRef<'a>>`] when
+    /// `g` contains no `Point` components (or falls back gracefully via `None`).
+    pub(crate) fn try_build_borrowed<'a>(
+        g: GeometryRef<'a>,
+    ) -> GeosResult<Option<TemplateSTRtree<FacetSequenceRef<'a>>>> {
+        ensure_no_curved_types(g.has_curved_types())?;
+
+        let mut sections = Vec::new();
+        let mut adder = BorrowedFacetSequenceAdder {
+            sections: &mut sections,
+            has_point: false,
+        };
+        adder.visit(g);
+        if adder.has_point {
+            return Ok(None);
+        }
+        let mut tree =
+            TemplateSTRtree::with_capacities(Self::STR_TREE_NODE_CAPACITY, sections.len())?;
+        for fs in sections {
+            let env = fs.env;
+            tree.insert(&env, fs);
+        }
+        tree.build();
+        Ok(Some(tree))
+    }
+
+    fn add_borrowed_facet_sequences<'a>(
+        pts: &'a CoordinateSequence,
+        sections: &mut Vec<FacetSequenceRef<'a>>,
+    ) {
+        let size = pts.len();
+        if size == 0 {
+            return;
+        }
+        let est = (size / Self::FACET_SEQUENCE_SIZE) + 1;
+        sections.reserve(est);
+        let mut i = 0;
+        while i < size {
+            let mut end = i + Self::FACET_SEQUENCE_SIZE + 1;
+            if end >= size - 1 {
+                end = size;
+            }
+            sections.push(FacetSequenceRef::new(pts, i, end));
+            i += Self::FACET_SEQUENCE_SIZE;
+        }
+    }
+
     /// Extracts all [`FacetSequence`]s from `g` without constructing the R-tree.
     pub fn compute_facet_sequences(g: GeometryRef<'_>) -> Vec<FacetSequence> {
         let mut sections = Vec::new();
@@ -305,6 +572,69 @@ impl FacetSequenceTreeBuilder {
             }
             sections.push(FacetSequence::new(Arc::clone(&pts), i, end));
             i += Self::FACET_SEQUENCE_SIZE;
+        }
+    }
+}
+
+struct BorrowedFacetSequenceAdder<'a, 'b> {
+    sections: &'b mut Vec<FacetSequenceRef<'a>>,
+    has_point: bool,
+}
+
+impl<'a> BorrowedFacetSequenceAdder<'a, '_> {
+    fn visit(&mut self, geom: GeometryRef<'a>) {
+        match geom {
+            GeometryRef::LineString(ls) => {
+                FacetSequenceTreeBuilder::add_borrowed_facet_sequences(
+                    ls.coordinates_ro(),
+                    self.sections,
+                );
+            }
+            GeometryRef::LinearRing(lr) => {
+                FacetSequenceTreeBuilder::add_borrowed_facet_sequences(
+                    lr.coordinates_ro(),
+                    self.sections,
+                );
+            }
+            GeometryRef::Polygon(poly) => {
+                if !poly.is_empty() {
+                    FacetSequenceTreeBuilder::add_borrowed_facet_sequences(
+                        poly.exterior_ring().coordinates_ro(),
+                        self.sections,
+                    );
+                    for hole in poly.interior_rings() {
+                        FacetSequenceTreeBuilder::add_borrowed_facet_sequences(
+                            hole.coordinates_ro(),
+                            self.sections,
+                        );
+                    }
+                }
+            }
+            GeometryRef::MultiLineString(mls) => {
+                for ls in mls.geometries() {
+                    FacetSequenceTreeBuilder::add_borrowed_facet_sequences(
+                        ls.coordinates_ro(),
+                        self.sections,
+                    );
+                }
+            }
+            GeometryRef::MultiPolygon(mp) => {
+                for poly in mp.geometries() {
+                    self.visit(GeometryRef::Polygon(poly));
+                }
+            }
+            GeometryRef::GeometryCollection(gc) => {
+                for g in gc.geometries() {
+                    self.visit(g.as_ref());
+                }
+            }
+            GeometryRef::Point(pt) if !pt.is_empty() => {
+                self.has_point = true;
+            }
+            GeometryRef::MultiPoint(mp) if !mp.is_empty() => {
+                self.has_point = true;
+            }
+            _ => {}
         }
     }
 }

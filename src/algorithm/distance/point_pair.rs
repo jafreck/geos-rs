@@ -254,9 +254,34 @@ impl DistanceToPoint {
 
         // Mirror GEOS's alternating segment endpoints so tie-breaking on equidistant
         // endpoints matches C++ DistanceToPoint::computeDistance bit-for-bit.
-        let mut seg_pts = [coords.get_xy(0), CoordinateXY::new(0.0, 0.0)];
-        for i in 1..npts {
-            seg_pts[i % 2] = coords.get_xy(i);
+        let stride = coords.stride();
+        let mut chunks = coords.as_slice().chunks_exact(stride);
+        let first = chunks.next().unwrap();
+        let mut seg_pts = [
+            CoordinateXY::new(first[0], first[1]),
+            CoordinateXY::new(0.0, 0.0),
+        ];
+        let mut slot = 1usize;
+        let px = pt_xy.x;
+        let py = pt_xy.y;
+        for c in chunks {
+            seg_pts[slot] = CoordinateXY::new(c[0], c[1]);
+            slot ^= 1;
+
+            if !pt_dist.is_null {
+                let a = seg_pts[0];
+                let b = seg_pts[1];
+                let min_x = a.x.min(b.x);
+                let max_x = a.x.max(b.x);
+                let min_y = a.y.min(b.y);
+                let max_y = a.y.max(b.y);
+                let dx = 0.0_f64.max((min_x - px).max(px - max_x));
+                let dy = 0.0_f64.max((min_y - py).max(py - max_y));
+                if dx * dx + dy * dy >= pt_dist.distance_squared {
+                    continue;
+                }
+            }
+
             let closest = LineSegment::closest_point_of(&seg_pts[0], &seg_pts[1], &pt_xy);
             pt_dist.set_minimum(closest, pt_xy);
         }
