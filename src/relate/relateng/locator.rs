@@ -272,6 +272,15 @@ impl PolyLocator<'_> {
     }
 }
 
+/// Owned, `'static` cache of prepared [`RelatePointLocator`] spatial indexes.
+#[derive(Debug, Clone)]
+pub(crate) struct OwnedRelatePointLocatorCache {
+    adj_edge_locator: Option<AdjacentEdgeLocator>,
+    points: BTreeSet<CoordKey2D>,
+    poly_locators: Vec<Option<IndexedPointInAreaLocator>>,
+    line_boundary: Option<LinearBoundary>,
+}
+
 /// Locates points on arbitrary geometries (including mixed-dimension `GeometryCollection`s)
 /// using union semantics and optional prepared spatial indexing
 /// (`geos::operation::relateng::RelatePointLocator`).
@@ -316,6 +325,98 @@ impl<'a> RelatePointLocator<'a> {
         };
         loc.init(geom);
         loc
+    }
+
+    /// Moves persistent prepared caches out of `self` in O(1) (zero cloning of indexes).
+    pub(crate) fn into_owned_cache(self) -> OwnedRelatePointLocatorCache {
+        let poly_locators = self
+            .poly_locator
+            .into_iter()
+            .map(|opt| match opt {
+                Some(PolyLocator::Indexed(idx)) => Some(idx),
+                _ => None,
+            })
+            .collect();
+        OwnedRelatePointLocatorCache {
+            adj_edge_locator: self.adj_edge_locator,
+            points: self.points,
+            poly_locators,
+            line_boundary: self.line_boundary,
+        }
+    }
+
+    /// Clones persistent prepared caches out of `self`.
+    pub(crate) fn to_owned_cache(&self) -> OwnedRelatePointLocatorCache {
+        let poly_locators = self
+            .poly_locator
+            .iter()
+            .map(|opt| match opt {
+                Some(PolyLocator::Indexed(idx)) => Some(idx.clone()),
+                _ => None,
+            })
+            .collect();
+        OwnedRelatePointLocatorCache {
+            adj_edge_locator: self.adj_edge_locator.clone(),
+            points: self.points.clone(),
+            poly_locators,
+            line_boundary: self.line_boundary.clone(),
+        }
+    }
+
+    /// Reconstructs a prepared `RelatePointLocator` from a persisted [`OwnedRelatePointLocatorCache`]
+    /// in O(1) for cached indexes without rebuilding `points`, `line_boundary`, `adj_edge_locator`,
+    /// or `IndexedPointInAreaLocator`s.
+    pub(crate) fn from_owned_cache(
+        geom: GeometryRef<'a>,
+        is_prepared: bool,
+        boundary_rule: BoundaryNodeRule,
+        cache: OwnedRelatePointLocatorCache,
+    ) -> Self {
+        let mut loc = Self {
+            geom,
+            is_prepared,
+            boundary_rule,
+            adj_edge_locator: cache.adj_edge_locator,
+            points: cache.points,
+            lines: Vec::new(),
+            polygons: Vec::new(),
+            poly_locator: cache
+                .poly_locators
+                .into_iter()
+                .map(|opt| opt.map(PolyLocator::Indexed))
+                .collect(),
+            line_boundary: cache.line_boundary,
+            is_empty: geom.is_empty(),
+        };
+        loc.extract_borrowed_elements(geom);
+        if loc.poly_locator.len() != loc.polygons.len() {
+            loc.poly_locator.resize_with(loc.polygons.len(), || None);
+        }
+        loc
+    }
+
+    fn extract_borrowed_elements(&mut self, geom: GeometryRef<'a>) {
+        if geom.is_empty() {
+            return;
+        }
+        match geom {
+            GeometryRef::LineString(ls) => self.lines.push(ls),
+            GeometryRef::LinearRing(lr) => self.lines.push(lr.as_line_string()),
+            GeometryRef::Polygon(_) | GeometryRef::MultiPolygon(_) => self.polygons.push(geom),
+            GeometryRef::MultiLineString(mls) => {
+                for ls in mls.geometries() {
+                    if !ls.is_empty() {
+                        self.lines.push(ls);
+                    }
+                }
+            }
+            GeometryRef::GeometryCollection(gc) => {
+                for sub in gc.geometries() {
+                    self.extract_borrowed_elements(sub.as_ref());
+                }
+            }
+            _ => {}
+        }
     }
 
     fn init(&mut self, geom: GeometryRef<'a>) {

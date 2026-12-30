@@ -420,6 +420,26 @@ impl MultiPoint {
     }
 }
 
+impl<'a> IntoIterator for &'a MultiPoint {
+    type Item = &'a Point;
+    type IntoIter = std::slice::Iter<'a, Point>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MultiPoint {
+    type Item = Point;
+    type IntoIter = std::vec::IntoIter<Point>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
+    }
+}
+
 impl GeometryTypeName for MultiPoint {
     const NAME: &'static str = MULTI_POINT_TYPE_NAME;
 }
@@ -864,6 +884,26 @@ impl MultiLineString {
     }
 }
 
+impl<'a> IntoIterator for &'a MultiLineString {
+    type Item = &'a LineString;
+    type IntoIter = std::slice::Iter<'a, LineString>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MultiLineString {
+    type Item = LineString;
+    type IntoIter = std::vec::IntoIter<LineString>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
+    }
+}
+
 impl GeometryTypeName for MultiLineString {
     const NAME: &'static str = MULTI_LINE_STRING_TYPE_NAME;
 }
@@ -1268,6 +1308,26 @@ impl MultiPolygon {
             env.expand_to_include_envelope(poly.envelope_internal());
         }
         self.envelope = env;
+    }
+}
+
+impl<'a> IntoIterator for &'a MultiPolygon {
+    type Item = &'a Polygon;
+    type IntoIter = std::slice::Iter<'a, Polygon>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MultiPolygon {
+    type Item = Polygon;
+    type IntoIter = std::vec::IntoIter<Polygon>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
     }
 }
 
@@ -1724,6 +1784,26 @@ impl GeometryCollection {
         let (envelope, flags) = Self::compute_envelope_and_flags(&self.geometries);
         self.envelope = envelope;
         self.flags = flags;
+    }
+}
+
+impl<'a> IntoIterator for &'a GeometryCollection {
+    type Item = &'a Geometry;
+    type IntoIter = std::slice::Iter<'a, Geometry>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for GeometryCollection {
+    type Item = Geometry;
+    type IntoIter = std::vec::IntoIter<Geometry>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
     }
 }
 

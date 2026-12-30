@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 use crate::algorithm::DistanceOp;
 use crate::core::{Envelope, GeosError, GeosResult};
-use crate::geom::Geometry;
+use crate::geom::{AsGeometryRef, Geometry};
 use crate::index::{FnItemDistance, FnTryItemDistance, TemplateSTRtree};
 
 pub use crate::ops::{
@@ -400,6 +400,26 @@ impl From<Clusters> for ClusterInfo {
     }
 }
 
+impl<'a> IntoIterator for &'a ClusterInfo {
+    type Item = &'a [usize];
+    type IntoIter = crate::ops::cluster::ClustersIter<'a>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.clusters.iter()
+    }
+}
+
+impl IntoIterator for ClusterInfo {
+    type Item = Vec<usize>;
+    type IntoIter = std::vec::IntoIter<Vec<usize>>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.cluster_groups().into_iter()
+    }
+}
+
 /// Clusters the sub-geometries of `geom` using DBSCAN (`GEOSClusterDBSCAN_r`).
 pub fn cluster_dbscan(geom: &Geometry, eps: f64, min_points: usize) -> GeosResult<ClusterInfo> {
     let finder = DBSCANClusterFinder::new(eps, min_points);
@@ -573,8 +593,9 @@ impl<T> StrTree<T> {
     /// Geometries with empty/null envelopes are ignored, matching GEOS 3.15.1.
     /// Returns [`GeosError::IllegalArgument`] if called after [`Self::build`].
     #[inline]
-    pub fn insert(&mut self, geom: &Geometry, item: T) -> GeosResult<()> {
-        self.inner.try_insert(geom.envelope_internal(), item)
+    pub fn insert(&mut self, geom: &(impl AsGeometryRef + ?Sized), item: T) -> GeosResult<()> {
+        self.inner
+            .try_insert(geom.as_geometry_ref().envelope_internal(), item)
     }
 
     /// Inserts `item` indexed by an explicit [`Envelope`].
@@ -596,8 +617,9 @@ impl<T> StrTree<T> {
     /// Queries all items whose bounding envelopes intersect `geom`'s envelope
     /// (`GEOSSTRtree_query_r`), building the tree automatically if needed.
     #[inline]
-    pub fn query<F: FnMut(&T)>(&mut self, geom: &Geometry, visitor: F) {
-        self.inner.query_with(geom.envelope_internal(), visitor);
+    pub fn query<F: FnMut(&T)>(&mut self, geom: &(impl AsGeometryRef + ?Sized), visitor: F) {
+        self.inner
+            .query_with(geom.as_geometry_ref().envelope_internal(), visitor);
     }
 
     /// Queries all items whose bounding envelopes intersect `env`, building the tree
@@ -610,21 +632,25 @@ impl<T> StrTree<T> {
     /// Queries all items whose bounding envelopes intersect `geom`'s envelope and collects
     /// references into a `Vec`.
     #[inline]
-    pub fn query_to_vec(&mut self, geom: &Geometry) -> Vec<&T> {
-        self.inner.query_to_vec(geom.envelope_internal())
+    #[must_use]
+    pub fn query_to_vec(&mut self, geom: &(impl AsGeometryRef + ?Sized)) -> Vec<&T> {
+        self.inner
+            .query_to_vec(geom.as_geometry_ref().envelope_internal())
     }
 
     /// Immutable range query on an already-built tree (`&self`), safe for concurrent reads.
     #[inline]
-    pub fn query_built<F: FnMut(&T)>(&self, geom: &Geometry, visitor: F) {
+    pub fn query_built<F: FnMut(&T)>(&self, geom: &(impl AsGeometryRef + ?Sized), visitor: F) {
         self.inner
-            .query_built_with(geom.envelope_internal(), visitor);
+            .query_built_with(geom.as_geometry_ref().envelope_internal(), visitor);
     }
 
     /// Immutable range query on an already-built tree returning a `Vec<&T>`.
     #[inline]
-    pub fn query_built_to_vec(&self, geom: &Geometry) -> Vec<&T> {
-        self.inner.query_built_to_vec(geom.envelope_internal())
+    #[must_use]
+    pub fn query_built_to_vec(&self, geom: &(impl AsGeometryRef + ?Sized)) -> Vec<&T> {
+        self.inner
+            .query_built_to_vec(geom.as_geometry_ref().envelope_internal())
     }
 
     /// Iterates over all live (non-removed) items currently stored in the tree
@@ -634,19 +660,29 @@ impl<T> StrTree<T> {
         self.inner.iterate_with(visitor);
     }
 
+    /// Returns a lazy iterator over references to all live (non-removed) items in the tree.
+    #[inline]
+    pub fn iter(&self) -> StrTreeIter<'_, T> {
+        StrTreeIter {
+            inner: self.inner.items_built(),
+        }
+    }
+
     /// Collects references to all live (non-removed) items currently stored in the tree.
+    #[must_use]
     pub fn items(&self) -> Vec<&T> {
-        self.inner.items_built().collect()
+        self.iter().collect()
     }
 
     /// Removes the first matching item whose bounds intersect `geom`'s envelope
     /// (`GEOSSTRtree_remove_r`), returning `true` if an item was removed.
     #[inline]
-    pub fn remove(&mut self, geom: &Geometry, item: &T) -> bool
+    pub fn remove(&mut self, geom: &(impl AsGeometryRef + ?Sized), item: &T) -> bool
     where
         T: PartialEq,
     {
-        self.inner.remove(geom.envelope_internal(), item)
+        self.inner
+            .remove(geom.as_geometry_ref().envelope_internal(), item)
     }
 
     /// Removes the first matching item whose bounds intersect `env`, returning `true` if
@@ -664,7 +700,7 @@ impl<T> StrTree<T> {
     /// is empty.
     pub fn nearest_generic<F>(
         &mut self,
-        query_geom: &Geometry,
+        query_geom: &(impl AsGeometryRef + ?Sized),
         query_item: &T,
         distance_fn: F,
     ) -> GeosResult<Option<&T>>
@@ -672,15 +708,18 @@ impl<T> StrTree<T> {
         F: FnMut(&T, &T) -> GeosResult<f64>,
     {
         let mut dist = FnTryItemDistance::new(distance_fn);
-        self.inner
-            .try_nearest_neighbour_item(query_geom.envelope_internal(), query_item, &mut dist)
+        self.inner.try_nearest_neighbour_item(
+            query_geom.as_geometry_ref().envelope_internal(),
+            query_item,
+            &mut dist,
+        )
     }
 
     /// Generic branch-and-bound nearest-neighbor search with an infallible distance
     /// callback (`GEOSSTRtree_nearest_generic_r`).
     pub fn nearest_generic_infallible<F>(
         &mut self,
-        query_geom: &Geometry,
+        query_geom: &(impl AsGeometryRef + ?Sized),
         query_item: &T,
         distance_fn: F,
     ) -> Option<&T>
@@ -688,14 +727,17 @@ impl<T> StrTree<T> {
         F: FnMut(&T, &T) -> f64,
     {
         let mut dist = FnItemDistance::new(distance_fn);
-        self.inner
-            .nearest_neighbour_item(query_geom.envelope_internal(), query_item, &mut dist)
+        self.inner.nearest_neighbour_item(
+            query_geom.as_geometry_ref().envelope_internal(),
+            query_item,
+            &mut dist,
+        )
     }
 
     /// Immutable generic nearest-neighbor search on an already-built tree.
     pub fn nearest_generic_built<F>(
         &self,
-        query_geom: &Geometry,
+        query_geom: &(impl AsGeometryRef + ?Sized),
         query_item: &T,
         distance_fn: F,
     ) -> Option<&T>
@@ -704,7 +746,7 @@ impl<T> StrTree<T> {
     {
         let mut dist = FnItemDistance::new(distance_fn);
         self.inner.nearest_neighbour_item_built(
-            query_geom.envelope_internal(),
+            query_geom.as_geometry_ref().envelope_internal(),
             query_item,
             &mut dist,
         )
@@ -714,6 +756,47 @@ impl<T> StrTree<T> {
     #[inline]
     pub const fn as_inner(&self) -> &TemplateSTRtree<T> {
         &self.inner
+    }
+}
+
+/// Iterator over references to live items stored in a [`StrTree`].
+pub struct StrTreeIter<'a, T> {
+    inner: crate::index::TemplateSTRtreeItems<'a, T>,
+}
+
+impl<T> Clone for StrTreeIter<'_, T> {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
+}
+
+impl<T> std::fmt::Debug for StrTreeIter<'_, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StrTreeIter")
+            .field("inner", &self.inner)
+            .finish()
+    }
+}
+
+impl<'a, T> Iterator for StrTreeIter<'a, T> {
+    type Item = &'a T;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        self.inner.next()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a StrTree<T> {
+    type Item = &'a T;
+    type IntoIter = StrTreeIter<'a, T>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
     }
 }
 

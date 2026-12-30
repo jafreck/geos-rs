@@ -15,8 +15,8 @@ pub use crate::core::{
 };
 use crate::geom::Geometry;
 pub use crate::relate::{
-    PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps, PreparedRelateNG, RelateNG,
-    RelateOp, RelatePredicate, TopologyPredicate,
+    OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps,
+    PreparedRelateNG, RelateNG, RelateOp, RelatePredicate, TopologyPredicate,
 };
 
 use crate::api::context::GeosContext;
@@ -86,24 +86,33 @@ pub fn touches_with_context(ctx: &GeosContext, g1: &Geometry, g2: &Geometry) -> 
     RelateNG::touches(&l1, &l2)
 }
 
+/// Zero-copy [`GeometryRef`] variant of [`intersects`].
+pub(crate) fn intersects_ref(
+    g1: crate::geom::GeometryRef<'_>,
+    g2: crate::geom::GeometryRef<'_>,
+) -> GeosResult<bool> {
+    if !g1.envelope_internal().intersects(g2.envelope_internal()) {
+        return Ok(false);
+    }
+    if g1.has_curved_types() || g2.has_curved_types() {
+        if g1.is_dimension_strict(Dimension::A) && g2.dimension() == Dimension::P {
+            return Ok(SimplePointInAreaLocator::is_any_point_contained_ref(g2, g1));
+        }
+        if g2.is_dimension_strict(Dimension::A) && g1.dimension() == Dimension::P {
+            return Ok(SimplePointInAreaLocator::is_any_point_contained_ref(g1, g2));
+        }
+    }
+    let mut pred = RelatePredicate::intersects();
+    RelateNG::relate_predicate_ref(g1, g2, &mut pred)
+}
+
 /// Tests whether `g1` intersects `g2` (`GEOSIntersects`).
 ///
 /// Mirrors C++ `Geometry::intersects`: short-circuits on disjoint envelopes and evaluates
 /// strictly areal vs. puntal curved-geometry pairs directly via
 /// [`SimplePointInAreaLocator::is_any_point_contained`].
 pub fn intersects(g1: &Geometry, g2: &Geometry) -> GeosResult<bool> {
-    if !g1.envelope_internal().intersects(g2.envelope_internal()) {
-        return Ok(false);
-    }
-    if g1.has_curved_types() || g2.has_curved_types() {
-        if g1.is_dimension_strict(Dimension::A) && g2.dimension() == Dimension::P {
-            return Ok(SimplePointInAreaLocator::is_any_point_contained(g2, g1));
-        }
-        if g2.is_dimension_strict(Dimension::A) && g1.dimension() == Dimension::P {
-            return Ok(SimplePointInAreaLocator::is_any_point_contained(g1, g2));
-        }
-    }
-    RelateNG::intersects(g1, g2)
+    intersects_ref(g1.as_ref(), g2.as_ref())
 }
 
 /// Context-aware [`intersects`] applying [`GeosContext::convert_to_line_if_needed`]

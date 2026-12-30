@@ -442,6 +442,26 @@ impl MultiSurface {
     }
 }
 
+impl<'a> IntoIterator for &'a MultiSurface {
+    type Item = &'a Surface;
+    type IntoIter = std::slice::Iter<'a, Surface>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for MultiSurface {
+    type Item = Surface;
+    type IntoIter = std::vec::IntoIter<Surface>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.geometries.into_iter()
+    }
+}
+
 impl GeometryTypeName for MultiSurface {
     const NAME: &'static str = MULTI_SURFACE_TYPE_NAME;
 }

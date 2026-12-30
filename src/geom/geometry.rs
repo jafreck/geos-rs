@@ -1,8 +1,11 @@
 //! Core geometry enum, borrowed views, type IDs, sort indices, and comparison helpers
 //! matching GEOS 3.15.1 (`include/geos/geom/Geometry.h` and `src/geom/Geometry.cpp`).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt;
+use std::iter::FusedIterator;
+use std::str::FromStr;
 
 use crate::core::{
     BoundaryNodeRule, CoordinateFilter, CoordinateMutator, CoordinateSequence,
@@ -221,6 +224,19 @@ impl GeometrySortIndex {
 }
 
 /// Owned, type-safe geometry enum replacing C++ `geos::geom::Geometry` inheritance.
+///
+/// # Equality Semantics
+///
+/// `Geometry` intentionally does **not** implement `PartialEq` because GEOS defines four
+/// distinct equality notions:
+/// - [`Geometry::equals_topo`] — topological point-set equality (`DE-9IM`, ignores vertex
+///   order and representation);
+/// - [`Geometry::equals_exact`] — 2D structural equality within a distance tolerance;
+/// - [`Geometry::equals_norm`] — structural equality after canonical normalization;
+/// - [`Geometry::equals_identical`] — strict structural, dimensional, and bit-level equality
+///   across X/Y/Z/M (treating `NaN == NaN`).
+///
+/// Call the method matching the semantics you need explicitly.
 #[derive(Debug, Clone)]
 pub enum Geometry {
     /// 0D point geometry.
@@ -695,6 +711,13 @@ impl Geometry {
         self.as_ref().geometry_n(n)
     }
 
+    /// Returns a zero-copy iterator over the sub-geometries of `self` (yielding `self` once for
+    /// atomic geometry types, or each element for collection / multi-geometry types).
+    #[inline]
+    pub fn geometries(&self) -> GeometryIter<'_> {
+        self.as_ref().geometries()
+    }
+
     /// Returns a mutable [`GeometryMut`] to the `n`-th sub-geometry (or self for `n == 0` on atomic types).
     pub fn geometry_n_mut(&mut self, n: usize) -> Option<GeometryMut<'_>> {
         match self {
@@ -808,21 +831,22 @@ impl Geometry {
     /// Tests 2D structural equality within `tolerance` (must have identical geometry type;
     /// ignores Z/M ordinates and SRID).
     #[inline]
-    pub fn equals_exact(&self, other: &Self, tolerance: f64) -> bool {
-        self.as_ref().equals_exact(other.as_ref(), tolerance)
+    pub fn equals_exact(&self, other: &(impl AsGeometryRef + ?Sized), tolerance: f64) -> bool {
+        self.as_ref()
+            .equals_exact(other.as_geometry_ref(), tolerance)
     }
 
     /// Tests exact 2D structural equality with tolerance `0.0`.
     #[inline]
-    pub fn equals_exact_zero(&self, other: &Self) -> bool {
+    pub fn equals_exact_zero(&self, other: &(impl AsGeometryRef + ?Sized)) -> bool {
         self.equals_exact(other, 0.0)
     }
 
     /// Tests strict equality across all active dimensions (type, Z/M presence, and every ordinate
     /// with `NaN == NaN`).
     #[inline]
-    pub fn equals_identical(&self, other: &Self) -> bool {
-        self.as_ref().equals_identical(other.as_ref())
+    pub fn equals_identical(&self, other: &(impl AsGeometryRef + ?Sized)) -> bool {
+        self.as_ref().equals_identical(other.as_geometry_ref())
     }
 
     /// Compares this geometry against `other` (`-1`, `0`, or `1`), matching `Geometry::compareTo`.
@@ -833,8 +857,8 @@ impl Geometry {
 
     /// Compares this geometry against `other` returning a total [`Ordering`].
     #[inline]
-    pub fn cmp_geom(&self, other: &Self) -> Ordering {
-        self.as_ref().cmp_geom(other.as_ref())
+    pub fn cmp_geom(&self, other: &(impl AsGeometryRef + ?Sized)) -> Ordering {
+        self.as_ref().cmp_geom(other.as_geometry_ref())
     }
 
     /// Returns [`GeosError::IllegalArgument`] if this geometry is a `GeometryCollection`,
@@ -1373,6 +1397,17 @@ impl<'a> GeometryRef<'a> {
         }
     }
 
+    /// Returns a zero-copy iterator over the sub-geometries of `self`.
+    #[inline]
+    pub fn geometries(self) -> GeometryIter<'a> {
+        let len = self.num_geometries();
+        GeometryIter {
+            geom: self,
+            front: 0,
+            back: len,
+        }
+    }
+
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(self) -> &'a Envelope {
@@ -1744,6 +1779,320 @@ impl From<Surface> for Geometry {
             Surface::Polygon(g) => Self::Polygon(g),
             Surface::CurvePolygon(g) => Self::CurvePolygon(g),
         }
+    }
+}
+
+macro_rules! impl_try_from_geometry {
+    ($ty:ty, $variant:ident, $expected:literal) => {
+        impl TryFrom<Geometry> for $ty {
+            type Error = GeosError;
+
+            #[inline]
+            fn try_from(value: Geometry) -> GeosResult<Self> {
+                match value {
+                    Geometry::$variant(g) => Ok(g),
+                    other => Err(GeosError::illegal_argument(format!(
+                        "Expected {}, got {}",
+                        $expected,
+                        other.geometry_type()
+                    ))),
+                }
+            }
+        }
+    };
+}
+
+impl_try_from_geometry!(Point, Point, "Point");
+impl_try_from_geometry!(LineString, LineString, "LineString");
+impl_try_from_geometry!(LinearRing, LinearRing, "LinearRing");
+impl_try_from_geometry!(Polygon, Polygon, "Polygon");
+impl_try_from_geometry!(MultiPoint, MultiPoint, "MultiPoint");
+impl_try_from_geometry!(MultiLineString, MultiLineString, "MultiLineString");
+impl_try_from_geometry!(MultiPolygon, MultiPolygon, "MultiPolygon");
+impl_try_from_geometry!(GeometryCollection, GeometryCollection, "GeometryCollection");
+impl_try_from_geometry!(CircularString, CircularString, "CircularString");
+impl_try_from_geometry!(CompoundCurve, CompoundCurve, "CompoundCurve");
+impl_try_from_geometry!(CurvePolygon, CurvePolygon, "CurvePolygon");
+impl_try_from_geometry!(MultiCurve, MultiCurve, "MultiCurve");
+impl_try_from_geometry!(MultiSurface, MultiSurface, "MultiSurface");
+
+macro_rules! impl_into_geometry_variant {
+    ($( $method:ident => $variant:ident ($ty:ty); )*) => {
+        impl Geometry {
+            $(
+                #[doc = concat!("Unwraps this geometry into a [`", stringify!($ty), "`], returning `Err(self)` if it is another variant.")]
+                #[inline]
+                #[allow(clippy::result_large_err)]
+                pub fn $method(self) -> Result<$ty, Self> {
+                    match self {
+                        Self::$variant(g) => Ok(g),
+                        other => Err(other),
+                    }
+                }
+            )*
+        }
+    };
+}
+
+impl_into_geometry_variant! {
+    into_point => Point(Point);
+    into_line_string => LineString(LineString);
+    into_linear_ring => LinearRing(LinearRing);
+    into_polygon => Polygon(Polygon);
+    into_multi_point => MultiPoint(MultiPoint);
+    into_multi_line_string => MultiLineString(MultiLineString);
+    into_multi_polygon => MultiPolygon(MultiPolygon);
+    into_geometry_collection => GeometryCollection(GeometryCollection);
+    into_circular_string => CircularString(CircularString);
+    into_compound_curve => CompoundCurve(CompoundCurve);
+    into_curve_polygon => CurvePolygon(CurvePolygon);
+    into_multi_curve => MultiCurve(MultiCurve);
+    into_multi_surface => MultiSurface(MultiSurface);
+}
+
+impl fmt::Display for Geometry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&crate::io::WKTWriter::new().write(self))
+    }
+}
+
+impl fmt::Display for GeometryRef<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&crate::io::WKTWriter::new().write_ref(*self))
+    }
+}
+
+macro_rules! impl_display_concrete_geom {
+    ($($ty:ty),* $(,)?) => {
+        $(
+            impl fmt::Display for $ty {
+                fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                    f.write_str(&crate::io::WKTWriter::new().write_ref(self.as_geometry_ref()))
+                }
+            }
+        )*
+    };
+}
+
+impl_display_concrete_geom!(
+    Point,
+    LineString,
+    LinearRing,
+    Polygon,
+    MultiPoint,
+    MultiLineString,
+    MultiPolygon,
+    GeometryCollection,
+    CircularString,
+    CompoundCurve,
+    CurvePolygon,
+    MultiCurve,
+    MultiSurface,
+);
+
+impl FromStr for Geometry {
+    type Err = GeosError;
+
+    #[inline]
+    fn from_str(s: &str) -> GeosResult<Self> {
+        crate::io::WKTReader::new().read(s)
+    }
+}
+
+// ============================================================================
+// Sub-Geometry Iterator (GeometryIter)
+// ============================================================================
+
+/// Zero-copy double-ended iterator over sub-geometries of a [`Geometry`] or [`GeometryRef`].
+#[derive(Debug, Clone)]
+pub struct GeometryIter<'a> {
+    geom: GeometryRef<'a>,
+    front: usize,
+    back: usize,
+}
+
+impl<'a> Iterator for GeometryIter<'a> {
+    type Item = GeometryRef<'a>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.front >= self.back {
+            return None;
+        }
+        let idx = self.front;
+        self.front += 1;
+        self.geom.geometry_n(idx)
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let rem = self.back.saturating_sub(self.front);
+        (rem, Some(rem))
+    }
+}
+
+impl DoubleEndedIterator for GeometryIter<'_> {
+    #[inline]
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.front >= self.back {
+            return None;
+        }
+        self.back -= 1;
+        self.geom.geometry_n(self.back)
+    }
+}
+
+impl ExactSizeIterator for GeometryIter<'_> {}
+impl FusedIterator for GeometryIter<'_> {}
+
+// ============================================================================
+// Sealed AsGeometryRef Trait (Zero-Copy Geometry Argument Ergonomics)
+// ============================================================================
+
+mod sealed_as_geom_ref {
+    pub trait Sealed {}
+}
+
+/// Sealed trait implemented by [`Geometry`], [`GeometryRef`], and all concrete geometry
+/// types (`Point`, `LineString`, `Polygon`, `Multi*`, curved types, etc.) plus a blanket
+/// impl for `&T`, so binary spatial operations can borrow any geometry type or sub-geometry
+/// reference (including `&Geometry`, `&Point`, `&&Geometry`, `&GeometryRef`) cleanly.
+///
+/// Predicates, DE-9IM, prepared-geometry queries, `StrTree` queries, structural equality,
+/// and Euclidean distance operate zero-copy via [`GeometryRef`]. Overlay and construction
+/// operations that internally require `&Geometry` borrow `&Geometry` zero-copy and clone
+/// only when given a non-`Geometry` concrete wrapper.
+pub trait AsGeometryRef: sealed_as_geom_ref::Sealed {
+    /// Returns a zero-copy [`GeometryRef`] view of `self`.
+    fn as_geometry_ref(&self) -> GeometryRef<'_>;
+
+    /// Borrows `self` as a [`Geometry`] when possible, cloning only for non-`Geometry`
+    /// concrete/borrowed wrappers when invoking an operation that requires `&Geometry`.
+    #[doc(hidden)]
+    #[inline]
+    fn as_geometry_cow(&self) -> Cow<'_, Geometry> {
+        Cow::Owned(self.as_geometry_ref().to_owned_geometry())
+    }
+}
+
+impl<T: AsGeometryRef + ?Sized> sealed_as_geom_ref::Sealed for &T {}
+impl<T: AsGeometryRef + ?Sized> AsGeometryRef for &T {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        (**self).as_geometry_ref()
+    }
+
+    #[inline]
+    fn as_geometry_cow(&self) -> Cow<'_, Geometry> {
+        (**self).as_geometry_cow()
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for Geometry {}
+impl AsGeometryRef for Geometry {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        self.as_ref()
+    }
+
+    #[inline]
+    fn as_geometry_cow(&self) -> Cow<'_, Geometry> {
+        Cow::Borrowed(self)
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for Cow<'_, Geometry> {}
+impl AsGeometryRef for Cow<'_, Geometry> {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        self.as_ref().as_ref()
+    }
+
+    #[inline]
+    fn as_geometry_cow(&self) -> Cow<'_, Geometry> {
+        Cow::Borrowed(self.as_ref())
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for GeometryRef<'_> {}
+impl AsGeometryRef for GeometryRef<'_> {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        *self
+    }
+}
+
+macro_rules! impl_as_geometry_ref {
+    ($ty:ty, $variant:ident) => {
+        impl sealed_as_geom_ref::Sealed for $ty {}
+        impl AsGeometryRef for $ty {
+            #[inline]
+            fn as_geometry_ref(&self) -> GeometryRef<'_> {
+                GeometryRef::$variant(self)
+            }
+        }
+    };
+}
+
+impl_as_geometry_ref!(Point, Point);
+impl_as_geometry_ref!(LineString, LineString);
+impl_as_geometry_ref!(LinearRing, LinearRing);
+impl_as_geometry_ref!(Polygon, Polygon);
+impl_as_geometry_ref!(MultiPoint, MultiPoint);
+impl_as_geometry_ref!(MultiLineString, MultiLineString);
+impl_as_geometry_ref!(MultiPolygon, MultiPolygon);
+impl_as_geometry_ref!(GeometryCollection, GeometryCollection);
+impl_as_geometry_ref!(CircularString, CircularString);
+impl_as_geometry_ref!(CompoundCurve, CompoundCurve);
+impl_as_geometry_ref!(CurvePolygon, CurvePolygon);
+impl_as_geometry_ref!(MultiCurve, MultiCurve);
+impl_as_geometry_ref!(MultiSurface, MultiSurface);
+
+impl sealed_as_geom_ref::Sealed for SimpleCurve {}
+impl AsGeometryRef for SimpleCurve {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        self.as_ref().as_geometry_ref()
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for SimpleCurveRef<'_> {}
+impl AsGeometryRef for SimpleCurveRef<'_> {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        SimpleCurveRef::as_geometry_ref(*self)
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for Curve {}
+impl AsGeometryRef for Curve {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        self.as_ref().as_geometry_ref()
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for CurveRef<'_> {}
+impl AsGeometryRef for CurveRef<'_> {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        CurveRef::as_geometry_ref(*self)
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for Surface {}
+impl AsGeometryRef for Surface {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        self.as_ref().as_geometry_ref()
+    }
+}
+
+impl sealed_as_geom_ref::Sealed for SurfaceRef<'_> {}
+impl AsGeometryRef for SurfaceRef<'_> {
+    #[inline]
+    fn as_geometry_ref(&self) -> GeometryRef<'_> {
+        SurfaceRef::as_geometry_ref(*self)
     }
 }
 

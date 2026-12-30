@@ -51,6 +51,7 @@ impl fmt::Display for ErrorCoord {
 
 /// Unified error type replacing all GEOS C++ exception classes.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum GeosError {
     /// Mirrors `geos::util::AssertionFailedException`.
     AssertionFailed(String),

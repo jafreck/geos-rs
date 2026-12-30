@@ -9,12 +9,21 @@ use crate::core::{
 use crate::geom::{Geometry, GeometryLister, GeometryRef, LinearRing};
 use crate::noding::MCIndexSegmentSetMutualIntersector;
 
-use super::geometry::{DynTopologyGeometry, RelateGeometry, RelateSegmentString};
+use super::geometry::{
+    DynTopologyGeometry, OwnedRelateGeometryCache, RelateGeometry, RelateSegmentString,
+};
 use super::intersector::{EdgeSegmentIntersector, EdgeSetIntersector};
 use super::node::NodeSections;
 use super::predicate::{RelatePredicate, TopologyPredicate};
 use super::topology_computer::TopologyComputer;
 use super::{GEOM_A, GEOM_B};
+
+/// Owned, `'static` cache of a prepared [`RelateNG`] instance's spatial indexes.
+#[derive(Debug, Clone)]
+pub(crate) struct OwnedRelateNGCache {
+    geom_a: OwnedRelateGeometryCache,
+    edge_mutual_int: Option<MCIndexSegmentSetMutualIntersector<RelateSegmentString>>,
+}
 
 /// Next-generation DE-9IM spatial relationship evaluator (`geos::operation::relateng::RelateNG`).
 ///
@@ -69,6 +78,35 @@ impl<'a> RelateNG<'a> {
         }
     }
 
+    /// Moves all cached prepared indexes out of `self` in O(1).
+    pub(crate) fn into_owned_cache(self) -> OwnedRelateNGCache {
+        OwnedRelateNGCache {
+            geom_a: self.geom_a.into_owned_cache(),
+            edge_mutual_int: self.edge_mutual_int,
+        }
+    }
+
+    /// Clones all cached prepared indexes out of `self`.
+    pub(crate) fn to_owned_cache(&self) -> OwnedRelateNGCache {
+        OwnedRelateNGCache {
+            geom_a: self.geom_a.to_owned_cache(),
+            edge_mutual_int: self.edge_mutual_int.clone(),
+        }
+    }
+
+    /// Reconstructs a prepared `RelateNG` from a persisted [`OwnedRelateNGCache`].
+    pub(crate) fn from_owned_cache(
+        a: GeometryRef<'a>,
+        bn_rule: BoundaryNodeRule,
+        cache: OwnedRelateNGCache,
+    ) -> Self {
+        Self {
+            boundary_node_rule: bn_rule,
+            geom_a: RelateGeometry::from_owned_cache(a, true, bn_rule, cache.geom_a),
+            edge_mutual_int: cache.edge_mutual_int,
+        }
+    }
+
     /// Returns the active [`BoundaryNodeRule`].
     #[inline]
     pub const fn boundary_node_rule(&self) -> BoundaryNodeRule {
@@ -103,8 +141,29 @@ impl<'a> RelateNG<'a> {
         pred: &mut (impl TopologyPredicate + ?Sized),
         bn_rule: BoundaryNodeRule,
     ) -> GeosResult<bool> {
-        let mut rng = RelateNG::new_unprepared(a.as_ref(), bn_rule);
-        rng.evaluate_ref(b.as_ref(), pred)
+        Self::relate_predicate_with_rule_ref(a.as_ref(), b.as_ref(), pred, bn_rule)
+    }
+
+    /// Zero-copy [`GeometryRef`] variant of [`Self::relate_predicate_with_rule`].
+    #[inline]
+    pub fn relate_predicate_with_rule_ref(
+        a: GeometryRef<'_>,
+        b: GeometryRef<'_>,
+        pred: &mut (impl TopologyPredicate + ?Sized),
+        bn_rule: BoundaryNodeRule,
+    ) -> GeosResult<bool> {
+        let mut rng = RelateNG::new_unprepared(a, bn_rule);
+        rng.evaluate_ref(b, pred)
+    }
+
+    /// Zero-copy [`GeometryRef`] variant of [`Self::relate_predicate`].
+    #[inline]
+    pub fn relate_predicate_ref(
+        a: GeometryRef<'_>,
+        b: GeometryRef<'_>,
+        pred: &mut (impl TopologyPredicate + ?Sized),
+    ) -> GeosResult<bool> {
+        Self::relate_predicate_with_rule_ref(a, b, pred, BoundaryNodeRule::mod2())
     }
 
     /// Tests whether the DE-9IM relationship between `a` and `b` matches `im_pattern`
@@ -123,8 +182,19 @@ impl<'a> RelateNG<'a> {
         im_pattern: &str,
         bn_rule: BoundaryNodeRule,
     ) -> GeosResult<bool> {
-        let mut rng = RelateNG::new_unprepared(a.as_ref(), bn_rule);
-        rng.evaluate_pattern_ref(b.as_ref(), im_pattern)
+        Self::relate_pattern_with_rule_ref(a.as_ref(), b.as_ref(), im_pattern, bn_rule)
+    }
+
+    /// Zero-copy [`GeometryRef`] variant of [`Self::relate_pattern_with_rule`].
+    #[inline]
+    pub fn relate_pattern_with_rule_ref(
+        a: GeometryRef<'_>,
+        b: GeometryRef<'_>,
+        im_pattern: &str,
+        bn_rule: BoundaryNodeRule,
+    ) -> GeosResult<bool> {
+        let mut rng = RelateNG::new_unprepared(a, bn_rule);
+        rng.evaluate_pattern_ref(b, im_pattern)
     }
 
     /// Computes the full DE-9IM [`IntersectionMatrix`] for `a` and `b` under the Mod-2 rule.
@@ -140,8 +210,18 @@ impl<'a> RelateNG<'a> {
         b: &Geometry,
         bn_rule: BoundaryNodeRule,
     ) -> GeosResult<IntersectionMatrix> {
-        let mut rng = RelateNG::new_unprepared(a.as_ref(), bn_rule);
-        rng.evaluate_matrix_ref(b.as_ref())
+        Self::relate_with_rule_ref(a.as_ref(), b.as_ref(), bn_rule)
+    }
+
+    /// Zero-copy [`GeometryRef`] variant of [`Self::relate_with_rule`].
+    #[inline]
+    pub fn relate_with_rule_ref(
+        a: GeometryRef<'_>,
+        b: GeometryRef<'_>,
+        bn_rule: BoundaryNodeRule,
+    ) -> GeosResult<IntersectionMatrix> {
+        let mut rng = RelateNG::new_unprepared(a, bn_rule);
+        rng.evaluate_matrix_ref(b)
     }
 
     /// Tests `intersects(a, b)`.
