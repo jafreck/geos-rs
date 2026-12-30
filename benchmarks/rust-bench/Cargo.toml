@@ -1,0 +1,10 @@
+[package]
+name = "geos-rs-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+geos-rs = { path = "../.." }

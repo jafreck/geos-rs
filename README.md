@@ -127,6 +127,29 @@ Every check was verified against a two-run deterministic baseline captured from 
 | `concurrency-and-determinism` (4t x2 + 1t) | 380 | 24 ms |
 | **Total** | **12,305** | **~3.1 s** |
 
+## Performance Benchmarks
+
+Native in-process benchmarks ([`benchmarks/`](benchmarks/README.md)) compare `geos-rs` (`--release`, default `lto=false`, `#![forbid(unsafe_code)]`, zero deps) directly against pinned C++ GEOS 3.15.1 (`-O3 -DNDEBUG -ffp-contract=off`, `libgeos_c` 1.21.2) across **34 workloads in 8 categories** on an Apple M2 Max (12 cores, 64 GiB RAM, macOS arm64, `rustc 1.100.1`, `Apple clang 21.0.0`). All **34/34 parity checks pass** (exact integer/hash parity; area relative error `≤ 3.3e-15`).
+
+| Category | Workloads | Category Geomean (`Rust / C++`) | Highlights |
+| --- | ---: | ---: | --- |
+| I/O | 8 | `0.68×` (**1.46× faster**) | WKB write **5.74–6.75× faster** (`0.038` vs `0.253 ms`), WKB/WKT parse **1.37–1.74× faster**; WKT write **3.04–3.44× slower** (`4.35` vs `1.27 ms`) |
+| Predicates | 5 | `0.99×` (**1.01× faster**) | Unprepared **1.15× faster**; `PreparedGeometry` 100k pts `1.06–1.10× slower` (`21.6–22.1` vs `20.1–20.4 ms`) |
+| OverlayNG | 3 | `1.05×` (`1.05× slower`) | `unary_union` **1.04× faster** (`9.45` vs `9.86 ms`); `intersection` & `difference` `1.10× slower` |
+| Buffer (`BufferOp`) | 3 | `0.85×` (**1.17× faster**) | Dense linestring **1.12× faster**, polygon pos/neg **1.18–1.22× faster** |
+| Triangulation | 4 | `0.74×` (**1.35× faster**) | Delaunay 2k/10k **1.26–1.28× faster**, Voronoi 2k/10k **1.37–1.49× faster** |
+| Spatial Index (`STRtree`) | 2 | `0.92×` (**1.08× faster**) | 50k build **1.23× faster** (`4.45` vs `5.47 ms`), 50k bulk join `1.05× slower` (`33.0` vs `31.5 ms`) |
+| Validation | 3 | `0.55×` (**1.82× faster**) | Complex valid polygon **1.03× faster** (`0.533` vs `0.550 ms`); invalid batch **5.16× faster** (earlier `MCIndexNoder` abort); `make_valid` **1.14× faster** |
+| Multithreaded (1/4/8T) | 6 | `1.04×` (`1.04× slower`) | Buffer batch **1.01–1.08× faster** (`5.04×` @ 8T); prepared contains `1.10–1.17× slower` (`5.25×` @ 8T) |
+| **Overall** | **34** | **`0.83×` (1.20× faster)** | **Core computational geometry (excluding I/O & invalid early-exit): ~1.05× faster than `-O3` C++** |
+
+Reproduce locally:
+
+```sh
+python3 benchmarks/run.py --smoke   # fast parity verification
+python3 benchmarks/run.py           # full timed suite
+```
+
 ## Development
 
 ```sh
