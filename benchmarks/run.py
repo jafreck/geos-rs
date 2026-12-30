@@ -27,8 +27,6 @@ BENCH_DIR = Path(__file__).resolve().parent
 REPO_DIR = BENCH_DIR.parent
 SPEC_PATH = BENCH_DIR / "workloads.tsv"
 DEFAULT_GEOS_SRC = Path(os.environ.get("GEOS_SRC", BENCH_DIR / ".baseline" / "geos"))
-DEFAULT_GEOS_BUILD = Path(os.environ.get("GEOS_BUILD", BENCH_DIR / ".baseline" / "geos-build"))
-DEFAULT_GEOS_BUILD_MAX = Path(os.environ.get("GEOS_BUILD_MAX", BENCH_DIR / ".baseline" / "geos-build-max"))
 CORE_GEOM_CATEGORIES = {
     "predicates",
     "overlay",
@@ -132,42 +130,58 @@ def is_static_geos(geos_build: Path) -> bool:
     return (lib_dir / "libgeos.a").exists() and not any((lib_dir / f).exists() for f in ("libgeos.dylib", "libgeos.so"))
 
 
-def build_rust_bench(profile: str) -> Tuple[Path, str]:
+def default_geos_build() -> Path:
+    if os.environ.get("GEOS_BUILD", "").strip():
+        return Path(os.environ["GEOS_BUILD"].strip())
+    if os.environ.get("GEOS_BUILD_MAX", "").strip():
+        return Path(os.environ["GEOS_BUILD_MAX"].strip())
+    max_dir = BENCH_DIR / ".baseline" / "geos-build-max"
+    if max_dir.exists():
+        return max_dir
+    return BENCH_DIR / ".baseline" / "geos-build"
+
+
+def build_rust_bench() -> Tuple[Path, str]:
     env = os.environ.copy()
     exe = ".exe" if sys.platform == "win32" else ""
-    prefix = ""
-    if profile == "max":
-        existing = env.get("RUSTFLAGS", "").strip()
-        env["RUSTFLAGS"] = f"{existing} -C target-cpu=native".strip()
-        prefix = f"RUSTFLAGS='{env['RUSTFLAGS']}' "
-        cmd = ["cargo", "build", "--profile", "max", "-p", "geos-rs-bench", "--locked"]
-        bin_path = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
-    else:
-        cmd = ["cargo", "build", "--release", "-p", "geos-rs-bench", "--locked"]
-        bin_path = REPO_DIR / "target" / "release" / f"geos-rs-bench{exe}"
-    cmd_str = f"{prefix}{' '.join(cmd)}"
-    print(f"[build] geos-rs-bench ({profile}): {cmd_str}")
+    existing = env.get("RUSTFLAGS", "").strip()
+    env["RUSTFLAGS"] = f"{existing} -C target-cpu=native".strip()
+    cmd = ["cargo", "build", "--profile", "max", "-p", "geos-rs-bench", "--locked"]
+    bin_path = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
+    cmd_str = f"RUSTFLAGS='{env['RUSTFLAGS']}' {' '.join(cmd)}"
+    print(f"[build] geos-rs-bench (max): {cmd_str}")
     run_cmd(cmd, cwd=REPO_DIR, env=env)
     return bin_path, cmd_str
 
 
-def build_cpp_bench(cxx: str, geos_build: Path, geos_src: Path, out_bin: Path, profile: str) -> str:
+def build_cpp_bench(cxx: str, geos_build: Path, geos_src: Path, out_bin: Path) -> str:
     out_bin.parent.mkdir(parents=True, exist_ok=True)
     lib_dir = geos_build / "lib"
-    static = is_static_geos(geos_build)
+    if not is_static_geos(geos_build):
+        raise RuntimeError(
+            f"Expected a static C++ GEOS build (libgeos.a with -DBUILD_SHARED_LIBS=OFF) at {geos_build}. "
+            "See benchmarks/README.md for the CMake build command."
+        )
 
-    cmd = [cxx, "-std=c++17", "-O3", "-DNDEBUG", "-ffp-contract=off", "-pthread"]
-    if profile == "max":
-        cmd += ["-flto", native_cpu_flag()]
-    cmd += [f"-I{geos_build / 'include'}", f"-I{geos_src / 'include'}", str(BENCH_DIR / "cpp_bench.cpp")]
-    if static:
-        cmd += [str(lib_dir / "libgeos.a")]
-    else:
-        cmd += [f"-L{lib_dir}", f"-Wl,-rpath,{lib_dir}", "-lgeos"]
-    cmd += ["-o", str(out_bin)]
+    cmd = [
+        cxx,
+        "-std=c++17",
+        "-O3",
+        "-DNDEBUG",
+        "-ffp-contract=off",
+        "-pthread",
+        "-flto",
+        native_cpu_flag(),
+        f"-I{geos_build / 'include'}",
+        f"-I{geos_src / 'include'}",
+        str(BENCH_DIR / "cpp_bench.cpp"),
+        str(lib_dir / "libgeos.a"),
+        "-o",
+        str(out_bin),
+    ]
 
     cmd_str = " ".join(cmd)
-    print(f"[build] cpp-bench ({profile}, {'static' if static else 'shared'}): {cmd_str}")
+    print(f"[build] cpp-bench (max, static): {cmd_str}")
     run_cmd(cmd)
     return cmd_str
 
@@ -287,7 +301,6 @@ def merge_rounds(round_records: List[List[Dict[str, Any]]]) -> Dict[str, Dict[st
 
 def collect_env_info(
     cxx: Optional[str],
-    profile: str,
     geos_src: Path,
     cpp_bin: Path,
     rust_bin: Path,
@@ -304,7 +317,7 @@ def collect_env_info(
     geos_sha = cmd_output(["git", "rev-parse", "HEAD"], cwd=geos_src) if (geos_src / ".git").exists() else "unknown"
     info: Dict[str, Any] = {
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "profile": profile,
+        "profile": "max",
         "os": f"{platform.system()} {platform.release()} ({platform.machine()})",
         "cpu": cpu,
         "logical_cpus": os.cpu_count(),
@@ -348,14 +361,13 @@ def geomean(vals: List[float]) -> float:
 
 def render_markdown(
     mode: str,
-    profile: str,
     env_info: Dict[str, Any],
     comparisons: List[Dict[str, Any]],
     all_parity_ok: bool,
     max_f64_rel: float,
 ) -> str:
     lines = [
-        f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode}, profile={profile})",
+        f"# geos-rs vs C++ GEOS 3.15.1 Performance Benchmark Report ({mode}, max vs max)",
         "",
         "## Environment",
         "",
@@ -442,9 +454,8 @@ def render_markdown(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run geos-rs vs C++ GEOS 3.15.1 benchmarks.")
+    parser = argparse.ArgumentParser(description="Run geos-rs vs C++ GEOS 3.15.1 benchmarks (max vs max).")
     parser.add_argument("--smoke", action="store_true", help="Fast smoke test + parity verification")
-    parser.add_argument("--profile", choices=("default", "max"), default="default")
     parser.add_argument("--build-only", action="store_true", help="Verify fixtures and compile binaries only")
     parser.add_argument("--skip-build", action="store_true", help="Skip compilation (still verifies fixtures)")
     parser.add_argument("--rounds", type=int, default=None, help="Interleaved A/B rounds (default: 4 full, 1 smoke)")
@@ -456,8 +467,7 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=BENCH_DIR / "results")
     args = parser.parse_args()
 
-    profile = args.profile
-    geos_build = args.geos_build or (DEFAULT_GEOS_BUILD_MAX if profile == "max" else DEFAULT_GEOS_BUILD)
+    geos_build = args.geos_build or default_geos_build()
     mode = "smoke" if args.smoke else "full"
     rounds = args.rounds if args.rounds is not None else (1 if args.smoke else 4)
     if rounds < 1:
@@ -469,8 +479,8 @@ def main() -> None:
 
     fixtures_dir = BENCH_DIR / "fixtures"
     exe = ".exe" if sys.platform == "win32" else ""
-    cpp_bin = BENCH_DIR / ("build-max" if profile == "max" else "build") / f"cpp-bench{exe}"
-    rust_bin = REPO_DIR / "target" / ("max" if profile == "max" else "release") / f"geos-rs-bench{exe}"
+    cpp_bin = BENCH_DIR / "build" / f"cpp-bench{exe}"
+    rust_bin = REPO_DIR / "target" / "max" / f"geos-rs-bench{exe}"
 
     fixture_status = ensure_fixtures(fixtures_dir)
 
@@ -480,18 +490,18 @@ def main() -> None:
         cxx = pick_cxx()
         if not geos_build.exists() or not args.geos_src.exists():
             raise FileNotFoundError(
-                f"Missing C++ GEOS 3.15.1 baseline for profile='{profile}' "
+                f"Missing C++ GEOS 3.15.1 static baseline "
                 f"(geos_src={args.geos_src}, geos_build={geos_build}). "
                 "See benchmarks/README.md to build into benchmarks/.baseline/ or pass --geos-src / --geos-build."
             )
-        rust_bin, rust_cmd = build_rust_bench(profile)
-        cpp_cmd = build_cpp_bench(cxx, geos_build, args.geos_src, cpp_bin, profile)
+        rust_bin, rust_cmd = build_rust_bench()
+        cpp_cmd = build_cpp_bench(cxx, geos_build, args.geos_src, cpp_bin)
 
     if args.build_only:
         print("[done] Build-only complete.")
         return
 
-    env_info = collect_env_info(cxx, profile, args.geos_src, cpp_bin, rust_bin, cpp_cmd, rust_cmd, fixture_status, rounds)
+    env_info = collect_env_info(cxx, args.geos_src, cpp_bin, rust_bin, cpp_cmd, rust_cmd, fixture_status, rounds)
     bins = {"cpp": cpp_bin, "rust": rust_bin}
     rounds_by_engine: Dict[str, List[List[Dict[str, Any]]]] = {"cpp": [], "rust": []}
 
@@ -538,20 +548,19 @@ def main() -> None:
         )
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    suffix = "" if profile == "default" else f"_{profile}"
-    json_path = args.out_dir / f"{mode}{suffix}_results.json"
-    md_path = args.out_dir / f"{mode}{suffix}_report.md"
+    json_path = args.out_dir / f"{mode}_results.json"
+    md_path = args.out_dir / f"{mode}_report.md"
 
     payload = {
         "mode": mode,
-        "profile": profile,
+        "profile": "max",
         "env": env_info,
         "all_parity_ok": all_parity_ok,
         "max_f64_rel_err": max_f64_rel,
         "benchmarks": comparisons,
     }
     json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    md_text = render_markdown(mode, profile, env_info, comparisons, all_parity_ok, max_f64_rel)
+    md_text = render_markdown(mode, env_info, comparisons, all_parity_ok, max_f64_rel)
     md_path.write_text(md_text + "\n", encoding="utf-8")
 
     print("")

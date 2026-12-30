@@ -53,39 +53,43 @@ The crate root re-exports the high-level API and the `GeometryExt` trait, while 
 
 Native in-process benchmarks compare `geos-rs` directly against pinned C++ GEOS 3.15.1 (`libgeos` native C++ API) across **47 workloads in 11 categories** (4 interleaved rounds, 20 samples per workload) on an Apple M2 Max (macOS arm64, `rustc 1.100.1`, `Apple clang 21.0.0`). All 47/47 parity checks pass.
 
-Results below show the geometric mean speedup of `geos-rs` over C++ GEOS under two symmetric profiles: `default` (Cargo `--release` vs CMake Release) and `max` (static full LTO + native CPU for both).
+Both engines are built with symmetric maximum optimization (static linking, full LTO, and native CPU tuning):
+
+- **Rust (`geos-rs`):** Cargo `--profile max` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`) with `-C target-cpu=native`.
+- **C++ (GEOS 3.15.1):** Static `libgeos.a` (`-DBUILD_SHARED_LIBS=OFF`, `-DCMAKE_BUILD_TYPE=Release`) compiled with `-O3 -DNDEBUG -flto -mcpu=native` (`-march=native` on x86_64) and upstream `-ffp-contract=off`.
+
+Results below show the geometric mean speedup of `geos-rs` over C++ GEOS:
 
 ### Summary
 
-| Scope | Workloads | `default` | `max` |
-| --- | ---: | ---: | ---: |
-| Core geometry (single-threaded) | 33 | 1.20× faster | 1.18× faster |
-| I/O (WKT / WKB parse & write) | 8 | 2.03× faster | 1.85× faster |
-| Multithreaded (1 / 4 / 8 threads) | 6 | 1.18× faster | 1.16× faster |
-| **All workloads combined** | **47** | **1.31× faster** | **1.27× faster** |
+| Scope | Workloads | Speedup vs C++ GEOS |
+| --- | ---: | ---: |
+| Core geometry (single-threaded) | 33 | 1.18× faster |
+| I/O (WKT / WKB parse & write) | 8 | 1.85× faster |
+| Multithreaded (1 / 4 / 8 threads) | 6 | 1.16× faster |
+| **All workloads combined** | **47** | **1.27× faster** |
 
 ### By Category
 
-| Category | Workloads | `default` | `max` |
-| --- | ---: | ---: | ---: |
-| I/O (WKT / WKB) | 8 | 2.03× faster | 1.85× faster |
-| Triangulation (Delaunay / Voronoi) | 4 | 1.35× faster | 1.28× faster |
-| Buffer (`BufferOp`) | 3 | 1.29× faster | 1.21× faster |
-| Construction (hulls / `polygonize`) | 3 | 1.28× faster | 1.21× faster |
-| Spatial index (`STRtree`) | 3 | 1.24× faster | 1.25× faster |
-| Predicates & `PreparedGeometry` | 8 | 1.20× faster | 1.17× faster |
-| Multithreaded (1 / 4 / 8 threads) | 6 | 1.18× faster | 1.16× faster |
-| Validation & `MakeValid` | 3 | 1.17× faster | 1.15× faster |
-| Simplification | 2 | 1.13× faster | 1.10× faster |
-| Distance & Hausdorff | 3 | 1.10× faster | 1.14× faster |
-| `OverlayNG` | 4 | 1.06× faster | 1.08× faster |
+| Category | Workloads | Speedup vs C++ GEOS |
+| --- | ---: | ---: |
+| I/O (WKT / WKB) | 8 | 1.85× faster |
+| Triangulation (Delaunay / Voronoi) | 4 | 1.28× faster |
+| Spatial index (`STRtree`) | 3 | 1.25× faster |
+| Buffer (`BufferOp`) | 3 | 1.21× faster |
+| Construction (hulls / `polygonize`) | 3 | 1.21× faster |
+| Predicates & `PreparedGeometry` | 8 | 1.17× faster |
+| Multithreaded (1 / 4 / 8 threads) | 6 | 1.16× faster |
+| Validation & `MakeValid` | 3 | 1.15× faster |
+| Distance & Hausdorff | 3 | 1.14× faster |
+| Simplification | 2 | 1.10× faster |
+| `OverlayNG` | 4 | 1.08× faster |
 
-See [`benchmarks/README.md`](benchmarks/README.md) for methodology, compiler flags, and instructions to reproduce locally:
+See [`benchmarks/README.md`](benchmarks/README.md) for methodology, C++ baseline build steps, and full details. To reproduce locally:
 
 ```sh
-python3 benchmarks/run.py --smoke        # quick parity check
-python3 benchmarks/run.py                # full suite (default release)
-python3 benchmarks/run.py --profile max  # full suite (static LTO + native CPU)
+python3 benchmarks/run.py --smoke  # quick parity check
+python3 benchmarks/run.py          # full 4-round suite
 ```
 
 ## License
