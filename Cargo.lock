@@ -12,3 +12,10 @@ dependencies = [
 [[package]]
 name = "geos-rs"
 version = "0.1.0"
+
+[[package]]
+name = "geos-rs-bench"
+version = "0.1.0"
+dependencies = [
+ "geos-rs",
+]

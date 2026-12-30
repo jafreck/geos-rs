@@ -10,13 +10,14 @@ homepage = "https://github.com/jafreck/geos-rs"
 readme = "README.md"
 keywords = ["geos", "geometry", "gis", "spatial", "wkt"]
 categories = ["science::geo", "algorithms", "wasm"]
-exclude = ["/crates/", "/.github/"]
+exclude = ["/crates/", "/.github/", "/benchmarks/"]
 
 [workspace]
 resolver = "2"
 members = [
     ".",
     "crates/geos-oracle-runner",
+    "benchmarks/rust-bench",
 ]
 default-members = [
     ".",
@@ -28,3 +29,10 @@ unsafe_code = "forbid"
 
 [lints]
 workspace = true
+
+[profile.max]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

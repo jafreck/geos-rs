@@ -1,0 +1,6 @@
+.baseline/
+fixtures/
+results/
+build/
+build-max/
+__pycache__/
