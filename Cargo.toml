@@ -7,10 +7,11 @@ rust-version = "1.75"
 description = "Zero-dependency, 100% safe-Rust port of GEOS 3.15.1 (C-API 1.21.2 / JTS 1.20.0)."
 repository = "https://github.com/jafreck/geos-rs"
 homepage = "https://github.com/jafreck/geos-rs"
+documentation = "https://docs.rs/geos-rs"
 readme = "README.md"
 keywords = ["geos", "geometry", "gis", "spatial", "wkt"]
 categories = ["science::geo", "algorithms", "wasm"]
-exclude = ["/crates/", "/.github/", "/benchmarks/"]
+exclude = ["/.gitignore", "/crates/", "/.github/", "/benchmarks/"]
 
 [workspace]
 resolver = "2"

@@ -1,7 +1,10 @@
 # geos-rs
 
+[![Crates.io](https://img.shields.io/crates/v/geos-rs.svg)](https://crates.io/crates/geos-rs)
+[![docs.rs](https://docs.rs/geos-rs/badge.svg)](https://docs.rs/geos-rs)
 [![CI](https://github.com/jafreck/geos-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/jafreck/geos-rs/actions/workflows/ci.yml)
 [![Release](https://github.com/jafreck/geos-rs/actions/workflows/release.yml/badge.svg)](https://github.com/jafreck/geos-rs/actions/workflows/release.yml)
+[![MSRV 1.75+](https://img.shields.io/badge/rustc-1.75+-orange.svg)](Cargo.toml)
 [![License: LGPL-2.1-only](https://img.shields.io/badge/license-LGPL--2.1--only-blue.svg)](LICENSE)
 
 A zero-dependency, 100% safe-Rust (`#![forbid(unsafe_code)]`), `wasm32`-compatible port of **GEOS 3.15.1** (C API 1.21.2 / JTS 1.20.0).
