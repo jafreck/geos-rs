@@ -127,7 +127,7 @@ pub fn is_capi_op(op: &str) -> bool {
 /// Attempts to dispatch `req` as a C-API operation.
 ///
 /// Returns `Some(Response)` when `req.op` matches one of the 90 C-API operations
-/// (mapping any [`geos_rs::core::GeosError`] cleanly into an `ok: false` [`Response`]),
+/// (mapping any [`geos_rs::GeosError`] cleanly into an `ok: false` [`Response`]),
 /// or `None` when `req.op` is not a C-API operation.
 #[allow(dead_code)] // Wired into `dispatch` when the dispatcher task lands.
 pub fn try_dispatch(req: &Request) -> Option<Response> {

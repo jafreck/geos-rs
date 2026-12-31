@@ -98,14 +98,17 @@ impl PrecisionModel {
     }
 
     /// Creates a `PrecisionModel` from a C-API `grid_size` parameter:
-    /// `grid_size > 0.0` produces `PrecisionModel::fixed(1.0 / grid_size)`, otherwise `Floating`.
+    /// finite `grid_size > 0.0` with a finite reciprocal scale produces
+    /// `PrecisionModel::fixed(1.0 / grid_size)`, otherwise `Floating`.
     #[inline]
     pub fn from_grid_size(grid_size: f64) -> Self {
-        if grid_size > 0.0 {
-            Self::fixed(1.0 / grid_size)
-        } else {
-            Self::floating()
+        if grid_size > 0.0 && grid_size.is_finite() {
+            let scale = 1.0 / grid_size;
+            if scale.is_finite() {
+                return Self::fixed(scale);
+            }
         }
+        Self::floating()
     }
 
     /// Rounds `val` to this precision model's grid using exact GEOS asymmetric arithmetic rounding.

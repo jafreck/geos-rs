@@ -242,26 +242,24 @@ impl IndexedFacetDistance {
         max_distance: f64,
     ) -> GeosResult<bool> {
         ensure_no_curved_types(g.has_curved_types())?;
-        if self.cached_tree.is_empty() || g.is_empty() {
+        if self.cached_tree.is_empty()
+            || g.is_empty()
+            || max_distance < 0.0
+            || max_distance.is_nan()
+        {
             return Ok(false);
         }
 
-        let max_dist = if max_distance < 0.0 {
-            0.0
-        } else {
-            max_distance
-        };
-
         // Short-circuit check on envelopes.
         let env_dist = self.base_envelope.distance(g.envelope_internal());
-        if env_dist > max_dist {
+        if env_dist > max_distance {
             return Ok(false);
         }
 
         // Heuristic: for atomic indexed geometry, test distance to envelope of test geometry.
         if self.base_num_geometries == 1 && !g.envelope_internal().contains(&self.base_envelope) {
             let env2 = g.envelope();
-            if self.distance(&env2)? > max_dist {
+            if self.distance(&env2)? > max_distance {
                 return Ok(false);
             }
         }
@@ -270,7 +268,7 @@ impl IndexedFacetDistance {
         let mut dist = FacetDistance;
         Ok(self
             .cached_tree
-            .is_within_distance_built(&tree2, &mut dist, max_dist))
+            .is_within_distance_built(&tree2, &mut dist, max_distance))
     }
 }
 

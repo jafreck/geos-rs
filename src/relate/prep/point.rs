@@ -167,7 +167,7 @@ impl<'a> PreparedPoint<'a> {
     /// Tests `disjoint(self, g)`.
     #[inline]
     pub fn disjoint(&self, g: &Geometry) -> GeosResult<bool> {
-        self.base.disjoint(g)
+        self.disjoint_ref(g.as_ref())
     }
 
     /// Tests `disjoint(self, g)` for a borrowed [`GeometryRef`].

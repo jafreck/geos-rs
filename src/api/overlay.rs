@@ -119,13 +119,27 @@ fn with_srid(mut geom: Geometry, srid: i32) -> Geometry {
     geom
 }
 
-fn validate_grid_size(grid_size: f64) -> GeosResult<()> {
+fn precision_model_from_grid_size(grid_size: f64) -> GeosResult<PrecisionModel> {
     if !grid_size.is_finite() {
         return Err(GeosError::illegal_argument(
             "grid_size must be a finite number",
         ));
     }
-    Ok(())
+    if grid_size < 0.0 {
+        return Err(GeosError::illegal_argument(
+            "grid_size must be non-negative",
+        ));
+    }
+    if grid_size == 0.0 {
+        return Ok(PrecisionModel::floating());
+    }
+    let scale = 1.0 / grid_size;
+    if !scale.is_finite() {
+        return Err(GeosError::illegal_argument(
+            "grid_size produces non-finite precision scale",
+        ));
+    }
+    Ok(PrecisionModel::fixed(scale))
 }
 
 fn validate_scale(scale: f64) -> GeosResult<()> {
@@ -167,9 +181,8 @@ fn overlay_with_grid_size(
     op_code: OverlayOpCode,
     grid_size: f64,
 ) -> GeosResult<Geometry> {
-    validate_grid_size(grid_size)?;
-    let res = if grid_size != 0.0 {
-        let pm = PrecisionModel::fixed(1.0 / grid_size);
+    let pm = precision_model_from_grid_size(grid_size)?;
+    let res = if !pm.is_floating() {
         OverlayNG::overlay_with_pm(g1, g2, op_code, Some(&pm))?
     } else {
         OverlayNGRobust::overlay(g1, g2, op_code)?
@@ -248,9 +261,8 @@ pub fn unary_union_ng(g: &Geometry) -> GeosResult<Geometry> {
 /// Computes the unary union of `g` at fixed precision `grid_size` (or robust floating
 /// precision when `grid_size == 0.0`), preserving `g.srid()` (`GEOSUnaryUnionPrec`).
 pub fn unary_union_prec(g: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-    validate_grid_size(grid_size)?;
-    let res = if grid_size != 0.0 {
-        let pm = PrecisionModel::fixed(1.0 / grid_size);
+    let pm = precision_model_from_grid_size(grid_size)?;
+    let res = if !pm.is_floating() {
         UnaryUnionNG::union_with_pm(g, &pm)?
     } else {
         OverlayNGRobust::unary_union(g)?
@@ -352,19 +364,7 @@ pub fn disjoint_subset_union_with_context(ctx: &GeosContext, g: &Geometry) -> Ge
 ///   over `GEOS_PREC_KEEP_COLLAPSED`).
 /// - [`GEOS_PREC_KEEP_COLLAPSED`] (`2`): retain collapsed linear/polygonal components.
 pub fn set_precision(g: &Geometry, grid_size: f64, flags: u32) -> GeosResult<Geometry> {
-    validate_grid_size(grid_size)?;
-
-    let new_pm = if grid_size != 0.0 {
-        let scale = 1.0 / grid_size.abs();
-        if !scale.is_finite() {
-            return Err(GeosError::illegal_argument(
-                "grid_size produces non-finite precision scale",
-            ));
-        }
-        PrecisionModel::fixed(scale)
-    } else {
-        PrecisionModel::floating()
-    };
+    let new_pm = precision_model_from_grid_size(grid_size)?;
 
     let cur_pm = g.precision_model();
     let cur_size = if cur_pm.is_floating() {
@@ -374,7 +374,7 @@ pub fn set_precision(g: &Geometry, grid_size: f64, flags: u32) -> GeosResult<Geo
     };
 
     let gf = GeometryFactory::with_precision_and_srid(new_pm, g.srid());
-    if grid_size != 0.0 && cur_size != grid_size {
+    if !new_pm.is_floating() && cur_size != grid_size {
         let no_topo = (flags & GEOS_PREC_NO_TOPO) != 0;
         let keep_collapsed = (flags & GEOS_PREC_KEEP_COLLAPSED) != 0;
 
@@ -632,8 +632,7 @@ pub fn polygonize(geoms: &[&Geometry]) -> GeosResult<Geometry> {
     polygonize_iter(geoms.iter().copied())
 }
 
-/// Streaming polygonizer accepting any iterator of [`AsGeometryRef`] items without extra
-/// intermediate slice allocations.
+/// Streaming zero-copy polygonizer accepting any iterator of [`AsGeometryRef`] items.
 pub(crate) fn polygonize_iter<G: crate::geom::AsGeometryRef>(
     geoms: impl IntoIterator<Item = G>,
 ) -> GeosResult<Geometry> {
@@ -641,14 +640,14 @@ pub(crate) fn polygonize_iter<G: crate::geom::AsGeometryRef>(
     let mut srid = 0;
     let mut factory: Option<GeometryFactory> = None;
     for g in geoms {
-        let cow = g.as_geometry_cow();
+        let g_ref = g.as_geometry_ref();
         if factory.is_none() {
-            factory = Some(cow.factory());
+            factory = Some(g_ref.factory());
         }
-        if srid == 0 && cow.srid() != 0 {
-            srid = cow.srid();
+        if srid == 0 && g_ref.srid() != 0 {
+            srid = g_ref.srid();
         }
-        plgnzr.add(&cow)?;
+        plgnzr.add_ref(g_ref)?;
     }
     let factory = factory.unwrap_or_default();
     let surfaces: Vec<Geometry> = plgnzr.get_surfaces()?.into_iter().map(Into::into).collect();
