@@ -26,6 +26,7 @@ pub enum MakeValidMethod {
 /// Parameters controlling [`Geometry::make_valid_with_params`](crate::Geometry::make_valid_with_params),
 /// matching `GEOSMakeValidParams` in `capi/geos_c.h.in`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MakeValidParams {
     /// Repair algorithm to apply (default: [`MakeValidMethod::Linework`]).
     pub method: MakeValidMethod,

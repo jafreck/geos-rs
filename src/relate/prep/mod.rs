@@ -14,6 +14,7 @@ pub mod polygon;
 
 use std::ops::Deref;
 
+use crate::algorithm::DistanceOp;
 use crate::core::util::ensure_no_curved_types;
 use crate::core::{CoordinateSequence, CoordinateXY, GeosResult, IntersectionMatrix};
 use crate::geom::{
@@ -484,8 +485,17 @@ impl<'a> PreparedGeometry<'a> {
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::nearest_points`].
+    ///
+    /// Falls back to `DistanceOp` when `g` contains curved types, matching GEOS
+    /// `GEOSPreparedNearestPoints_r` consistently across all prepared specializations.
     #[inline]
     pub fn nearest_points_ref(&self, g: GeometryRef<'_>) -> GeosResult<Option<CoordinateSequence>> {
+        if self.geometry().is_empty() || g.is_empty() {
+            return Ok(None);
+        }
+        if g.has_curved_types() {
+            return Ok(DistanceOp::nearest_points_between_refs(self.geometry(), g));
+        }
         dispatch_prep!(self, nearest_points_ref, g)
     }
 
@@ -496,8 +506,14 @@ impl<'a> PreparedGeometry<'a> {
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::distance`].
+    ///
+    /// Falls back to `DistanceOp` when `g` contains curved types, matching GEOS
+    /// `GEOSPreparedDistance_r` consistently across all prepared specializations.
     #[inline]
     pub fn distance_ref(&self, g: GeometryRef<'_>) -> GeosResult<f64> {
+        if g.has_curved_types() {
+            return Ok(DistanceOp::distance_between_refs(self.geometry(), g));
+        }
         dispatch_prep!(self, distance_ref, g)
     }
 
@@ -512,8 +528,18 @@ impl<'a> PreparedGeometry<'a> {
     }
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::is_within_distance`].
+    ///
+    /// Falls back to `DistanceOp` when `g` contains curved types, matching GEOS
+    /// `GEOSPreparedDistanceWithin_r` consistently across all prepared specializations.
     #[inline]
     pub fn is_within_distance_ref(&self, g: GeometryRef<'_>, dist: f64) -> GeosResult<bool> {
+        if g.has_curved_types() {
+            return Ok(DistanceOp::is_within_distance_refs(
+                self.geometry(),
+                g,
+                dist,
+            ));
+        }
         dispatch_prep!(self, is_within_distance_ref, g, dist)
     }
 }
@@ -1111,19 +1137,37 @@ mod tests {
 
         let prep_poly = PreparedGeometryFactory::prepare(&poly).unwrap();
         assert!(prep_poly.intersects(&cs).is_err());
+        assert!(prep_poly.disjoint(&cs).is_err());
         assert!(prep_poly.contains(&cs).is_err());
         assert!(prep_poly.covers(&cs).is_err());
         assert!(prep_poly.contains_properly(&cs).is_err());
-        assert!(prep_poly.distance(&cs).is_err());
-        assert!(prep_poly.is_within_distance(&cs, 10.0).is_err());
+        // Distance / nearest_points fall back to DistanceOp consistently across all variants
+        let expected_poly_cs = DistanceOp::distance_between(&poly, &cs);
+        assert!((prep_poly.distance(&cs).unwrap() - expected_poly_cs).abs() < 1e-12);
+        assert!(prep_poly.is_within_distance(&cs, 10.0).unwrap());
+        assert!(prep_poly.nearest_points(&cs).unwrap().is_some());
 
         let prep_line = PreparedGeometryFactory::prepare(&ls).unwrap();
         assert!(prep_line.intersects(&cs).is_err());
-        assert!(prep_line.distance(&cs).is_err());
-        assert!(prep_line.nearest_points(&cs).is_err());
+        assert!(prep_line.disjoint(&cs).is_err());
+        let expected_line_cs = DistanceOp::distance_between(&ls, &cs);
+        assert!((prep_line.distance(&cs).unwrap() - expected_line_cs).abs() < 1e-12);
+        assert!(prep_line.is_within_distance(&cs, 10.0).unwrap());
+        assert!(prep_line.nearest_points(&cs).unwrap().is_some());
 
         let prep_pt = PreparedGeometryFactory::prepare(&pt).unwrap();
         assert!(prep_pt.intersects(&cs).is_err());
+        assert!(prep_pt.disjoint(&cs).is_err());
+        let expected_pt_cs = DistanceOp::distance_between(&pt, &cs);
+        assert!((prep_pt.distance(&cs).unwrap() - expected_pt_cs).abs() < 1e-12);
+        assert!(prep_pt.nearest_points(&cs).unwrap().is_some());
+
+        let prep_gc = PreparedGeometryFactory::prepare(&gc).unwrap();
+        assert!(prep_gc.intersects(&cs).is_err());
+        assert!(prep_gc.disjoint(&cs).is_err());
+        let expected_gc_cs = DistanceOp::distance_between(&gc, &cs);
+        assert!((prep_gc.distance(&cs).unwrap() - expected_gc_cs).abs() < 1e-12);
+        assert!(prep_gc.nearest_points(&cs).unwrap().is_some());
     }
 
     #[test]

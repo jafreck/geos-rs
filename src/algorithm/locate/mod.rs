@@ -92,14 +92,13 @@ impl<'a> SimplePointInAreaLocator<'a> {
 
     /// Borrowed-[`GeometryRef`] variant of [`Self::is_any_point_contained`].
     pub fn is_any_point_contained_ref(pt: GeometryRef<'_>, area: GeometryRef<'_>) -> bool {
-        debug_assert_eq!(area.dimension(), Dimension::A);
-        debug_assert_eq!(pt.dimension(), Dimension::P);
-
         if pt.is_empty() || area.is_empty() {
             return false;
         }
+        debug_assert_eq!(area.dimension(), Dimension::A);
+        debug_assert_eq!(pt.dimension(), Dimension::P);
 
-        if pt.num_geometries() > 1 {
+        if pt.is_collection() {
             for i in 0..pt.num_geometries() {
                 if let Some(sub) = pt.geometry_n(i) {
                     if Self::is_any_point_contained_ref(sub, area) {

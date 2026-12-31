@@ -9,7 +9,7 @@
 //! `GEOSRelatePattern`, `GEOSRelatePatternMatch`, `GEOSRelateBoundaryNodeRule`,
 //! `GEOSPrepare`, and all `GEOSPrepared*` operations) in 100% safe, stateless Rust.
 
-use crate::algorithm::{DistanceOp, SimplePointInAreaLocator};
+use crate::algorithm::SimplePointInAreaLocator;
 use crate::core::{
     BoundaryNodeRule, CoordinateSequence, Dimension, GeosResult, IntersectionMatrix,
 };
@@ -613,19 +613,11 @@ pub fn prepared_relate_pattern_with_context(
 ///
 /// Mirrors C-API `GEOSPreparedNearestPoints_r`: falls back to `DistanceOp` when `g` has
 /// curved types (including curved container types composed of linear segments).
+#[inline]
 pub fn prepared_nearest_points(
     pg: &PreparedGeometry<'_>,
     g: &Geometry,
 ) -> GeosResult<Option<CoordinateSequence>> {
-    if pg.geometry().is_empty() || g.is_empty() {
-        return Ok(None);
-    }
-    if g.has_curved_types() {
-        return Ok(DistanceOp::nearest_points_between_refs(
-            pg.geometry(),
-            g.as_ref(),
-        ));
-    }
     pg.nearest_points(g)
 }
 
@@ -633,10 +625,8 @@ pub fn prepared_nearest_points(
 ///
 /// Mirrors C-API `GEOSPreparedDistance_r`: falls back to `DistanceOp` when `g` has curved
 /// types (including curved container types composed of linear segments).
+#[inline]
 pub fn prepared_distance(pg: &PreparedGeometry<'_>, g: &Geometry) -> GeosResult<f64> {
-    if g.has_curved_types() {
-        return Ok(DistanceOp::distance_between_refs(pg.geometry(), g.as_ref()));
-    }
     pg.distance(g)
 }
 
@@ -645,18 +635,12 @@ pub fn prepared_distance(pg: &PreparedGeometry<'_>, g: &Geometry) -> GeosResult<
 ///
 /// Mirrors C-API `GEOSPreparedDistanceWithin_r`: falls back to `DistanceOp` when `g` has
 /// curved types (including curved container types composed of linear segments).
+#[inline]
 pub fn prepared_distance_within(
     pg: &PreparedGeometry<'_>,
     g: &Geometry,
     dist: f64,
 ) -> GeosResult<bool> {
-    if g.has_curved_types() {
-        return Ok(DistanceOp::is_within_distance_refs(
-            pg.geometry(),
-            g.as_ref(),
-            dist,
-        ));
-    }
     pg.is_within_distance(g, dist)
 }
 

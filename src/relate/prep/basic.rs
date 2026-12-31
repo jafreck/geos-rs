@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Mutex;
 
 use crate::algorithm::{DistanceOp, PointLocator};
+use crate::core::util::ensure_no_curved_types;
 use crate::core::{
     BoundaryNodeRule, CoordinateSequence, CoordinateXY, GeosResult, IntersectionMatrix,
 };
@@ -334,10 +335,7 @@ impl<'a> BasicPreparedGeometry<'a> {
     /// Tests `disjoint(self, g)` for a borrowed [`GeometryRef`].
     #[inline]
     pub fn disjoint_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        self.with_relate_ng(|rng| {
-            let mut pred = RelatePredicate::disjoint();
-            rng.evaluate_ref(g, &mut pred)
-        })
+        Ok(!self.intersects_ref(g)?)
     }
 
     /// Tests `intersects(self, g)`.
@@ -349,6 +347,7 @@ impl<'a> BasicPreparedGeometry<'a> {
     /// Tests `intersects(self, g)` for a borrowed [`GeometryRef`].
     #[inline]
     pub fn intersects_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
+        ensure_no_curved_types(g.has_curved_types())?;
         self.with_relate_ng(|rng| {
             let mut pred = RelatePredicate::intersects();
             rng.evaluate_ref(g, &mut pred)

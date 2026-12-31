@@ -683,7 +683,29 @@ impl TemplateSTRtreeDistance {
         if tree.is_empty() || B::is_null(env) {
             return None;
         }
-        let root_idx = tree.root?;
+        let Some(root_idx) = tree.root else {
+            let mut best_dist = f64::INFINITY;
+            let mut best_item: Option<&'a T> = None;
+            for node in &tree.nodes {
+                if node.is_deleted() {
+                    continue;
+                }
+                if let Some(candidate) = node.item() {
+                    if best_item.is_some() && B::distance(node.bounds(), env) >= best_dist {
+                        continue;
+                    }
+                    let d = item_dist.distance(candidate, item);
+                    if best_item.is_none() || d < best_dist {
+                        best_dist = d;
+                        best_item = Some(candidate);
+                        if best_dist <= 0.0 {
+                            break;
+                        }
+                    }
+                }
+            }
+            return best_item;
+        };
         let root = &tree.nodes[root_idx];
         if root.is_deleted() {
             return None;

@@ -154,7 +154,7 @@ pub fn format_output_wkt(geom: &Geometry, op: &str, params: &JsonObject) -> Stri
     }
 }
 
-/// Evaluates `outputValid` for `checkValidOutput=true` via [`IsValidOp`].
+/// Evaluates `outputValid` for `checkValidOutput=true` via [`Geometry::is_valid`].
 ///
 /// Curved geometries (or collections containing curved geometry types) report `true`,
 /// matching the `geos-oracle-v1` contract.
