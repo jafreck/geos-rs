@@ -738,4 +738,53 @@ mod tests {
         let extracted = LineStringExtracter::extract(gc.as_ref());
         assert_eq!(extracted.len(), 1);
     }
+
+    #[test]
+    fn from_owned_cache_stays_lazy_with_zero_borrowed_allocations_until_queried() {
+        let gf = GeometryFactory::new();
+        let left = rect_poly(&gf, 0.0, 0.0, 10.0, 10.0);
+        let right = rect_poly(&gf, 10.0, 0.0, 20.0, 10.0);
+        let gc: Geometry = gf.create_geometry_collection(vec![left, right]).into();
+
+        let mut initial =
+            RelatePointLocator::with_options(gc.as_ref(), true, BoundaryNodeRule::Mod2);
+        // Populate IndexedPointInAreaLocator + AdjacentEdgeLocator caches
+        assert_eq!(
+            initial.locate_with_dim(&CoordinateXY::new(10.0, 5.0)),
+            DimensionLocation::AreaInterior
+        );
+        assert!(initial.cache.adj_edge_locator.is_some());
+        assert!(initial.cache.poly_locators.iter().all(Option::is_some));
+
+        let owned_cache = initial.into_owned_cache();
+        let restored = RelatePointLocator::from_owned_cache(
+            gc.as_ref(),
+            true,
+            BoundaryNodeRule::Mod2,
+            owned_cache,
+        );
+        // Reconstructing from owned cache must not walk the geometry or allocate Vecs
+        assert!(!restored.borrowed_extracted);
+        assert_eq!(restored.lines.capacity(), 0);
+        assert_eq!(restored.polygons.capacity(), 0);
+
+        // Moving back out without querying stays lazy and preserves cached indexes
+        let roundtripped = restored.into_owned_cache();
+        assert!(roundtripped.adj_edge_locator.is_some());
+        assert!(roundtripped.poly_locators.iter().all(Option::is_some));
+
+        // Hydrating on an actual query restores full accuracy using cached indexes
+        let mut queried = RelatePointLocator::from_owned_cache(
+            gc.as_ref(),
+            true,
+            BoundaryNodeRule::Mod2,
+            roundtripped,
+        );
+        assert_eq!(
+            queried.locate_with_dim(&CoordinateXY::new(10.0, 5.0)),
+            DimensionLocation::AreaInterior
+        );
+        assert!(queried.borrowed_extracted);
+        assert_eq!(queried.polygons.len(), 2);
+    }
 }

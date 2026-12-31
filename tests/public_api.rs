@@ -1,0 +1,459 @@
+//! External integration tests compiled strictly against `geos_rs`'s public API.
+//!
+//! Because integration tests live outside the `geos_rs` crate, they cannot access `pub(crate)`
+//! items and verify that all public signatures, return types, iterators, builders, and module
+//! re-exports are usable by downstream callers without visibility leaks.
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+
+use geos_rs::buffer::{BufferParameters, EndCapStyle, JoinStyle};
+use geos_rs::capi;
+use geos_rs::cluster::{ClusterInfo, ClustersIter, CLUSTER_NONE};
+use geos_rs::context::{crate_version, geos_version, version_info, GeosContext};
+use geos_rs::coord::{
+    BoundaryNodeRule, CoordinateArrays, CoordinateSequence, CoordinateSequenceIter,
+    CoordinateSequenceSegments, CoordinateXY, CoordinateXYZM, CurveToLineParams, Dimension,
+    Location, PrecisionModel,
+};
+use geos_rs::coverage::{CoverageCleanParams, OverlapMergeStrategy, SnappingDistance};
+use geos_rs::error::{GeosError, GeosResult};
+use geos_rs::geom::{
+    AsGeometryRef, CircularString, CompoundCurve, Curve, CurveMut, CurvePolygon, CurveRef,
+    Geometry, GeometryCollection, GeometryFactory, GeometryIter, GeometryMut, GeometryRef,
+    GeometryTypeId, LineString, LinearRing, MultiCurve, MultiLineString, MultiPoint, MultiPolygon,
+    MultiSurface, Point, Polygon, SimpleCurve, SimpleCurveMut, SimpleCurveRef, Surface, SurfaceMut,
+    SurfaceRef,
+};
+use geos_rs::index::{StrTree, StrTreeIter};
+use geos_rs::io::{
+    ByteOrder, GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue,
+    GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter, WktReader, WktWriter,
+};
+use geos_rs::prep::{OwnedPreparedGeometry, PreparedGeometry};
+use geos_rs::{
+    ConcaveHullOfPolygonsOptions, IsValidOptions, MakeValidMethod, MakeValidParams,
+    MinimumBoundingCircleResult, PrecisionOptions, Simplicity, Validity, VoronoiOptions,
+};
+
+fn assert_send_sync_static<T: Send + Sync + 'static>() {}
+
+fn parse(wkt: &str) -> Geometry {
+    wkt.parse().expect("valid WKT")
+}
+
+#[test]
+fn public_surface_traits_types_and_send_sync_bounds() {
+    assert_send_sync_static::<Geometry>();
+    assert_send_sync_static::<OwnedPreparedGeometry>();
+    assert_send_sync_static::<CoordinateSequence>();
+    assert_send_sync_static::<GeosContext>();
+    assert_send_sync_static::<WktReader>();
+    assert_send_sync_static::<WktWriter>();
+    assert_send_sync_static::<WkbReader>();
+    assert_send_sync_static::<WkbWriter>();
+    assert_send_sync_static::<GeoJsonReader>();
+    assert_send_sync_static::<GeoJsonWriter>();
+    assert_send_sync_static::<StrTree<usize>>();
+
+    assert!(!crate_version().is_empty());
+    assert!(!geos_version().is_empty());
+    assert_eq!(version_info().crate_version, crate_version());
+    assert_eq!(CLUSTER_NONE, usize::MAX);
+
+    // Exercise *Ref / *Mut view types from crate root & geom module
+    let mut poly = Geometry::rectangle(0.0, 0.0, 4.0, 4.0);
+    let _: GeometryRef<'_> = poly.as_ref();
+    let _: GeometryMut<'_> = poly.as_mut();
+    let mut line = parse("LINESTRING (0 0, 2 2)");
+    if let Geometry::LineString(ref mut ls) = line {
+        let mut sc: SimpleCurve = ls.clone().into();
+        let _: SimpleCurveRef<'_> = sc.as_ref();
+        let _: SimpleCurveMut<'_> = sc.as_mut();
+        let mut c: Curve = ls.clone().into();
+        let _: CurveRef<'_> = c.as_ref();
+        let _: CurveMut<'_> = c.as_mut();
+    }
+    if let Geometry::Polygon(ref p) = poly {
+        let mut s: Surface = p.clone().into();
+        let _: SurfaceRef<'_> = s.as_ref();
+        let _: SurfaceMut<'_> = s.as_mut();
+    }
+
+    // Verify #[non_exhaustive] GeosError matches cleanly with wildcard
+    let err: GeosError = Geometry::from_wkt("NOT A WKT").unwrap_err();
+    let is_parse = matches!(err, GeosError::Parse(_) | _);
+    assert!(is_parse);
+
+    // Verify public iterators
+    let gc = parse("GEOMETRYCOLLECTION (POINT (0 0), LINESTRING (0 0, 1 1))");
+    let iter: GeometryIter<'_> = gc.geometries();
+    assert_eq!(iter.len(), 2);
+
+    let seq = CoordinateSequence::from_xy(&[
+        CoordinateXY::new(0.0, 0.0),
+        CoordinateXY::new(4.0, 0.0),
+        CoordinateXY::new(4.0, 4.0),
+        CoordinateXY::new(0.0, 4.0),
+        CoordinateXY::new(0.0, 0.0),
+    ]);
+    assert!(seq.is_ccw());
+    let _: CoordinateSequenceIter<'_, CoordinateXY> = seq.iter_xy();
+    let _: CoordinateSequenceSegments<'_, CoordinateXY> = seq.segments();
+
+    let mut tree: StrTree<usize> = StrTree::new();
+    tree.insert(&poly, 1).unwrap();
+    tree.build();
+    let tree_iter: StrTreeIter<'_, usize> = tree.iter();
+    assert_eq!(tree_iter.count(), 1);
+
+    let pts = parse("MULTIPOINT ((0 0), (0.5 0), (10 10), (10.5 10))");
+    let clusters: ClusterInfo = pts.cluster_dbscan(1.0, 2).unwrap();
+    let clusters_iter: ClustersIter<'_> = (&clusters).into_iter();
+    assert_eq!(clusters_iter.count(), 2);
+
+    // Verify DE-9IM Location & Dimension public accessibility
+    let im = poly
+        .relate(&Geometry::rectangle(2.0, 2.0, 6.0, 6.0))
+        .unwrap();
+    assert_eq!(im.get(Location::Interior, Location::Interior), Dimension::A);
+}
+
+#[test]
+fn display_from_str_and_try_from_across_all_13_types_and_dimensions() {
+    let cases = [
+        ("POINT (1 2)", GeometryTypeId::Point),
+        ("POINT Z (1 2 3)", GeometryTypeId::Point),
+        ("POINT M (1 2 4)", GeometryTypeId::Point),
+        ("POINT ZM (1 2 3 4)", GeometryTypeId::Point),
+        ("POINT EMPTY", GeometryTypeId::Point),
+        ("POINT ZM EMPTY", GeometryTypeId::Point),
+        ("LINESTRING (0 0, 1 1, 2 0)", GeometryTypeId::LineString),
+        ("LINESTRING EMPTY", GeometryTypeId::LineString),
+        ("LINEARRING (0 0, 1 0, 1 1, 0 0)", GeometryTypeId::LinearRing),
+        (
+            "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))",
+            GeometryTypeId::Polygon,
+        ),
+        ("POLYGON EMPTY", GeometryTypeId::Polygon),
+        ("MULTIPOINT ((0 0), (1 1))", GeometryTypeId::MultiPoint),
+        (
+            "MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))",
+            GeometryTypeId::MultiLineString,
+        ),
+        (
+            "MULTIPOLYGON (((0 0, 2 0, 2 2, 0 2, 0 0)))",
+            GeometryTypeId::MultiPolygon,
+        ),
+        (
+            "GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (0 0, 1 1))",
+            GeometryTypeId::GeometryCollection,
+        ),
+        ("CIRCULARSTRING (0 0, 1 1, 2 0)", GeometryTypeId::CircularString),
+        (
+            "COMPOUNDCURVE ((0 0, 1 0), CIRCULARSTRING (1 0, 2 1, 3 0))",
+            GeometryTypeId::CompoundCurve,
+        ),
+        (
+            "CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0))",
+            GeometryTypeId::CurvePolygon,
+        ),
+        (
+            "MULTICURVE ((0 0, 1 1), CIRCULARSTRING (2 0, 3 1, 4 0))",
+            GeometryTypeId::MultiCurve,
+        ),
+        (
+            "MULTISURFACE (((0 0, 2 0, 2 2, 0 2, 0 0)), CURVEPOLYGON (CIRCULARSTRING (5 0, 6 1, 7 0, 6 -1, 5 0)))",
+            GeometryTypeId::MultiSurface,
+        ),
+    ];
+
+    for (wkt, expected_tid) in cases {
+        let g: Geometry = wkt.parse().unwrap();
+        assert_eq!(g.geometry_type_id(), expected_tid);
+        let formatted = g.to_string();
+        let reparsed: Geometry = formatted.parse().unwrap();
+        assert!(g.equals_identical(&reparsed), "round-trip failed for {wkt}");
+    }
+
+    // Concrete TryFrom<Geometry> round-trips across all 13 leaf types
+    let _: Point = parse("POINT (1 2)").try_into().unwrap();
+    let _: LineString = parse("LINESTRING (0 0, 1 1)").try_into().unwrap();
+    let _: LinearRing = parse("LINEARRING (0 0, 1 0, 1 1, 0 0)").try_into().unwrap();
+    let _: Polygon = parse("POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))")
+        .try_into()
+        .unwrap();
+    let _: MultiPoint = parse("MULTIPOINT ((0 0))").try_into().unwrap();
+    let _: MultiLineString = parse("MULTILINESTRING ((0 0, 1 1))").try_into().unwrap();
+    let _: MultiPolygon = parse("MULTIPOLYGON (((0 0, 2 0, 2 2, 0 2, 0 0)))")
+        .try_into()
+        .unwrap();
+    let _: GeometryCollection = parse("GEOMETRYCOLLECTION (POINT (0 0))")
+        .try_into()
+        .unwrap();
+    let _: CircularString = parse("CIRCULARSTRING (0 0, 1 1, 2 0)").try_into().unwrap();
+    let _: CompoundCurve = parse("COMPOUNDCURVE ((0 0, 1 0))").try_into().unwrap();
+    let _: CurvePolygon = parse("CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0))")
+        .try_into()
+        .unwrap();
+    let _: MultiCurve = parse("MULTICURVE ((0 0, 1 1))").try_into().unwrap();
+    let _: MultiSurface = parse("MULTISURFACE (((0 0, 2 0, 2 2, 0 2, 0 0)))")
+        .try_into()
+        .unwrap();
+}
+
+#[test]
+fn curved_disjoint_matches_capi_and_negated_intersects() {
+    let arc = parse("CIRCULARSTRING (0 0, 1 1, 2 0)");
+    let disk = parse("CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0))");
+    let inside = Geometry::point(2.0, 0.0);
+    let outside = Geometry::point(100.0, 100.0);
+    let concrete_outside: Point = outside.clone().try_into().unwrap();
+
+    for (a, b, expected_disjoint) in [
+        (&arc, &outside, true),
+        (&disk, &inside, false),
+        (&disk, &outside, true),
+    ] {
+        assert_eq!(a.disjoint(b).unwrap(), expected_disjoint);
+        assert_eq!(capi::disjoint(a, b).unwrap(), expected_disjoint);
+        assert_eq!(!a.intersects(b).unwrap(), expected_disjoint);
+    }
+
+    // AsGeometryRef works with concrete &Point too
+    assert!(arc.disjoint(&concrete_outside).unwrap());
+    assert!(disk.disjoint(&concrete_outside).unwrap());
+
+    // GeosContext linearization + capi::*_with_context
+    let ctx = GeosContext::new()
+        .with_curve_to_line_params(CurveToLineParams::from_step_size_degrees(15.0).unwrap());
+    let chord = parse("LINESTRING (0 0, 2 0)");
+    let linear_arc = ctx.convert_to_line_if_needed(&arc).unwrap();
+    assert!(linear_arc.touches(&chord).unwrap());
+    assert!(capi::touches_with_context(&ctx, &arc, &chord).unwrap());
+}
+
+#[test]
+fn concrete_return_types_handle_valid_empty_and_degenerate_inputs() {
+    let square = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
+    let empty_poly = parse("POLYGON EMPTY");
+    let empty_line = parse("LINESTRING EMPTY");
+    let zero_line = parse("LINESTRING (3 4, 3 4)");
+
+    // Point-returning methods
+    let c: Point = square.centroid().unwrap();
+    assert_eq!(c.coordinate(), Some(CoordinateXY::new(5.0, 5.0)));
+    assert!(empty_poly.centroid().unwrap().is_empty());
+    assert!(empty_poly.point_on_surface().unwrap().is_empty());
+    assert!(empty_poly.interior_point().unwrap().is_empty());
+    assert!(empty_line.interpolate(1.0).unwrap().is_empty());
+    assert!(empty_line.interpolate_normalized(0.5).unwrap().is_empty());
+    assert_eq!(
+        zero_line.interpolate(0.0).unwrap().coordinate(),
+        Some(CoordinateXY::new(3.0, 4.0))
+    );
+
+    // MultiPoint-returning method
+    let unique: MultiPoint = square.extract_unique_points();
+    assert_eq!(unique.num_geometries(), 4);
+    assert!(parse("POINT EMPTY").extract_unique_points().is_empty());
+
+    // LineString-returning methods (non-empty and empty)
+    let mw: LineString = square.minimum_width().unwrap();
+    assert!((mw.length() - 10.0).abs() < 1e-10);
+    assert!(empty_poly.minimum_width().unwrap().is_empty());
+
+    let mc: LineString = square.minimum_clearance_line().unwrap();
+    assert!((mc.length() - 10.0).abs() < 1e-10);
+    assert!(empty_poly.minimum_clearance_line().unwrap().is_empty());
+
+    let mic: LineString = square.maximum_inscribed_circle(0.1).unwrap();
+    assert!((mic.length() - 5.0).abs() < 0.2);
+    assert!(empty_poly.maximum_inscribed_circle(0.1).is_err());
+
+    let pts = parse("MULTIPOINT ((0 0), (10 0), (10 10), (0 10), (5 5))");
+    let lec: LineString = pts.largest_empty_circle(Some(&square), 0.1).unwrap();
+    assert!(lec.length() > 2.0);
+    let lec_default_boundary: LineString = pts.largest_empty_circle(None, 0.1).unwrap();
+    assert!(lec_default_boundary.length() > 2.0);
+    assert!(parse("MULTIPOINT EMPTY")
+        .largest_empty_circle(None, 0.1)
+        .is_err());
+
+    let mbc: MinimumBoundingCircleResult = square.minimum_bounding_circle().unwrap();
+    assert_eq!(mbc.center.coordinate(), Some(CoordinateXY::new(5.0, 5.0)));
+    assert!((mbc.radius - 50.0_f64.sqrt()).abs() < 1e-10);
+}
+
+#[test]
+fn opaque_prepared_geometry_and_owned_prepared_geometry_interop() {
+    let gc = parse(
+        "GEOMETRYCOLLECTION (POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POLYGON ((10 0, 20 0, 20 10, 10 10, 10 0)))",
+    );
+    let shared_edge_pt = Geometry::point(10.0, 5.0);
+    let boundary_pt = Geometry::point(0.0, 5.0);
+    let far_pt = Geometry::point(100.0, 100.0);
+
+    let borrowed: PreparedGeometry<'_> = gc.prepare().unwrap();
+    assert!(borrowed.contains(&shared_edge_pt).unwrap());
+    assert!(borrowed.touches(&boundary_pt).unwrap());
+    assert!(borrowed.disjoint(&far_pt).unwrap());
+
+    let owned: OwnedPreparedGeometry = borrowed.to_owned_prepared();
+    assert!(owned.contains(&shared_edge_pt).unwrap());
+    assert!(owned.touches(&boundary_pt).unwrap());
+    assert!(!owned.touches(&far_pt).unwrap());
+    assert!(owned.disjoint(&far_pt).unwrap());
+    assert!(owned.as_prepared().contains(&shared_edge_pt).unwrap());
+
+    // Thread-safety across concurrent queries on OwnedPreparedGeometry
+    std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                assert!(owned.contains(&shared_edge_pt).unwrap());
+                assert!(owned.disjoint(&far_pt).unwrap());
+                assert!(!owned.touches(&far_pt).unwrap());
+            });
+        }
+    });
+}
+
+#[test]
+fn options_builders_codecs_soa_and_polygonize_all_public_contracts() -> GeosResult<()> {
+    // Undeclared-dimension SoA round-trip preserves has_z() == false
+    let mut seq = CoordinateSequence::with_dim(2, 0)?;
+    seq.set_x(0, 1.0);
+    seq.set_y(0, 2.0);
+    seq.set_x(1, 3.0);
+    seq.set_y(1, 4.0);
+    assert!(!seq.has_z());
+    let arrays: CoordinateArrays = seq.to_arrays();
+    assert_eq!(arrays.xs, vec![1.0, 3.0]);
+    assert_eq!(arrays.ys, vec![2.0, 4.0]);
+    assert!(arrays.zs.is_none());
+    assert!(arrays.ms.is_none());
+    let rebuilt = CoordinateSequence::from_arrays(&arrays.xs, &arrays.ys, None, None)?;
+    assert!(!rebuilt.has_z());
+
+    // Typed options built through #[non_exhaustive] fluent builders
+    let poly = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
+    let _ = poly.set_precision(
+        0.5,
+        PrecisionOptions::new()
+            .with_preserve_topology(true)
+            .with_keep_collapsed(false),
+    )?;
+    let _ = poly.voronoi_diagram(
+        None,
+        VoronoiOptions::new()
+            .with_tolerance(0.0)
+            .with_only_edges(false)
+            .with_preserve_order(false),
+    )?;
+    let _ = poly.concave_hull_of_polygons(
+        ConcaveHullOfPolygonsOptions::new(0.5)
+            .with_tight(false)
+            .with_allow_holes(false),
+    )?;
+    assert!(matches!(
+        poly.validity_with_options(
+            IsValidOptions::new().with_allow_self_touching_ring_forming_hole(true)
+        )?,
+        Validity::Valid
+    ));
+    assert!(matches!(poly.simplicity(false)?, Simplicity::Simple));
+    let _ = poly.make_valid_with_params(
+        MakeValidParams::new()
+            .with_method(MakeValidMethod::Structure)
+            .with_keep_collapsed(false),
+    )?;
+
+    // CoverageCleanParams invariants
+    let mut clean = CoverageCleanParams::new()
+        .with_snapping(SnappingDistance::Disabled)?
+        .with_gap_maximum_width(0.5)?
+        .with_overlap_merge_strategy(OverlapMergeStrategy::MaxArea);
+    assert_eq!(clean.snapping(), SnappingDistance::Disabled);
+    assert_eq!(clean.gap_maximum_width(), 0.5);
+    assert_eq!(
+        clean.overlap_merge_strategy(),
+        OverlapMergeStrategy::MaxArea
+    );
+    assert!(clean
+        .set_snapping(SnappingDistance::Distance(f64::NAN))
+        .is_err());
+    assert!(clean.set_gap_maximum_width(f64::INFINITY).is_err());
+
+    // WktWriter Option<u32> precision + OOM clamp + WkbWriter + GeoJsonWriter pretty APIs
+    let pt = Geometry::point(1.5, 2.25);
+    let mut wkt_writer = WktWriter::new()
+        .with_rounding_precision(Some(u32::MAX))
+        .with_trim(false);
+    assert_eq!(wkt_writer.rounding_precision(), Some(u32::MAX));
+    let clamped = wkt_writer.write(&pt);
+    assert!(clamped.starts_with("POINT (1.500"));
+    assert!(clamped.len() < 1024);
+    wkt_writer.set_rounding_precision(None);
+    assert_eq!(wkt_writer.rounding_precision(), None);
+
+    let wkb = WkbWriter::new()
+        .with_byte_order(ByteOrder::LittleEndian)
+        .with_flavor(WkbFlavor::Iso)
+        .write(&pt)?;
+    let pt_back = WkbReader::with_factory(GeometryFactory::with_precision_model(
+        PrecisionModel::floating(),
+    ))
+    .read(&wkb)?;
+    assert!(pt.equals_identical(&pt_back));
+
+    let mut props = BTreeMap::new();
+    props.insert("name".to_owned(), GeoJsonValue::from("demo"));
+    let feat = GeoJsonFeature::with_id(pt.clone(), props, "id-1");
+    let fc = GeoJsonFeatureCollection::new(vec![feat.clone()]);
+    let gjw = GeoJsonWriter::new();
+    assert!(gjw
+        .write_pretty(&pt, GeoJsonType::Geometry, Some(2))?
+        .contains('\n'));
+    assert!(gjw.write_feature_pretty(&feat, Some(2))?.contains('\n'));
+    assert!(gjw
+        .write_feature_collection_pretty(&fc, Some(2))?
+        .contains('\n'));
+
+    // Buffer, polygonize_all, hausdorff_distance_densify_with_points, and zero-copy project
+    let buffered = poly.buffer_with_params(
+        1.0,
+        BufferParameters::new()
+            .with_quadrant_segments(4)
+            .with_end_cap_style(EndCapStyle::Flat)
+            .with_join_style(JoinStyle::Bevel),
+    )?;
+    assert!(buffered.area() > poly.area());
+
+    let edges = [
+        parse("LINESTRING (0 0, 5 0)"),
+        parse("LINESTRING (5 0, 5 5)"),
+        parse("LINESTRING (5 5, 0 5)"),
+        parse("LINESTRING (0 5, 0 0)"),
+    ];
+    assert!((Geometry::polygonize_all(&edges)?.area() - 25.0).abs() < 1e-10);
+
+    let l1 = parse("LINESTRING (0 0, 10 0)");
+    let l2 = parse("LINESTRING (0 2, 10 2)");
+    let hd = l1.hausdorff_distance_densify_with_points(&l2, 0.5)?;
+    assert!((hd.distance - 2.0).abs() < 1e-12);
+
+    let concrete_pt = Point::from_xy(CoordinateXY::new(4.0, 0.0), &GeometryFactory::new());
+    assert!((l1.project(&concrete_pt)? - 4.0).abs() < 1e-12);
+    assert!((l1.project_normalized(&concrete_pt)? - 0.4).abs() < 1e-12);
+    let _ = l1.hilbert_code(&poly, 8)?;
+    assert!(
+        (poly.distance_indexed(&Geometry::rectangle(15.0, 0.0, 20.0, 10.0))? - 5.0).abs() < 1e-12
+    );
+
+    // Ensure CoordinateXYZM is usable through public coord module
+    let _ = CoordinateXYZM::new(1.0, 2.0, 3.0, 4.0);
+    let _ = BoundaryNodeRule::Mod2;
+    let _ = AsGeometryRef::as_geometry_ref(&concrete_pt);
+    Ok(())
+}
