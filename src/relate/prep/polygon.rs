@@ -224,8 +224,6 @@ impl<'a> PreparedPolygon<'a> {
             };
         }
 
-        ensure_no_curved_types(g.has_curved_types())?;
-
         // short-circuit test
         if !self.base.envelope_covers(g) {
             return Ok(false);
@@ -269,8 +267,6 @@ impl<'a> PreparedPolygon<'a> {
             };
         }
 
-        ensure_no_curved_types(g.has_curved_types())?;
-
         // short-circuit test
         if !self.base.envelope_covers(g) {
             return Ok(false);
@@ -300,12 +296,12 @@ impl<'a> PreparedPolygon<'a> {
             };
         }
 
-        ensure_no_curved_types(g.has_curved_types())?;
-
         // short-circuit test
         if !self.base.envelope_covers(g) {
             return Ok(false);
         }
+
+        ensure_no_curved_types(g.has_curved_types())?;
 
         // optimization for rectangle arguments
         if self.is_rectangle {
@@ -1266,9 +1262,6 @@ impl<'a, 'b> PreparedPolygonDistance<'a, 'b> {
             return Ok(false);
         }
         ensure_no_curved_types(g.has_curved_types())?;
-        if d < 0.0 || d.is_nan() {
-            return Ok(false);
-        }
 
         // If any point from g is contained by prep_poly, distance is zero
         if self.predicate.is_any_test_component_in_target(g)? {

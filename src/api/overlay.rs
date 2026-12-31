@@ -119,21 +119,34 @@ fn with_srid(mut geom: Geometry, srid: i32) -> Geometry {
     geom
 }
 
-fn precision_model_from_grid_size(grid_size: f64) -> GeosResult<PrecisionModel> {
+fn overlay_precision_model(grid_size: f64) -> GeosResult<PrecisionModel> {
     if !grid_size.is_finite() {
         return Err(GeosError::illegal_argument(
             "grid_size must be a finite number",
-        ));
-    }
-    if grid_size < 0.0 {
-        return Err(GeosError::illegal_argument(
-            "grid_size must be non-negative",
         ));
     }
     if grid_size == 0.0 {
         return Ok(PrecisionModel::floating());
     }
     let scale = 1.0 / grid_size;
+    if !scale.is_finite() {
+        return Err(GeosError::illegal_argument(
+            "grid_size produces non-finite precision scale",
+        ));
+    }
+    Ok(PrecisionModel::fixed(scale))
+}
+
+fn set_precision_model(grid_size: f64) -> GeosResult<PrecisionModel> {
+    if !grid_size.is_finite() {
+        return Err(GeosError::illegal_argument(
+            "grid_size must be a finite number",
+        ));
+    }
+    if grid_size == 0.0 {
+        return Ok(PrecisionModel::floating());
+    }
+    let scale = 1.0 / grid_size.abs();
     if !scale.is_finite() {
         return Err(GeosError::illegal_argument(
             "grid_size produces non-finite precision scale",
@@ -181,7 +194,7 @@ fn overlay_with_grid_size(
     op_code: OverlayOpCode,
     grid_size: f64,
 ) -> GeosResult<Geometry> {
-    let pm = precision_model_from_grid_size(grid_size)?;
+    let pm = overlay_precision_model(grid_size)?;
     let res = if !pm.is_floating() {
         OverlayNG::overlay_with_pm(g1, g2, op_code, Some(&pm))?
     } else {
@@ -261,7 +274,7 @@ pub fn unary_union_ng(g: &Geometry) -> GeosResult<Geometry> {
 /// Computes the unary union of `g` at fixed precision `grid_size` (or robust floating
 /// precision when `grid_size == 0.0`), preserving `g.srid()` (`GEOSUnaryUnionPrec`).
 pub fn unary_union_prec(g: &Geometry, grid_size: f64) -> GeosResult<Geometry> {
-    let pm = precision_model_from_grid_size(grid_size)?;
+    let pm = overlay_precision_model(grid_size)?;
     let res = if !pm.is_floating() {
         UnaryUnionNG::union_with_pm(g, &pm)?
     } else {
@@ -364,7 +377,7 @@ pub fn disjoint_subset_union_with_context(ctx: &GeosContext, g: &Geometry) -> Ge
 ///   over `GEOS_PREC_KEEP_COLLAPSED`).
 /// - [`GEOS_PREC_KEEP_COLLAPSED`] (`2`): retain collapsed linear/polygonal components.
 pub fn set_precision(g: &Geometry, grid_size: f64, flags: u32) -> GeosResult<Geometry> {
-    let new_pm = precision_model_from_grid_size(grid_size)?;
+    let new_pm = set_precision_model(grid_size)?;
 
     let cur_pm = g.precision_model();
     let cur_size = if cur_pm.is_floating() {

@@ -494,30 +494,52 @@ fn prepared_distance_within_thresholds_and_curved_parity_across_all_variants() -
     );
 
     let probe_inside = Geometry::point(5.0, 5.0);
+    let probe_far = Geometry::point(25.0, 5.0);
     let enclosing_poly = Geometry::rectangle(-5.0, -5.0, 15.0, 15.0);
+    let inside_arc = parse("CIRCULARSTRING (2 2, 5 8, 8 2)");
+    let enclosing_arc = parse("CIRCULARSTRING (-20 -20, 5 30, 30 -20)");
     let far_arc = parse("CIRCULARSTRING (20 0, 19 5, 20 10)");
+    let empty_arc = parse("CIRCULARSTRING EMPTY");
+    let empty_pt = parse("POINT EMPTY");
 
-    for base in [&pt, &line, &poly, &gc] {
+    for (idx, base) in [&pt, &line, &poly, &gc].into_iter().enumerate() {
+        let is_basic_gc = idx == 3;
         let borrowed = base.prepare()?;
         let owned = base.clone().into_prepared()?;
 
-        // Negative and NaN thresholds must return false even for intersecting/contained geometries
+        // Geometry::distance_within (DistanceOp) boundary thresholds
         for target in [&probe_inside, &enclosing_poly] {
             assert!(!base.distance_within(target, -1.0));
+            assert!(!base.distance_within(target, f64::NEG_INFINITY));
             assert!(!base.distance_within(target, f64::NAN));
+            assert!(base.distance_within(target, -0.0));
             assert!(base.distance_within(target, 0.0));
-
-            assert!(!borrowed.is_within_distance(target, -1.0)?);
-            assert!(!borrowed.is_within_distance(target, f64::NAN)?);
-            assert!(borrowed.is_within_distance(target, 0.0)?);
-
-            assert!(!owned.is_within_distance(target, -1.0)?);
-            assert!(!owned.is_within_distance(target, f64::NAN)?);
-            assert!(owned.is_within_distance(target, 0.0)?);
+            assert!(base.distance_within(target, f64::INFINITY));
         }
+        assert!(borrowed.is_within_distance(&probe_inside, -0.0)?);
+        assert!(borrowed.is_within_distance(&probe_inside, 0.0)?);
+        assert!(borrowed.is_within_distance(&probe_far, f64::INFINITY)?);
+        assert!(!borrowed.is_within_distance(&probe_far, -1.0)?);
+        assert!(!borrowed.is_within_distance(&probe_far, f64::NEG_INFINITY)?);
+        assert!(!borrowed.is_within_distance(&probe_far, f64::NAN)?);
+        assert!(owned.is_within_distance(&probe_far, f64::INFINITY)?);
+        assert!(!owned.is_within_distance(&probe_far, f64::NAN)?);
 
-        // Curved distance / nearest_points / is_within_distance must succeed uniformly
-        // across all opaque PreparedGeometry specializations and match Geometry::distance.
+        // Upstream GEOS 3.15.1 parity: PreparedPolygonDistance & PreparedLineStringDistance
+        // clamp negative max_distance to 0.0 in IndexedFacetDistance and short-circuit containment,
+        // whereas DistanceOp-backed variants (Point, Basic) return false for negative/NaN thresholds.
+        let expected_neg_inside = matches!(idx, 1 | 2);
+        assert_eq!(
+            borrowed.is_within_distance(&probe_inside, -1.0)?,
+            expected_neg_inside
+        );
+        assert_eq!(
+            owned.is_within_distance(&probe_inside, -1.0)?,
+            expected_neg_inside
+        );
+
+        // Curved distance / nearest_points / is_within_distance fall back to DistanceOp
+        // uniformly across all opaque PreparedGeometry specializations (matching C-API).
         let expected_d = base.distance(&far_arc);
         assert!((borrowed.distance(&far_arc)? - expected_d).abs() < 1e-12);
         assert!((owned.distance(&far_arc)? - expected_d).abs() < 1e-12);
@@ -527,16 +549,70 @@ fn prepared_distance_within_thresholds_and_curved_parity_across_all_variants() -
         assert!(!borrowed.is_within_distance(&far_arc, expected_d - 1e-3)?);
         assert!(!borrowed.is_within_distance(&far_arc, -1.0)?);
         assert!(!borrowed.is_within_distance(&far_arc, f64::NAN)?);
+        assert!(borrowed.is_within_distance(&far_arc, f64::INFINITY)?);
         assert!(owned.is_within_distance(&far_arc, expected_d + 1e-6)?);
         assert!(borrowed.nearest_points(&far_arc)?.is_some());
         assert!(owned.nearest_points(&far_arc)?.is_some());
 
-        // Curved intersects/disjoint must reject consistently across all variants
-        assert!(borrowed.intersects(&far_arc).is_err());
+        // Empty + curved combinations on PreparedGeometry / OwnedPreparedGeometry
+        for empty in [&empty_arc, &empty_pt] {
+            assert!(borrowed.distance(empty)?.is_infinite());
+            assert!(owned.distance(empty)?.is_infinite());
+            assert!(borrowed.nearest_points(empty)?.is_none());
+            assert!(owned.nearest_points(empty)?.is_none());
+            assert!(!borrowed.is_within_distance(empty, f64::INFINITY)?);
+            assert!(!owned.is_within_distance(empty, f64::INFINITY)?);
+        }
+
+        // Curved predicates matching upstream GEOS 3.15.1:
+        // - Overlapping envelopes: intersects/disjoint/touches/relate error; within errors when
+        //   the curved geometry's envelope covers the base geometry's envelope.
+        assert!(borrowed.intersects(&inside_arc).is_err());
+        assert!(borrowed.disjoint(&inside_arc).is_err());
+        assert!(borrowed.touches(&inside_arc).is_err());
+        assert!(borrowed.within(&enclosing_arc).is_err());
+        assert!(borrowed.relate(&inside_arc).is_err());
+        assert!(owned.intersects(&inside_arc).is_err());
+        assert!(owned.disjoint(&inside_arc).is_err());
+        if idx == 0 {
+            assert!(borrowed.within(&inside_arc).is_err());
+        } else {
+            assert!(!borrowed.within(&inside_arc)?);
+        }
+
+        // - Disjoint envelopes:
+        //   * disjoint & relate always error (RelateNG does not require envelope interaction).
+        //   * contains / covers / contains_properly short-circuit false on disjoint envelopes.
+        //   * PreparedPoint/LineString/Polygon::intersects reject curved upfront; BasicPreparedGeometry
+        //     delegates to RelateNG::intersects which short-circuits false on disjoint envelopes.
         assert!(borrowed.disjoint(&far_arc).is_err());
-        assert!(owned.intersects(&far_arc).is_err());
         assert!(owned.disjoint(&far_arc).is_err());
+        assert!(borrowed.relate(&far_arc).is_err());
+        assert!(!borrowed.contains(&far_arc)?);
+        assert!(!borrowed.covers(&far_arc)?);
+        assert!(!borrowed.contains_properly(&far_arc)?);
+        assert!(!borrowed.touches(&far_arc)?);
+        assert!(!borrowed.within(&far_arc)?);
+        if is_basic_gc {
+            assert!(!borrowed.intersects(&far_arc)?);
+            assert!(!owned.intersects(&far_arc)?);
+        } else {
+            assert!(borrowed.intersects(&far_arc).is_err());
+            assert!(owned.intersects(&far_arc).is_err());
+        }
     }
+
+    // Covered curved geometry on PreparedPolygon rejects contains/covers/contains_properly
+    let prep_poly = poly.prepare()?;
+    assert!(prep_poly.contains(&inside_arc).is_err());
+    assert!(prep_poly.covers(&inside_arc).is_err());
+    assert!(prep_poly.contains_properly(&inside_arc).is_err());
+
+    // Empty prepared geometry vs curved geometry
+    let prep_empty = empty_pt.prepare()?;
+    assert!(prep_empty.distance(&far_arc)?.is_infinite());
+    assert!(prep_empty.nearest_points(&far_arc)?.is_none());
+    assert!(!prep_empty.is_within_distance(&far_arc, f64::INFINITY)?);
     Ok(())
 }
 
@@ -546,14 +622,8 @@ fn precision_grid_size_validation_and_unbuilt_strtree_nearest() -> GeosResult<()
     let b = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
     let mp = parse("MULTIPOLYGON (((0 0, 2 0, 2 2, 0 2, 0 0)), ((2 0, 4 0, 4 2, 2 2, 2 0)))");
 
-    for bad_grid in [
-        -0.1,
-        -10.0,
-        1e-320,
-        f64::NAN,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    ] {
+    // Non-finite and subnormal-overflowing grid sizes must return Err
+    for bad_grid in [1e-320, -1e-320, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert!(a.intersection_prec(&b, bad_grid).is_err());
         assert!(a.union_prec(&b, bad_grid).is_err());
         assert!(a.difference_prec(&b, bad_grid).is_err());
@@ -562,6 +632,22 @@ fn precision_grid_size_validation_and_unbuilt_strtree_nearest() -> GeosResult<()
         assert!(a
             .set_precision(bad_grid, PrecisionOptions::default())
             .is_err());
+    }
+
+    // Upstream GEOS 3.15.1 parity: GEOSGeom_setPrecision_r uses 1.0 / abs(gridSize)
+    let frac_pt = Geometry::point(1.26, 2.74);
+    let neg_prec = frac_pt.set_precision(-0.5, PrecisionOptions::default())?;
+    let pos_prec = frac_pt.set_precision(0.5, PrecisionOptions::default())?;
+    assert!(neg_prec.equals_identical(&pos_prec));
+    assert_eq!(neg_prec.coordinate(), Some(CoordinateXY::new(1.5, 2.5)));
+
+    // Upstream GEOS 3.15.1 parity: *_prec passes 1.0 / gridSize to PrecisionModel(scale)
+    assert!((a.intersection_prec(&b, -1.0)?.area() - 25.0).abs() < 1e-10);
+    assert!((mp.unary_union_prec(-1.0)?.area() - 8.0).abs() < 1e-10);
+
+    // PrecisionModel::from_grid_size safely falls back to Floating for degenerate inputs
+    for degenerate in [0.0, -0.0, -1.0, 1e-320, f64::NAN, f64::INFINITY] {
+        assert!(PrecisionModel::from_grid_size(degenerate).is_floating());
     }
 
     // Both +0.0 and -0.0 select floating precision cleanly
@@ -574,41 +660,56 @@ fn precision_grid_size_validation_and_unbuilt_strtree_nearest() -> GeosResult<()
             .is_floating());
     }
 
-    // Unbuilt StrTree: nearest_built / nearest_generic_built fall back to scanning active items
+    // Unbuilt StrTree edge cases: empty tree, empty query, zero-distance early exit, and NaN callback
+    let empty_tree = StrTree::<Geometry>::new();
+    let probe = Geometry::point(9.0, 0.0);
+    let empty_pt = parse("POINT EMPTY");
+    assert!(empty_tree.nearest_built(&probe).is_none());
+
     let p0 = Geometry::point(0.0, 0.0);
     let p1 = Geometry::point(10.0, 0.0);
-    let probe = Geometry::point(9.0, 0.0);
+    let p_exact = Geometry::point(9.0, 0.0);
 
     let mut gtree = StrTree::<Geometry>::new();
     gtree.insert_geometry(p0.clone())?;
     gtree.insert_geometry(p1.clone())?;
+    assert!(gtree.nearest_built(&empty_pt).is_none());
     assert_eq!(
         gtree.nearest_built(&probe).and_then(Geometry::coordinate),
         Some(CoordinateXY::new(10.0, 0.0))
     );
+    gtree.insert_geometry(p_exact)?;
+    assert_eq!(
+        gtree.nearest_built(&probe).and_then(Geometry::coordinate),
+        Some(CoordinateXY::new(9.0, 0.0))
+    );
 
-    let mut itree = StrTree::<usize>::new();
-    itree.insert(&p0, 0)?;
-    itree.insert(&p1, 1)?;
-    let geoms = [&p0, &p1];
-    let nearest_id = itree
-        .nearest_generic_built(&probe, &usize::MAX, |&lhs, &rhs| {
-            let gl = if lhs == usize::MAX {
-                &probe
-            } else {
-                geoms[lhs]
-            };
-            let gr = if rhs == usize::MAX {
-                &probe
-            } else {
-                geoms[rhs]
-            };
-            gl.distance(gr)
-        })
-        .copied();
-    assert_eq!(nearest_id, Some(1));
+    // NaN distance callback must not poison nearest-neighbor search (both unbuilt and built)
+    let mut nan_tree = StrTree::<usize>::new();
+    nan_tree.insert(&p0, 0)?;
+    nan_tree.insert(&p1, 1)?;
+    let nan_dist = |&lhs: &usize, &_rhs: &usize| -> f64 {
+        if lhs == 0 {
+            f64::NAN
+        } else {
+            1.0
+        }
+    };
+    assert_eq!(
+        nan_tree
+            .nearest_generic_built(&probe, &usize::MAX, nan_dist)
+            .copied(),
+        Some(1)
+    );
+    nan_tree.build();
+    assert_eq!(
+        nan_tree
+            .nearest_generic_built(&probe, &usize::MAX, nan_dist)
+            .copied(),
+        Some(1)
+    );
 
-    // Zero-copy polygonize_all over concrete LineString references
+    // Zero-copy polygonize_all over concrete LineString references, collections, and non-zero SRID
     let concrete_edges: Vec<LineString> = [
         "LINESTRING (0 0, 4 0)",
         "LINESTRING (4 0, 4 4)",
@@ -619,5 +720,11 @@ fn precision_grid_size_validation_and_unbuilt_strtree_nearest() -> GeosResult<()
     .map(|w| parse(w).try_into().unwrap())
     .collect();
     assert!((Geometry::polygonize_all(&concrete_edges)?.area() - 16.0).abs() < 1e-10);
+
+    let mut mls = parse("MULTILINESTRING ((0 0, 4 0), (4 0, 4 4), (4 4, 0 4), (0 4, 0 0))");
+    mls.set_srid(4326);
+    let poly_from_mls = Geometry::polygonize_all([&mls])?;
+    assert_eq!(poly_from_mls.srid(), 4326);
+    assert!((poly_from_mls.area() - 16.0).abs() < 1e-10);
     Ok(())
 }

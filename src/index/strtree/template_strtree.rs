@@ -691,11 +691,14 @@ impl TemplateSTRtreeDistance {
                     continue;
                 }
                 if let Some(candidate) = node.item() {
-                    if best_item.is_some() && B::distance(node.bounds(), env) >= best_dist {
+                    if best_item.is_some()
+                        && !best_dist.is_nan()
+                        && B::distance(node.bounds(), env) >= best_dist
+                    {
                         continue;
                     }
                     let d = item_dist.distance(candidate, item);
-                    if best_item.is_none() || d < best_dist {
+                    if best_item.is_none() || d < best_dist || (best_dist.is_nan() && !d.is_nan()) {
                         best_dist = d;
                         best_item = Some(candidate);
                         if best_dist <= 0.0 {
@@ -723,7 +726,7 @@ impl TemplateSTRtreeDistance {
         });
 
         while let Some(entry) = pri_q.pop() {
-            if best_idx.is_some() && entry.distance >= best_dist {
+            if best_idx.is_some() && !best_dist.is_nan() && entry.distance >= best_dist {
                 break;
             }
             let Some(range) = tree.nodes[entry.node_idx].children_range() else {
@@ -735,11 +738,14 @@ impl TemplateSTRtreeDistance {
                     continue;
                 }
                 if let Some(child_item) = child.item() {
-                    if best_idx.is_some() && B::distance(child.bounds(), env) >= best_dist {
+                    if best_idx.is_some()
+                        && !best_dist.is_nan()
+                        && B::distance(child.bounds(), env) >= best_dist
+                    {
                         continue;
                     }
                     let d = item_dist.distance(child_item, item);
-                    if best_idx.is_none() || d < best_dist {
+                    if best_idx.is_none() || d < best_dist || (best_dist.is_nan() && !d.is_nan()) {
                         best_dist = d;
                         best_idx = Some(child_idx);
                         if best_dist <= 0.0 {
@@ -748,7 +754,7 @@ impl TemplateSTRtreeDistance {
                     }
                 } else {
                     let bound_dist = B::distance(child.bounds(), env);
-                    if best_idx.is_none() || bound_dist < best_dist {
+                    if best_idx.is_none() || best_dist.is_nan() || bound_dist < best_dist {
                         pri_q.push(SingleNnEntry {
                             distance: bound_dist,
                             node_idx: child_idx,
@@ -824,7 +830,7 @@ impl TemplateSTRtreeDistance {
         B: BoundsTraits,
         D: TryItemDistance<T> + ?Sized,
     {
-        if tree1.is_empty() || tree2.is_empty() {
+        if tree1.is_empty() || tree2.is_empty() || max_distance.is_nan() {
             return Ok(false);
         }
         let (Some(root1), Some(root2)) = (tree1.root, tree2.root) else {

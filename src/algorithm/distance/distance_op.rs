@@ -324,7 +324,7 @@ impl<'a> DistanceOp<'a> {
         g1: GeometryRef<'_>,
         distance: f64,
     ) -> bool {
-        if g0.is_empty() || g1.is_empty() {
+        if g0.is_empty() || g1.is_empty() || distance.is_nan() {
             return false;
         }
         let env_dist = g0.envelope_internal().distance(g1.envelope_internal());
