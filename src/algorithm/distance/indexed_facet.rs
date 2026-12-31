@@ -372,4 +372,40 @@ mod tests {
             }
         });
     }
+
+    #[test]
+    fn distance_indexed_uses_borrowed_tree_fast_path_and_matches_owned_fallback() {
+        let poly_a = Geometry::rectangle(0.0, 0.0, 4.0, 4.0);
+        let poly_b = Geometry::rectangle(7.0, 0.0, 11.0, 4.0);
+
+        // Standard polygonal inputs must qualify for the zero-copy borrowed-tree fast path
+        assert!(
+            FacetSequenceTreeBuilder::try_build_borrowed(poly_a.as_ref())
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            FacetSequenceTreeBuilder::try_build_borrowed(poly_b.as_ref())
+                .unwrap()
+                .is_some()
+        );
+
+        let via_geom = poly_a.distance_indexed(&poly_b).unwrap();
+        let via_owned = IndexedFacetDistance::new(&poly_a)
+            .unwrap()
+            .distance(&poly_b)
+            .unwrap();
+        assert!((via_geom - 3.0).abs() < 1e-12);
+        assert!((via_geom - via_owned).abs() < 1e-12);
+
+        // GeometryCollection fallback still matches IndexedFacetDistance::distance_between
+        let gf = GeometryFactory::new();
+        let gc: Geometry = gf
+            .create_geometry_collection(vec![poly_a.clone(), Geometry::point(5.0, 2.0)])
+            .into();
+        let gc_dist = gc.distance_indexed(&poly_b).unwrap();
+        let gc_expected = IndexedFacetDistance::distance_between(&gc, &poly_b).unwrap();
+        assert!((gc_dist - 2.0).abs() < 1e-12);
+        assert!((gc_dist - gc_expected).abs() < 1e-12);
+    }
 }
