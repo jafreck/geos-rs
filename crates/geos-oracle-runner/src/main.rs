@@ -6,10 +6,9 @@ mod capi_ops;
 mod dispatch;
 mod format;
 mod helpers;
+mod json;
 mod protocol;
 mod xmltester_ops;
-
-use geos_rs::_internal_json as json;
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Write};

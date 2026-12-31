@@ -254,13 +254,6 @@ impl Surface {
         self.as_ref().geometry_type_id()
     }
 
-    /// Returns the [`GeometrySortIndex`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        self.as_ref().sort_index()
-    }
-
     /// Returns the cached bounding [`Envelope`].
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -385,7 +378,6 @@ impl Surface {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
@@ -542,7 +534,6 @@ impl<'a> SurfaceRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
@@ -677,7 +668,6 @@ impl<'a> SurfaceRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::Polygon(g) => g.apply_sequence_ro(filter),

@@ -74,12 +74,6 @@ pub(crate) mod valid;
 
 pub use api::capi;
 
-#[doc(hidden)]
-#[cfg(feature = "__internal_json")]
-pub mod _internal_json {
-    pub use crate::io::json::*;
-}
-
 /// Coordinate types, sequences, envelopes, precision models, and DE-9IM topology primitives.
 pub mod coord {
     pub use crate::core::{
@@ -100,9 +94,7 @@ pub mod context {
 
 /// Prepared geometries for fast repeated spatial predicates and distance queries.
 pub mod prep {
-    pub use crate::api::predicates::{
-        OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryOps,
-    };
+    pub use crate::api::predicates::{OwnedPreparedGeometry, PreparedGeometry};
 }
 
 /// Polygonal coverage validation, union, simplification, and cleaning configuration types.
@@ -145,10 +137,11 @@ pub use crate::coverage::{
 };
 pub use crate::error::{GeosError, GeosResult};
 pub use crate::geom::{
-    AsGeometryRef, CircularString, CompoundCurve, Curve, CurvePolygon, CurveRef, Geometry,
-    GeometryCollection, GeometryFactory, GeometryIter, GeometryMut, GeometryRef, GeometryTypeId,
-    LineString, LinearRing, MultiCurve, MultiLineString, MultiPoint, MultiPolygon, MultiSurface,
-    Point, Polygon, SimpleCurve, SimpleCurveRef, Surface, SurfaceRef,
+    AsGeometryRef, CircularString, CompoundCurve, Curve, CurveMut, CurvePolygon, CurveRef,
+    Geometry, GeometryCollection, GeometryFactory, GeometryIter, GeometryMut, GeometryRef,
+    GeometryTypeId, LineString, LinearRing, MultiCurve, MultiLineString, MultiPoint, MultiPolygon,
+    MultiSurface, Point, Polygon, SimpleCurve, SimpleCurveMut, SimpleCurveRef, Surface, SurfaceMut,
+    SurfaceRef,
 };
 pub use crate::index::{StrTree, StrTreeIter};
 pub use crate::io::{
@@ -156,7 +149,7 @@ pub use crate::io::{
     GeoJsonWriter, WkbFlavor, WkbReader, WkbStreamReader, WkbWriter, WktReader, WktStreamReader,
     WktWriter,
 };
-pub use crate::prep::{OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryOps};
+pub use crate::prep::{OwnedPreparedGeometry, PreparedGeometry};
 
 pub use crate::api::distance::HausdorffDistanceResult;
 pub use crate::api::overlay::{Matrix, PolygonizeFullResult, PrecisionOptions};
@@ -1019,8 +1012,8 @@ mod tests {
     }
 
     #[test]
-    fn geos_context_methods_capi_polygonize_all_is_ccw_and_public_exports() {
-        // Verify newly exported iterator & topology types are reachable from public modules
+    fn curated_public_exports_polygonize_all_is_ccw_and_capi() {
+        // Verify newly exported iterator, mut-view & topology types are reachable from public modules
         let im = Geometry::rectangle(0.0, 0.0, 10.0, 10.0)
             .relate(&Geometry::rectangle(5.0, 5.0, 15.0, 15.0))
             .unwrap();
@@ -1059,246 +1052,28 @@ mod tests {
         let edge_refs: Vec<&Geometry> = edges.iter().collect();
         assert!((Geometry::polygonize_all(&edge_refs).unwrap().area() - 100.0).abs() < 1e-10);
 
-        // GeosContext inherent methods with curve auto-linearization
+        // Geometry::hausdorff_distance_densify_with_points
+        let l1 = wkt("LINESTRING (0 0, 10 0)");
+        let l2 = wkt("LINESTRING (0 2, 10 2)");
+        let hd = l1.hausdorff_distance_densify_with_points(&l2, 0.5).unwrap();
+        assert!((hd.distance - 2.0).abs() < 1e-12);
+
+        // GeosContext curve linearization + C-API *_with_context surface
         let ctx = GeosContext::new()
             .with_curve_to_line_params(CurveToLineParams::from_step_size_degrees(15.0).unwrap());
-
         let arc = wkt_srid("CIRCULARSTRING (0 0, 2 2, 4 0)", 4326);
         let chord = wkt_srid("LINESTRING (0 0, 4 0)", 4326);
-        let disk = wkt_srid(
-            "CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0))",
-            4326,
-        );
+        let linear_arc = ctx.convert_to_line_if_needed(&arc).unwrap();
+        assert!(linear_arc.intersects(&chord).unwrap());
+        assert!(capi::intersects_with_context(&ctx, &arc, &chord).unwrap());
+
+        // Verify opaque PreparedGeometry & OwnedPreparedGeometry interop
         let rect = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
         let rect2 = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
-        let pt: Point = Geometry::point(2.0, 0.5).try_into().unwrap();
-
-        // Predicates & DE-9IM on curved inputs + concrete &Point via AsGeometryRef
-        assert!(ctx.intersects(&arc, &chord).unwrap());
-        assert!(!ctx.disjoint(&arc, &chord).unwrap());
-        assert!(ctx.touches(&arc, &chord).unwrap());
-        assert!(ctx.contains(&disk, &pt).unwrap());
-        assert!(ctx.covers(&disk, &pt).unwrap());
-        assert!(ctx.within(&pt, &disk).unwrap());
-        assert!(ctx.covered_by(&pt, &disk).unwrap());
-        assert!(ctx.equals_topo(&arc, &arc).unwrap());
-        assert!(ctx.overlaps(&rect, &rect2).unwrap());
-        assert!(!ctx.crosses(&rect, &rect2).unwrap());
-        assert!(ctx.relate(&disk, &pt).unwrap().is_contains());
-        assert!(ctx.relate_pattern(&disk, &pt, "0********").unwrap());
-        assert!(ctx
-            .relate_with_rule(&arc, &chord, BoundaryNodeRule::Mod2)
-            .unwrap()
-            .is_intersects());
-
-        // PreparedGeometry predicates via GeosContext with curved query geometry
-        let pg = rect.prepare().unwrap();
-        assert!(ctx.prepared_intersects(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_disjoint(&pg, &arc).unwrap());
-        assert!(ctx.prepared_contains(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_contains_properly(&pg, &arc).unwrap());
-        assert!(ctx.prepared_covers(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_covered_by(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_crosses(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_overlaps(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_touches(&pg, &arc).unwrap());
-        assert!(!ctx.prepared_within(&pg, &arc).unwrap());
-        assert!(ctx.prepared_relate(&pg, &arc).unwrap().is_contains());
-        assert!(ctx.prepared_relate_pattern(&pg, &arc, "1********").unwrap());
-
-        // Buffer & offset curve
-        assert!(ctx.buffer(&arc, 0.5, 4).unwrap().area() > 0.0);
-        assert!(
-            ctx.buffer_with_style(&arc, 0.5, 4, EndCapStyle::Flat, JoinStyle::Bevel, 5.0)
-                .unwrap()
-                .area()
-                > 0.0
-        );
-        assert!(
-            ctx.buffer_with_params(
-                &arc,
-                0.5,
-                BufferParameters::new().with_end_cap_style(EndCapStyle::Square),
-            )
-            .unwrap()
-            .area()
-                > 0.0
-        );
-        assert!(
-            ctx.offset_curve(&arc, 0.5, 4, JoinStyle::Round, 5.0)
-                .unwrap()
-                .length()
-                > 0.0
-        );
-
-        // Core overlay & grid operations
-        let inter = ctx.intersection(&disk, &rect).unwrap();
-        assert_eq!(inter.srid(), 4326);
-        assert!(inter.area() > 5.0);
-        assert!(ctx.union(&disk, &rect).unwrap().area() > 100.0);
-        assert!(ctx.difference(&disk, &rect).unwrap().area() > 5.0);
-        assert!((ctx.sym_difference(&disk, &rect).unwrap().area() - 100.0).abs() < 0.5);
-        assert!(ctx.unary_union(&disk).unwrap().area() > 10.0);
-        assert!(ctx.disjoint_subset_union(&disk).unwrap().area() > 10.0);
-        assert!(ctx.clip_by_rect(&disk, 0.0, 0.0, 4.0, 4.0).unwrap().area() > 5.0);
-        assert!(
-            ctx.subdivide_by_grid(&disk, 0.0, -2.0, 4.0, 2.0, 2, 2, false)
-                .unwrap()
-                .area()
-                > 10.0
-        );
-        let fracs = ctx
-            .grid_intersection_fractions(&disk, 0.0, -2.0, 4.0, 2.0, 2, 2)
-            .unwrap();
-        assert_eq!(fracs.num_rows(), 2);
-        assert!(ctx.shared_paths(&chord, &chord).unwrap().num_geometries() == 2);
-
-        // Distance, Hausdorff, Fréchet, linear referencing
-        assert!(ctx.distance(&arc, &pt).unwrap() > 0.0);
-        assert!(ctx.distance_within(&arc, &pt, 5.0).unwrap());
-        assert!(ctx.distance_indexed(&arc, &pt).unwrap() > 0.0);
-        assert!(ctx.nearest_points(&arc, &pt).unwrap().is_some());
-        assert!(ctx.hausdorff_distance(&arc, &chord).unwrap() > 1.5);
-        assert!(ctx.hausdorff_distance_densify(&arc, &chord, 0.5).unwrap() > 1.5);
-        assert!(
-            ctx.hausdorff_distance_with_points(&arc, &chord)
-                .unwrap()
-                .distance
-                > 1.5
-        );
-        assert!(
-            ctx.hausdorff_distance_densify_with_points(&arc, &chord, 0.5)
-                .unwrap()
-                .distance
-                > 1.5
-        );
-        assert!(ctx.frechet_distance(&arc, &chord).unwrap() > 1.5);
-        assert!(ctx.frechet_distance_densify(&arc, &chord, 0.5).unwrap() > 1.5);
-        assert!(ctx.project(&arc, &pt).unwrap() > 0.0);
-        let pn = ctx.project_normalized(&arc, &pt).unwrap();
-        assert!((0.0..=1.0).contains(&pn));
-        let ip: Point = ctx.interpolate(&arc, 1.0).unwrap();
-        assert_eq!(ip.srid(), 4326);
-        let ipn: Point = ctx.interpolate_normalized(&arc, 0.5).unwrap();
-        assert_eq!(ipn.srid(), 4326);
-        assert!(ctx.line_substring(&arc, 0.25, 0.75).unwrap().length() > 0.0);
-
-        // Boundary, centroid, interior point
-        let bnd = ctx.boundary(&disk).unwrap();
-        assert_eq!(bnd.srid(), 4326);
-        assert!(!bnd.is_empty());
-        assert!(!ctx
-            .boundary_with_rule(&arc, BoundaryNodeRule::EndPoint)
-            .unwrap()
-            .is_empty());
-        assert_eq!(ctx.centroid(&disk).unwrap().srid(), 4326);
-        assert_eq!(ctx.point_on_surface(&disk).unwrap().srid(), 4326);
-
-        // Validity, simplicity, make_valid, simplify, hulls, enclosing shapes
-        assert!(ctx.is_valid(&disk).unwrap());
-        assert_eq!(ctx.is_valid_reason(&disk).unwrap(), "Valid Geometry");
-        assert!(ctx.validity(&disk).unwrap().is_valid());
-        assert!(ctx
-            .validity_with_options(&disk, IsValidOptions::default())
-            .unwrap()
-            .is_valid());
-        assert!(ctx.is_simple(&arc).unwrap());
-        assert!(ctx.simplicity(&arc, false).unwrap().is_simple());
-        assert!(ctx.make_valid(&disk).unwrap().is_valid().unwrap());
-        assert!(ctx
-            .make_valid_with_params(
-                &disk,
-                MakeValidParams::new().with_method(MakeValidMethod::Structure)
-            )
-            .unwrap()
-            .is_valid()
-            .unwrap());
-        assert!(!ctx.simplify(&arc, 0.1).unwrap().is_empty());
-        assert!(!ctx
-            .topology_preserve_simplify(&arc, 0.1)
-            .unwrap()
-            .is_empty());
-        assert!(ctx.polygon_hull_simplify(&disk, true, 0.5).unwrap().area() > 0.0);
-        assert!(
-            ctx.polygon_hull_simplify_mode(&disk, true, PolygonHullParameterMode::AreaRatio, 0.2)
-                .unwrap()
-                .area()
-                > 0.0
-        );
-        assert!(ctx.convex_hull(&arc).unwrap().area() > 0.0);
-        assert!(ctx.concave_hull(&arc, 0.5, false).unwrap().area() > 0.0);
-        assert!(
-            ctx.concave_hull_by_length(&arc, 10.0, false)
-                .unwrap()
-                .area()
-                > 0.0
-        );
-        assert!(
-            ctx.concave_hull_of_polygons(&disk, ConcaveHullOfPolygonsOptions::new(0.5))
-                .unwrap()
-                .area()
-                > 0.0
-        );
-        assert!(ctx.minimum_rotated_rectangle(&disk).unwrap().area() > 12.0);
-        assert!(ctx.minimum_bounding_circle(&disk).unwrap().radius > 1.9);
-        let mw: LineString = ctx.minimum_width(&disk).unwrap();
-        assert_eq!(mw.srid(), 4326);
-        assert!(mw.length() > 3.5);
-        let mic: LineString = ctx.maximum_inscribed_circle(&disk, 0.1).unwrap();
-        assert_eq!(mic.srid(), 4326);
-        assert!(mic.length() > 1.8);
-        // Verify None infers cleanly without turbofish on largest_empty_circle
-        let pts = wkt("MULTIPOINT ((0 0), (10 0), (10 10), (0 10), (5 5))");
-        let lec_none: LineString = ctx.largest_empty_circle(&pts, None, 0.1).unwrap();
-        assert!(lec_none.length() > 2.0);
-        let lec_bnd: LineString = ctx.largest_empty_circle(&pts, Some(&rect), 0.1).unwrap();
-        assert!(lec_bnd.length() > 2.0);
-        assert!(ctx.minimum_clearance(&disk).unwrap() > 0.0);
-        let mc: LineString = ctx.minimum_clearance_line(&disk).unwrap();
-        assert_eq!(mc.srid(), 4326);
-        assert!(!mc.is_empty());
-
-        // Triangulation, coverages & clustering via GeosContext
-        assert!(
-            ctx.constrained_delaunay_triangulation(&disk)
-                .unwrap()
-                .num_geometries()
-                > 0
-        );
-        let cov = wkt(
-            "GEOMETRYCOLLECTION (POLYGON ((0 0, 5 0, 5 5, 0 5, 0 0)), POLYGON ((5 0, 10 0, 10 5, 5 5, 5 0)))",
-        );
-        assert!(ctx.coverage_is_valid(&cov, 0.0).unwrap().valid);
-        assert!((ctx.coverage_union(&cov).unwrap().area() - 50.0).abs() < 1e-10);
-        assert_eq!(
-            ctx.coverage_simplify_vw(&cov, 0.1, false)
-                .unwrap()
-                .num_geometries(),
-            2
-        );
-        assert_eq!(ctx.coverage_clean(&cov).unwrap().num_geometries(), 2);
-        assert_eq!(
-            ctx.coverage_clean_with_params(&cov, CoverageCleanParams::new())
-                .unwrap()
-                .num_geometries(),
-            2
-        );
-        let cluster_pts = wkt("MULTIPOINT ((0 0), (0.5 0), (10 10), (10.5 10))");
-        let db = ctx.cluster_dbscan(&cluster_pts, 1.0, 2).unwrap();
-        let _: cluster::ClustersIter<'_> = (&db).into_iter();
-        assert_eq!(db.num_clusters(), 2);
-        assert_eq!(
-            ctx.cluster_geometry_distance(&cluster_pts, 1.0)
-                .unwrap()
-                .num_clusters(),
-            2
-        );
-        assert_eq!(
-            ctx.cluster_geometry_intersects(&cov)
-                .unwrap()
-                .num_clusters(),
-            1
-        );
+        let pg: PreparedGeometry<'_> = rect.prepare().unwrap();
+        assert!(pg.intersects(&rect2).unwrap());
+        let owned_pg: OwnedPreparedGeometry = pg.to_owned_prepared();
+        assert!(owned_pg.as_prepared().intersects(&rect2).unwrap());
 
         // Verify geos_rs::capi 1:1 C-API surface & constants
         assert_eq!(capi::GEOSBUF_CAP_FLAT, 2);

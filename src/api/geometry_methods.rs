@@ -16,8 +16,9 @@ use crate::api::buffer::{
 };
 use crate::api::distance::{
     frechet_distance, frechet_distance_densify, hausdorff_distance, hausdorff_distance_densify,
-    hausdorff_distance_with_points, interpolate_normalized_point, interpolate_point,
-    line_substring, project_normalized_ref, project_ref, HausdorffDistanceResult,
+    hausdorff_distance_densify_with_points, hausdorff_distance_with_points,
+    interpolate_normalized_point, interpolate_point, line_substring, project_normalized_ref,
+    project_ref, HausdorffDistanceResult,
 };
 use crate::api::geom_ops::{
     create_circular_string, create_collection, create_compound_curve, create_curve_polygon,
@@ -753,6 +754,17 @@ impl Geometry {
     ) -> GeosResult<HausdorffDistanceResult> {
         let other = other.as_geometry_cow();
         hausdorff_distance_with_points(self, &other)
+    }
+
+    /// Computes the densified discrete Hausdorff distance and witness points between `self` and `other`.
+    #[inline]
+    pub fn hausdorff_distance_densify_with_points(
+        &self,
+        other: &(impl AsGeometryRef + ?Sized),
+        densify_frac: f64,
+    ) -> GeosResult<HausdorffDistanceResult> {
+        let other = other.as_geometry_cow();
+        hausdorff_distance_densify_with_points(self, &other, densify_frac)
     }
 
     /// Computes the discrete Fréchet distance between `self` and `other`.

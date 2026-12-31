@@ -10,13 +10,14 @@ pub use classic::{
     EdgeEndBuilder, EdgeEndBundle, EdgeEndBundleStar, RelateComputer, RelateNodeFactory,
     RelateNodeGraph, RelateNodeMap, RelateOp,
 };
+pub(crate) use prep::PreparedGeometryOps;
 pub use prep::{
     AbstractPreparedPolygonContains, BasicPreparedGeometry, OwnedPreparedGeometry,
-    PolygonPointLocator, PreparedGeometry, PreparedGeometryFactory, PreparedGeometryOps,
-    PreparedLineString, PreparedLineStringDistance, PreparedLineStringIntersects,
-    PreparedLineStringNearestPoints, PreparedPoint, PreparedPolygon, PreparedPolygonContains,
-    PreparedPolygonContainsProperly, PreparedPolygonCovers, PreparedPolygonDistance,
-    PreparedPolygonIntersects, PreparedPolygonPredicate,
+    PolygonPointLocator, PreparedGeometry, PreparedGeometryFactory, PreparedLineString,
+    PreparedLineStringDistance, PreparedLineStringIntersects, PreparedLineStringNearestPoints,
+    PreparedPoint, PreparedPolygon, PreparedPolygonContains, PreparedPolygonContainsProperly,
+    PreparedPolygonCovers, PreparedPolygonDistance, PreparedPolygonIntersects,
+    PreparedPolygonPredicate,
 };
 pub use relateng::edge::RelateEdge;
 pub use relateng::engine::{PreparedRelateNG, RelateNG};

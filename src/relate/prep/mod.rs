@@ -74,7 +74,7 @@ impl<T: Clone> Clone for CacheSlot<'_, T> {
 ///
 /// All query methods accept `&self` and are safe to invoke concurrently across threads
 /// without external synchronization.
-pub trait PreparedGeometryOps {
+pub(crate) trait PreparedGeometryOps {
     /// Returns the original base geometry that has been prepared (`getGeometry`).
     fn geometry(&self) -> GeometryRef<'_>;
 
@@ -227,31 +227,30 @@ pub trait PreparedGeometryOps {
 // PreparedGeometry dispatch enum
 // ============================================================================
 
-/// Concrete prepared geometry selected based on the input geometry's type
-/// (`geos::geom::prep::PreparedGeometry`).
-///
-/// Using an enum instead of heap-allocated trait objects eliminates dynamic dispatch
-/// overhead in tight batch loops while keeping the full [`PreparedGeometryOps`] interface
-/// available both as inherent methods and via trait bounds.
 #[derive(Debug, Clone)]
-pub enum PreparedGeometry<'a> {
-    /// Prepared `Point` or `MultiPoint`.
+enum PreparedGeometryInner<'a> {
     Point(PreparedPoint<'a>),
-    /// Prepared `LinearRing`, `LineString`, or `MultiLineString`.
     LineString(PreparedLineString<'a>),
-    /// Prepared `Polygon` or `MultiPolygon`.
     Polygon(PreparedPolygon<'a>),
-    /// Fallback prepared implementation (e.g., `GeometryCollection`).
     Basic(BasicPreparedGeometry<'a>),
 }
 
+/// Borrowed prepared geometry for fast repeated spatial predicates and distance queries
+/// (`geos::geom::prep::PreparedGeometry`).
+///
+/// Selects the specialized GEOS prepared implementation (`Point`, `LineString`, `Polygon`,
+/// or `Basic` fallback) internally without dynamic dispatch overhead. For an owned,
+/// `'static + Send + Sync` variant, see [`OwnedPreparedGeometry`].
+#[derive(Debug, Clone)]
+pub struct PreparedGeometry<'a>(PreparedGeometryInner<'a>);
+
 macro_rules! dispatch_prep {
     ($self:expr, $method:ident $(, $arg:expr)*) => {
-        match $self {
-            Self::Point(p) => p.$method($($arg),*),
-            Self::LineString(l) => l.$method($($arg),*),
-            Self::Polygon(p) => p.$method($($arg),*),
-            Self::Basic(b) => b.$method($($arg),*),
+        match &$self.0 {
+            PreparedGeometryInner::Point(p) => p.$method($($arg),*),
+            PreparedGeometryInner::LineString(l) => l.$method($($arg),*),
+            PreparedGeometryInner::Polygon(p) => p.$method($($arg),*),
+            PreparedGeometryInner::Basic(b) => b.$method($($arg),*),
         }
     };
 }
@@ -272,11 +271,11 @@ impl<'a> PreparedGeometry<'a> {
     /// Returns the original base geometry that has been prepared.
     #[inline]
     pub const fn geometry(&self) -> GeometryRef<'a> {
-        match self {
-            Self::Point(p) => p.geometry(),
-            Self::LineString(l) => l.geometry(),
-            Self::Polygon(p) => p.geometry(),
-            Self::Basic(b) => b.geometry(),
+        match &self.0 {
+            PreparedGeometryInner::Point(p) => p.geometry(),
+            PreparedGeometryInner::LineString(l) => l.geometry(),
+            PreparedGeometryInner::Polygon(p) => p.geometry(),
+            PreparedGeometryInner::Basic(b) => b.geometry(),
         }
     }
 
@@ -286,18 +285,18 @@ impl<'a> PreparedGeometry<'a> {
     #[must_use]
     pub fn to_owned_prepared(&self) -> OwnedPreparedGeometry {
         let geom = self.geometry().to_owned_geometry();
-        let (representative_pts, base_caches, kind) = match self {
-            Self::Point(p) => (
+        let (representative_pts, base_caches, kind) = match &self.0 {
+            PreparedGeometryInner::Point(p) => (
                 p.representative_points().to_vec(),
                 p.as_basic().clone_caches(),
                 OwnedPreparedKind::Point,
             ),
-            Self::LineString(l) => (
+            PreparedGeometryInner::LineString(l) => (
                 l.representative_points().to_vec(),
                 l.as_basic().clone_caches(),
                 OwnedPreparedKind::LineString(l.clone_caches()),
             ),
-            Self::Polygon(p) => (
+            PreparedGeometryInner::Polygon(p) => (
                 p.representative_points().to_vec(),
                 p.as_basic().clone_caches(),
                 OwnedPreparedKind::Polygon {
@@ -305,7 +304,7 @@ impl<'a> PreparedGeometry<'a> {
                     caches: p.clone_caches(),
                 },
             ),
-            Self::Basic(b) => (
+            PreparedGeometryInner::Basic(b) => (
                 b.representative_points().to_vec(),
                 b.clone_caches(),
                 OwnedPreparedKind::Basic,
@@ -582,16 +581,16 @@ impl OwnedPreparedGeometry {
     #[must_use]
     pub fn as_prepared(&self) -> PreparedGeometry<'_> {
         let geom_ref = self.geom.as_ref();
-        match &self.kind {
+        let inner = match &self.kind {
             OwnedPreparedKind::Point => {
-                PreparedGeometry::Point(PreparedPoint::from_ref_with_cache(
+                PreparedGeometryInner::Point(PreparedPoint::from_ref_with_cache(
                     geom_ref,
                     &self.representative_pts,
                     &self.base_caches,
                 ))
             }
             OwnedPreparedKind::LineString(caches) => {
-                PreparedGeometry::LineString(PreparedLineString::from_ref_with_cache(
+                PreparedGeometryInner::LineString(PreparedLineString::from_ref_with_cache(
                     geom_ref,
                     &self.representative_pts,
                     &self.base_caches,
@@ -601,7 +600,7 @@ impl OwnedPreparedGeometry {
             OwnedPreparedKind::Polygon {
                 is_rectangle,
                 caches,
-            } => PreparedGeometry::Polygon(PreparedPolygon::from_ref_with_cache(
+            } => PreparedGeometryInner::Polygon(PreparedPolygon::from_ref_with_cache(
                 geom_ref,
                 *is_rectangle,
                 &self.representative_pts,
@@ -609,13 +608,14 @@ impl OwnedPreparedGeometry {
                 caches,
             )),
             OwnedPreparedKind::Basic => {
-                PreparedGeometry::Basic(BasicPreparedGeometry::from_ref_with_cache(
+                PreparedGeometryInner::Basic(BasicPreparedGeometry::from_ref_with_cache(
                     geom_ref,
                     &self.representative_pts,
                     &self.base_caches,
                 ))
             }
-        }
+        };
+        PreparedGeometry(inner)
     }
 
     /// Returns a reference to the owned base [`Geometry`].
@@ -877,22 +877,21 @@ impl PreparedGeometryFactory {
     pub fn create_ref<'a>(&self, geom: GeometryRef<'a>) -> GeosResult<PreparedGeometry<'a>> {
         ensure_no_curved_types(geom.has_curved_types())?;
 
-        match geom.geometry_type_id() {
+        let inner = match geom.geometry_type_id() {
             GeometryTypeId::Point | GeometryTypeId::MultiPoint => {
-                Ok(PreparedGeometry::Point(PreparedPoint::from_ref(geom)?))
+                PreparedGeometryInner::Point(PreparedPoint::from_ref(geom)?)
             }
             GeometryTypeId::LinearRing
             | GeometryTypeId::LineString
-            | GeometryTypeId::MultiLineString => Ok(PreparedGeometry::LineString(
-                PreparedLineString::from_ref(geom)?,
-            )),
-            GeometryTypeId::Polygon | GeometryTypeId::MultiPolygon => {
-                Ok(PreparedGeometry::Polygon(PreparedPolygon::from_ref(geom)?))
+            | GeometryTypeId::MultiLineString => {
+                PreparedGeometryInner::LineString(PreparedLineString::from_ref(geom)?)
             }
-            _ => Ok(PreparedGeometry::Basic(BasicPreparedGeometry::from_ref(
-                geom,
-            ))),
-        }
+            GeometryTypeId::Polygon | GeometryTypeId::MultiPolygon => {
+                PreparedGeometryInner::Polygon(PreparedPolygon::from_ref(geom)?)
+            }
+            _ => PreparedGeometryInner::Basic(BasicPreparedGeometry::from_ref(geom)),
+        };
+        Ok(PreparedGeometry(inner))
     }
 }
 
@@ -1067,36 +1066,36 @@ mod tests {
             .into();
 
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&pt).unwrap(),
-            PreparedGeometry::Point(_)
+            PreparedGeometryFactory::prepare(&pt).unwrap().0,
+            PreparedGeometryInner::Point(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&mp).unwrap(),
-            PreparedGeometry::Point(_)
+            PreparedGeometryFactory::prepare(&mp).unwrap().0,
+            PreparedGeometryInner::Point(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&ls).unwrap(),
-            PreparedGeometry::LineString(_)
+            PreparedGeometryFactory::prepare(&ls).unwrap().0,
+            PreparedGeometryInner::LineString(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&lr).unwrap(),
-            PreparedGeometry::LineString(_)
+            PreparedGeometryFactory::prepare(&lr).unwrap().0,
+            PreparedGeometryInner::LineString(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&mls).unwrap(),
-            PreparedGeometry::LineString(_)
+            PreparedGeometryFactory::prepare(&mls).unwrap().0,
+            PreparedGeometryInner::LineString(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&poly).unwrap(),
-            PreparedGeometry::Polygon(_)
+            PreparedGeometryFactory::prepare(&poly).unwrap().0,
+            PreparedGeometryInner::Polygon(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&mpoly).unwrap(),
-            PreparedGeometry::Polygon(_)
+            PreparedGeometryFactory::prepare(&mpoly).unwrap().0,
+            PreparedGeometryInner::Polygon(_)
         ));
         assert!(matches!(
-            PreparedGeometryFactory::prepare(&gc).unwrap(),
-            PreparedGeometry::Basic(_)
+            PreparedGeometryFactory::prepare(&gc).unwrap().0,
+            PreparedGeometryInner::Basic(_)
         ));
 
         // Curved geometry rejected by factory and by prepared query predicates

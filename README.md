@@ -43,7 +43,7 @@ fn main() -> geos_rs::GeosResult<()> {
 }
 ```
 
-All high-level operations are inherent methods on `Geometry`, `PreparedGeometry` / `OwnedPreparedGeometry`, `GeosContext`, and `StrTree`. Topic modules are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and a 1:1 C-API compatibility layer under `capi`. See [docs.rs/geos-rs](https://docs.rs/geos-rs) for the full API reference.
+All high-level operations are inherent methods on `Geometry`, `PreparedGeometry` / `OwnedPreparedGeometry`, and `StrTree`. Topic modules are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and a 1:1 C-API compatibility layer under `capi`. See [docs.rs/geos-rs](https://docs.rs/geos-rs) for the full API reference.
 
 ## Migration Provenance
 

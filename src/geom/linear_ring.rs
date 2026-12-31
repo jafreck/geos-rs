@@ -11,7 +11,7 @@ use crate::core::{
 };
 
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::line_string::LineString;
 use crate::geom::point::Point;
 use crate::geom::type_name::{GeometryTypeName, LINEAR_RING_TYPE_NAME};
@@ -245,13 +245,6 @@ impl LinearRing {
         GeometryTypeId::LinearRing
     }
 
-    /// Returns [`GeometrySortIndex::LinearRing`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::LinearRing
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -378,7 +371,6 @@ impl LinearRing {
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
     #[inline]
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.inner.apply_sequence_ro(filter);
     }

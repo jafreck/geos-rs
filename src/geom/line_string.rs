@@ -11,9 +11,7 @@ use crate::core::{
 };
 
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{
-    cmp_coord_2d, equal_coords, Geometry, GeometrySortIndex, GeometryTypeId,
-};
+use crate::geom::geometry::{cmp_coord_2d, equal_coords, Geometry, GeometryTypeId};
 use crate::geom::point::Point;
 use crate::geom::type_name::{GeometryTypeName, LINE_STRING_TYPE_NAME};
 
@@ -234,13 +232,6 @@ impl LineString {
         GeometryTypeId::LineString
     }
 
-    /// Returns [`GeometrySortIndex::LineString`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::LineString
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -450,7 +441,6 @@ impl LineString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.points.apply_seq_ro(filter);
     }

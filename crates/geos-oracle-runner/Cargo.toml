@@ -13,7 +13,7 @@ name = "geos-oracle-runner"
 path = "src/main.rs"
 
 [dependencies]
-geos-rs = { path = "../..", features = ["__internal_json"] }
+geos-rs = { path = "../.." }
 
 [lints]
 workspace = true

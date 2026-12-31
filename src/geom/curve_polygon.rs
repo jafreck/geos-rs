@@ -11,7 +11,7 @@ use crate::core::{
 
 use crate::geom::curve::{closed_curve_area, Curve};
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::linear_ring::LinearRing;
 use crate::geom::polygon::Polygon;
 use crate::geom::surface::SurfaceImpl;
@@ -231,13 +231,6 @@ impl CurvePolygon {
     #[inline]
     pub const fn geometry_type_id(&self) -> GeometryTypeId {
         GeometryTypeId::CurvePolygon
-    }
-
-    /// Returns [`GeometrySortIndex::CurvePolygon`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::CurvePolygon
     }
 
     /// Returns the cached bounding [`Envelope`] of the exterior ring (null if empty).
@@ -476,7 +469,6 @@ impl CurvePolygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.exterior_ring().apply_sequence_ro(filter);
         for hole in self.interior_rings() {

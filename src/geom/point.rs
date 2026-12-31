@@ -10,9 +10,7 @@ use crate::core::{
 };
 
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{
-    cmp_coord_2d, equal_coords, Geometry, GeometrySortIndex, GeometryTypeId,
-};
+use crate::geom::geometry::{cmp_coord_2d, equal_coords, Geometry, GeometryTypeId};
 use crate::geom::type_name::{GeometryTypeName, POINT_TYPE_NAME};
 
 /// A 0-dimensional geometry representing a single location in coordinate space,
@@ -254,13 +252,6 @@ impl Point {
         GeometryTypeId::Point
     }
 
-    /// Returns [`GeometrySortIndex::Point`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::Point
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -375,7 +366,6 @@ impl Point {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to index 0 (if non-empty).
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         if self.is_empty() {
             return;
