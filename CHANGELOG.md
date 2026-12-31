@@ -18,7 +18,8 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 - Fluent `#[must_use]` `with_*` builders across `BufferParameters`, `CurveToLineParams`, `LineToCurveParams`, `WktReader`, `WktWriter`, `WkbReader`, `WkbWriter`, `GeoJsonWriter`, `VoronoiOptions`, `MakeValidParams`, `CoverageCleanParams`, and `GeosContext`.
 - Typed options and results replacing raw C bitmasks and sentinels: `PrecisionOptions`, `Validity`, `IsValidOptions`, `Simplicity`, `ConcaveHullOfPolygonsOptions`, `SnappingDistance`.
 - Structure-of-Arrays coordinate sequence interop (`CoordinateSequence::from_arrays`, `to_arrays -> CoordinateArrays`, `copy_to_arrays`) and `CoordinateSequence::is_ccw`.
-- Inherent context-aware methods on `GeosContext` (`ctx.intersects`, `ctx.prepared_*`, `ctx.buffer`, `ctx.intersection`, `ctx.centroid`, `ctx.boundary`, `ctx.make_valid`, `ctx.simplify`, etc.) and dedicated `geos_rs::capi` module for 1:1 C-API free functions and `GEOS*` integer constants.
+- Dedicated `geos_rs::capi` module isolating 1:1 C-API free functions, `*_with_context` shims, and `GEOS*` integer constants.
+- `Geometry::hausdorff_distance_densify_with_points` and `GeoJsonWriter::{write_feature_pretty, write_feature_collection_pretty}`.
 
 ### Breaking Changes
 - **Curated public module surface**: Internal C++ port modules (`algorithm`, `core`, `linearref`, `noding`, `ops`, `overlay`, `planargraph`, `polygonize`, `relate`, `simplify`, `triangulate`, `valid`, and low-level `buffer`/`geom`/`index`/`io` internals) are now `pub(crate)`. Public APIs are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and `capi`, with curated crate-root re-exports.
@@ -28,7 +29,8 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 - **Renamed types, methods, and enum variants**:
   - Acronym casing standardized: `WKTReader`/`WKTWriter`/`WKTStreamReader` → `WktReader`/`WktWriter`/`WktStreamReader`, `WKBReader`/`WKBWriter`/`WKBStreamReader` → `WkbReader`/`WkbWriter`/`WkbStreamReader`, `GeoJSON*` → `GeoJson*`, `STRtree`/`WKBFlavor` → `StrTree`/`WkbFlavor`.
   - Enum variants de-stuttered: `EndCapStyle::{Round, Flat, Square}`, `JoinStyle::{Round, Mitre, Bevel}`, `OverlapMergeStrategy::{LongestBorder, MaxArea, MinArea, MinIndex}`.
-  - `WkbWriter::get_wkb_type*` renamed to `wkb_type_code*`, `BufferParameters::with_quad_segs` replaced by `with_quadrant_segments`, `compare_to -> i32` made `pub(crate)` in favor of `cmp_geom -> Ordering`.
+  - `WkbWriter::get_wkb_type*` renamed to `wkb_type_code*`, `BufferParameters::with_quad_segs` replaced by `with_quadrant_segments`, `WktWriter::rounding_precision` / `set_rounding_precision` switched to `Option<u32>`, `WktWriter::write*_to` removed, and `compare_to -> i32` removed on geometry types (use `cmp_geom -> Ordering`).
+  - `PreparedGeometry` is now an opaque struct instead of a public enum exposing internal prepared variants, and `PreparedGeometryOps` is crate-internal.
 - **Signature and return-type updates**:
   - Infallible Euclidean distance methods on `Geometry`: `distance -> f64`, `distance_within -> bool`, `nearest_points -> Option<CoordinateSequence>` (plus `nearest_points_pair`).
   - Parameter order aligned to `(width, params)` on `buffer_with_params` / `offset_curve_with_params`.

@@ -255,13 +255,6 @@ impl SimpleCurve {
         self.as_ref().geometry_type_id()
     }
 
-    /// Returns the [`GeometrySortIndex`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        self.as_ref().sort_index()
-    }
-
     /// Returns the cached bounding [`Envelope`].
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -388,12 +381,6 @@ impl SimpleCurve {
             Self::LinearRing(g) => g.visit_sequences_mut(f),
             Self::CircularString(g) => g.visit_sequences_mut(f),
         }
-    }
-
-    /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
-    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
-        self.as_ref().apply_sequence_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`].
@@ -656,7 +643,6 @@ impl<'a> SimpleCurveRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
@@ -798,16 +784,6 @@ impl<'a> SimpleCurveRef<'a> {
             Self::LineString(g) => g.apply_ro(filter),
             Self::LinearRing(g) => g.apply_ro(filter),
             Self::CircularString(g) => g.apply_ro(filter),
-        }
-    }
-
-    /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
-    pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
-        match self {
-            Self::LineString(g) => g.apply_sequence_ro(filter),
-            Self::LinearRing(g) => g.apply_sequence_ro(filter),
-            Self::CircularString(g) => g.apply_sequence_ro(filter),
         }
     }
 }
@@ -1077,13 +1053,6 @@ impl Curve {
         self.as_ref().geometry_type_id()
     }
 
-    /// Returns the [`GeometrySortIndex`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        self.as_ref().sort_index()
-    }
-
     /// Returns the cached bounding [`Envelope`].
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -1218,7 +1187,6 @@ impl Curve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
@@ -1494,7 +1462,6 @@ impl<'a> CurveRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
@@ -1650,7 +1617,6 @@ impl<'a> CurveRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_sequence_ro(filter),

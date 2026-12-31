@@ -14,7 +14,7 @@ use crate::core::{
 };
 
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometryRef, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryRef, GeometryTypeId};
 use crate::geom::line_string::{point_from_seq_at, LineString};
 use crate::geom::point::Point;
 use crate::geom::polygon::Polygon;
@@ -217,13 +217,6 @@ impl MultiPoint {
         GeometryTypeId::MultiPoint
     }
 
-    /// Returns [`GeometrySortIndex::MultiPoint`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::MultiPoint
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -372,7 +365,6 @@ impl MultiPoint {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component points.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for pt in &self.geometries {
             pt.apply_sequence_ro(filter);
@@ -631,13 +623,6 @@ impl MultiLineString {
         GeometryTypeId::MultiLineString
     }
 
-    /// Returns [`GeometrySortIndex::MultiLineString`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::MultiLineString
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -832,7 +817,6 @@ impl MultiLineString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component linestrings.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for ls in &self.geometries {
             ls.apply_sequence_ro(filter);
@@ -1080,13 +1064,6 @@ impl MultiPolygon {
         GeometryTypeId::MultiPolygon
     }
 
-    /// Returns [`GeometrySortIndex::MultiPolygon`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::MultiPolygon
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -1255,7 +1232,6 @@ impl MultiPolygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component polygons.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for poly in &self.geometries {
             poly.apply_sequence_ro(filter);
@@ -1554,13 +1530,6 @@ impl GeometryCollection {
         GeometryTypeId::GeometryCollection
     }
 
-    /// Returns [`GeometrySortIndex::GeometryCollection`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::GeometryCollection
-    }
-
     /// Returns the cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -1729,7 +1698,6 @@ impl GeometryCollection {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component geometries.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for g in &self.geometries {
             g.apply_sequence_ro(filter);

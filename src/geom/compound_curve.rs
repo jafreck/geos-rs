@@ -12,7 +12,7 @@ use crate::core::{
 use crate::geom::collection::compare_slice;
 use crate::geom::curve::{split_simple_curve_at_vertex, SimpleCurve, SimpleCurveRef};
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::line_string::LineString;
 use crate::geom::point::Point;
 use crate::geom::type_name::{GeometryTypeName, COMPOUND_CURVE_TYPE_NAME};
@@ -274,13 +274,6 @@ impl CompoundCurve {
     #[inline]
     pub const fn geometry_type_id(&self) -> GeometryTypeId {
         GeometryTypeId::CompoundCurve
-    }
-
-    /// Returns [`GeometrySortIndex::CompoundCurve`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::CompoundCurve
     }
 
     /// Returns the cached bounding [`Envelope`] (null if empty).
@@ -565,7 +558,6 @@ impl CompoundCurve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all sections.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for curve in &self.curves {
             let seq = curve.coordinates_ro();

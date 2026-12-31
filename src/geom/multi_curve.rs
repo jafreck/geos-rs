@@ -13,7 +13,7 @@ use crate::core::{
 use crate::geom::collection::{compare_slice, MultiLineString};
 use crate::geom::curve::Curve;
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::line_string::point_from_seq_at;
 use crate::geom::type_name::{GeometryTypeName, MULTI_CURVE_TYPE_NAME};
 
@@ -211,13 +211,6 @@ impl MultiCurve {
     #[inline]
     pub const fn geometry_type_id(&self) -> GeometryTypeId {
         GeometryTypeId::MultiCurve
-    }
-
-    /// Returns [`GeometrySortIndex::MultiCurve`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::MultiCurve
     }
 
     /// Returns the cached bounding [`Envelope`] (null if empty).
@@ -430,7 +423,6 @@ impl MultiCurve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component curves.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for c in &self.geometries {
             c.apply_sequence_ro(filter);

@@ -507,10 +507,10 @@ fn op_unionarea(req: &Request) -> GeosResult<Response> {
 // ============================================================================
 
 /// Mirrors `XMLTester.cpp` `overlayareatest` (`Test::areaDelta`):
-/// evaluates all 5 `OverlayNGRobust` binary operations, computes the normalized maximum
-/// identity discrepancy `score = maxDelta / (areaA + areaB)` (`0.0` if either input has zero
-/// area), reports `valid = score < 1e-6`, and attaches `outputValid` when
-/// `checkValidOutput=true`.
+/// Evaluates all 5 binary overlay operations (`union`, `intersection`, `difference`,
+/// `sym_difference`), computes the normalized maximum identity discrepancy
+/// `score = maxDelta / (areaA + areaB)` (`0.0` if either input has zero area), reports
+/// `valid = score < 1e-6`, and attaches `outputValid` when `checkValidOutput=true`.
 fn op_overlayareatest(req: &Request) -> GeosResult<Response> {
     let a = req.parse_geom_a()?;
     let b = req.parse_geom_b()?;

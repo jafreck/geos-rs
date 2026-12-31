@@ -10,7 +10,7 @@ use crate::core::{
 };
 
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::linear_ring::LinearRing;
 use crate::geom::type_name::{GeometryTypeName, POLYGON_TYPE_NAME};
 
@@ -214,13 +214,6 @@ impl Polygon {
     #[inline]
     pub const fn geometry_type_id(&self) -> GeometryTypeId {
         GeometryTypeId::Polygon
-    }
-
-    /// Returns [`GeometrySortIndex::Polygon`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::Polygon
     }
 
     /// Returns the cached bounding [`Envelope`] of the exterior ring (null if empty).
@@ -505,7 +498,6 @@ impl Polygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.shell.apply_sequence_ro(filter);
         for hole in &self.holes {

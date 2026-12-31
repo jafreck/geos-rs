@@ -11,7 +11,7 @@ use crate::core::{
 use crate::geom::collection::{compare_slice, MultiPolygon};
 use crate::geom::curve::Curve;
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{Geometry, GeometrySortIndex, GeometryTypeId};
+use crate::geom::geometry::{Geometry, GeometryTypeId};
 use crate::geom::surface::Surface;
 use crate::geom::type_name::{GeometryTypeName, MULTI_SURFACE_TYPE_NAME};
 
@@ -198,13 +198,6 @@ impl MultiSurface {
     #[inline]
     pub const fn geometry_type_id(&self) -> GeometryTypeId {
         GeometryTypeId::MultiSurface
-    }
-
-    /// Returns [`GeometrySortIndex::MultiSurface`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::MultiSurface
     }
 
     /// Returns the cached bounding [`Envelope`] (null if empty).
@@ -394,7 +387,6 @@ impl MultiSurface {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all component surfaces.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         for s in &self.geometries {
             s.apply_sequence_ro(filter);

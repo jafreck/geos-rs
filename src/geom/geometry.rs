@@ -115,7 +115,6 @@ impl GeometryTypeId {
 
     /// Returns the canonical [`GeometrySortIndex`] for this type ID.
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         match self {
             Self::Point => GeometrySortIndex::Point,
@@ -573,7 +572,6 @@ impl Geometry {
 
     /// Returns the [`GeometrySortIndex`] of this geometry.
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         self.as_ref().sort_index()
     }
@@ -916,7 +914,6 @@ impl Geometry {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] across all coordinate sequences.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
@@ -1075,7 +1072,6 @@ impl<'a> GeometryRef<'a> {
 
     /// Returns the [`GeometrySortIndex`] of this geometry.
     #[inline]
-    #[allow(dead_code)]
     pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
@@ -1626,7 +1622,6 @@ impl<'a> GeometryRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] across all coordinate sequences.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::Point(g) => g.apply_sequence_ro(filter),

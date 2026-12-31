@@ -12,9 +12,7 @@ use crate::core::{
 
 use crate::geom::circular_arc::CircularArc;
 use crate::geom::factory::GeometryFactory;
-use crate::geom::geometry::{
-    cmp_coord_2d, equal_coords, Geometry, GeometrySortIndex, GeometryTypeId,
-};
+use crate::geom::geometry::{cmp_coord_2d, equal_coords, Geometry, GeometryTypeId};
 use crate::geom::line_string::{point_from_seq_at, LineString};
 use crate::geom::point::Point;
 use crate::geom::type_name::{GeometryTypeName, CIRCULAR_STRING_TYPE_NAME};
@@ -273,13 +271,6 @@ impl CircularString {
         GeometryTypeId::CircularString
     }
 
-    /// Returns [`GeometrySortIndex::CircularString`].
-    #[inline]
-    #[allow(dead_code)]
-    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
-        GeometrySortIndex::CircularString
-    }
-
     /// Returns the exact cached bounding [`Envelope`] (null if empty).
     #[inline]
     pub const fn envelope_internal(&self) -> &Envelope {
@@ -521,7 +512,6 @@ impl CircularString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
-    #[allow(dead_code)]
     pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.points.apply_seq_ro(filter);
     }

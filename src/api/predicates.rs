@@ -14,7 +14,7 @@ use crate::core::{
     BoundaryNodeRule, CoordinateSequence, Dimension, GeosResult, IntersectionMatrix,
 };
 use crate::geom::Geometry;
-pub use crate::relate::{OwnedPreparedGeometry, PreparedGeometry, PreparedGeometryOps};
+pub use crate::relate::{OwnedPreparedGeometry, PreparedGeometry};
 use crate::relate::{PreparedGeometryFactory, RelateNG, RelatePredicate};
 
 use crate::api::context::GeosContext;
