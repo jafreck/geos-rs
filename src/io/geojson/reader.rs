@@ -13,7 +13,7 @@ use crate::io::geojson::types::{GeoJsonFeature, GeoJsonFeatureCollection, GeoJso
 use crate::io::json::{parse_json, JsonObject, JsonValue};
 
 /// Maximum recursion depth for nested GeoJSON geometries and property containers,
-/// matching `MAX_PARSE_DEPTH = 100` in GEOS 3.15.1 `GeoJsonReader.cpp`.
+/// matching `MAX_PARSE_DEPTH = 100` in GEOS 3.15.1 `GeoJSONReader.cpp`.
 ///
 /// Raw JSON container nesting is additionally bounded at [`crate::io::json::MAX_JSON_DEPTH`] (500)
 /// during JSON parsing.

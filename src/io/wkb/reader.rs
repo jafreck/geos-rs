@@ -104,7 +104,7 @@ impl WkbReader {
         self.read(&buf)
     }
 
-    /// Reads a [`Geometry`] from an ASCII hexadecimal WKB string (`WkbReader::readHEX`).
+    /// Reads a [`Geometry`] from an ASCII hexadecimal WKB string (`WKBReader::readHEX`).
     pub fn read_hex(&self, hex: &str) -> GeosResult<Geometry> {
         self.read_hex_bytes(hex.as_bytes())
     }
@@ -115,7 +115,7 @@ impl WkbReader {
         self.read(&bytes)
     }
 
-    /// Reads a [`Geometry`] from an ASCII hexadecimal [`Read`] stream (`WkbReader::readHEX`).
+    /// Reads a [`Geometry`] from an ASCII hexadecimal [`Read`] stream (`WKBReader::readHEX`).
     pub fn read_hex_stream<R: Read>(&self, reader: &mut R) -> GeosResult<Geometry> {
         let mut hex_buf = Vec::new();
         reader

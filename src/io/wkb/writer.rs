@@ -389,7 +389,7 @@ impl WkbWriter {
         self.write_count(curve.num_curves(), out)?;
 
         // Sections inherit the CompoundCurve's output_ordinates and suppress SRID,
-        // matching C++ WkbWriter::writeCompoundCurve.
+        // matching C++ WKBWriter::writeCompoundCurve.
         for section in curve.curves() {
             self.write_simple_curve(section.as_ref(), output_ordinates, false, out)?;
         }
@@ -485,7 +485,7 @@ impl WkbWriter {
         self.write_count(ngeoms, out)?;
 
         // Children suppress SRID and recompute their own output_ordinates,
-        // matching C++ WkbWriter::writeGeometryCollection.
+        // matching C++ WKBWriter::writeGeometryCollection.
         for i in 0..ngeoms {
             if let Some(elem) = geom.geometry_n(i) {
                 self.write_geometry(elem, false, out)?;

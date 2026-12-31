@@ -109,8 +109,9 @@ impl BufferParameters {
     }
 
     /// Creates a set of parameters with the given `quadrant_segments` and `end_cap_style`.
+    #[cfg(test)]
     #[inline]
-    pub const fn with_quadrant_segments_and_cap(
+    pub(crate) const fn with_quadrant_segments_and_cap(
         quadrant_segments: i32,
         end_cap_style: EndCapStyle,
     ) -> Self {
@@ -123,7 +124,7 @@ impl BufferParameters {
 
     /// Creates a set of parameters with the given parameter values.
     #[inline]
-    pub const fn with_params(
+    pub(crate) const fn with_params(
         quadrant_segments: i32,
         end_cap_style: EndCapStyle,
         join_style: JoinStyle,

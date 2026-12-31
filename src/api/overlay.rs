@@ -41,6 +41,7 @@ pub const GEOS_PREC_KEEP_COLLAPSED: u32 = 2;
 /// Typed options controlling [`set_precision`] / [`Geometry::set_precision`], replacing raw
 /// `GEOS_PREC_*` bitmask flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct PrecisionOptions {
     /// Repair polygonal topology via snap-rounding (`true`, default). Setting `false` selects
     /// pointwise rounding (`GEOS_PREC_NO_TOPO`), which takes precedence over `keep_collapsed`.

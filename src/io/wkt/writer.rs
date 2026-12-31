@@ -28,14 +28,14 @@ struct WriteContext {
 /// Well-Known Text (WKT) serializer for [`Geometry`] values.
 ///
 /// Mirrors `geos::io::WKTWriter`. Default settings match GEOS 3.15.1:
-/// - `rounding_precision = -1` (derived from the geometry's `PrecisionModel`)
+/// - `rounding_precision = None` (derived from the geometry's `PrecisionModel`)
 /// - `trim = true`
 /// - `remove_empty_dimensions = false`
 /// - `output_dimension = 4`
 /// - `old_3d = false`
 #[derive(Debug, Clone)]
 pub struct WktWriter {
-    rounding_precision: i32,
+    rounding_precision: Option<u32>,
     trim: bool,
     remove_empty_dimensions: bool,
     default_output_dimension: u8,
@@ -45,12 +45,15 @@ pub struct WktWriter {
 impl WktWriter {
     const INDENT: usize = 2;
     const COORDS_PER_LINE: usize = 10;
+    /// Maximum fixed-point decimal places emitted when `trim == false` (`325` covers the
+    /// full IEEE 754 `f64` subnormal decimal range while preventing unbounded allocation).
+    pub const MAX_ROUNDING_PRECISION: u32 = 325;
 
     /// Creates a `WktWriter` with GEOS 3.15.1 default configuration.
     #[inline]
     pub const fn new() -> Self {
         Self {
-            rounding_precision: -1,
+            rounding_precision: None,
             trim: true,
             remove_empty_dimensions: false,
             default_output_dimension: 4,
@@ -60,29 +63,18 @@ impl WktWriter {
 
     /// Sets the rounding precision when writing WKT.
     ///
-    /// A value of `-1` (or less, clamped to `-1`) disables explicit rounding precision and
-    /// derives decimal places from the geometry's `PrecisionModel`.
+    /// Passing `None` disables explicit rounding precision and derives decimal places from
+    /// the geometry's `PrecisionModel`.
     #[inline]
-    pub fn set_rounding_precision(&mut self, precision: i32) {
-        self.rounding_precision = if precision < -1 { -1 } else { precision };
+    pub fn set_rounding_precision(&mut self, precision: Option<u32>) {
+        self.rounding_precision = precision;
     }
 
-    /// Returns the configured rounding precision (`-1` if derived from `PrecisionModel`).
-    #[inline]
-    pub const fn rounding_precision(&self) -> i32 {
-        self.rounding_precision
-    }
-
-    /// Returns the configured rounding precision as `Option<u32>` (`None` when derived from
-    /// the geometry's `PrecisionModel`).
+    /// Returns the configured rounding precision (`None` if derived from `PrecisionModel`).
     #[inline]
     #[must_use]
-    pub const fn rounding_precision_opt(&self) -> Option<u32> {
-        if self.rounding_precision < 0 {
-            None
-        } else {
-            Some(self.rounding_precision as u32)
-        }
+    pub const fn rounding_precision(&self) -> Option<u32> {
+        self.rounding_precision
     }
 
     /// Builder-style setter for rounding precision (`None` derives precision from the
@@ -90,11 +82,7 @@ impl WktWriter {
     #[inline]
     #[must_use]
     pub const fn with_rounding_precision(mut self, precision: Option<u32>) -> Self {
-        self.rounding_precision = match precision {
-            Some(p) if p <= i32::MAX as u32 => p as i32,
-            Some(_) => i32::MAX,
-            None => -1,
-        };
+        self.rounding_precision = precision;
         self
     }
 
@@ -210,7 +198,7 @@ impl WktWriter {
 
     /// Generates compact WKT for a 2D `LineString` from a [`CoordinateSequence`].
     ///
-    /// Mirrors `WktWriter::toLineString(const CoordinateSequence&)`.
+    /// Mirrors `WKTWriter::toLineString(const CoordinateSequence&)`.
     pub fn to_line_string(seq: &CoordinateSequence) -> String {
         let mut buf = String::from("LINESTRING ");
         if seq.is_empty() {
@@ -232,7 +220,7 @@ impl WktWriter {
 
     /// Generates compact WKT for a 2-point 2D `LineString`.
     ///
-    /// Mirrors `WktWriter::toLineString(const CoordinateXY&, const CoordinateXY&)`.
+    /// Mirrors `WKTWriter::toLineString(const CoordinateXY&, const CoordinateXY&)`.
     pub fn to_line_string_xy(p0: CoordinateXY, p1: CoordinateXY) -> String {
         format!(
             "LINESTRING ({} {}, {} {})",
@@ -245,14 +233,14 @@ impl WktWriter {
 
     /// Generates WKT for a `Point` from a [`Coordinate`] (2D output, matching GEOS).
     ///
-    /// Mirrors `WktWriter::toPoint(const Coordinate&)`.
+    /// Mirrors `WKTWriter::toPoint(const Coordinate&)`.
     pub fn to_point(p0: Coordinate) -> String {
         format!("POINT ({} {} )", normalize_zero(p0.x), normalize_zero(p0.y))
     }
 
     /// Generates WKT for a `Point` from a [`CoordinateXY`].
     ///
-    /// Mirrors `WktWriter::toPoint(const CoordinateXY&)`.
+    /// Mirrors `WKTWriter::toPoint(const CoordinateXY&)`.
     pub fn to_point_xy(p0: CoordinateXY) -> String {
         format!("POINT ({} {} )", normalize_zero(p0.x), normalize_zero(p0.y))
     }
@@ -284,10 +272,9 @@ impl WktWriter {
         is_formatted: bool,
         writer: &mut Writer,
     ) {
-        let decimal_places = if self.rounding_precision == -1 {
-            geometry.precision_model().maximum_significant_digits()
-        } else {
-            self.rounding_precision
+        let decimal_places = match self.rounding_precision {
+            Some(p) => p.min(Self::MAX_ROUNDING_PRECISION) as i32,
+            None => geometry.precision_model().maximum_significant_digits(),
         };
         let ctx = WriteContext {
             is_formatted,
@@ -970,7 +957,8 @@ fn append_fixed_untrimmed_number(d: f64, precision: u32, writer: &mut Writer) {
         return;
     }
     let d = normalize_zero(d);
-    let _ = write!(writer, "{d:.prec$}", prec = precision as usize);
+    let prec = precision.min(WktWriter::MAX_ROUNDING_PRECISION) as usize;
+    let _ = write!(writer, "{d:.prec$}");
 }
 
 #[cfg(test)]
@@ -1136,11 +1124,21 @@ mod tests {
         let mut w_fixed = WktWriter::new();
         w_fixed.set_trim(false);
         assert_eq!(w_fixed.write(&fixed_pt), "POINT (1.23 4.50)");
-        w_fixed.set_rounding_precision(3);
+        w_fixed.set_rounding_precision(Some(3));
         assert_eq!(w_fixed.write(&fixed_pt), "POINT (1.230 4.500)");
-        w_fixed.set_rounding_precision(-5); // clamps to -1
-        assert_eq!(w_fixed.rounding_precision(), -1);
+        w_fixed.set_rounding_precision(None);
+        assert_eq!(w_fixed.rounding_precision(), None);
         assert_eq!(w_fixed.write(&fixed_pt), "POINT (1.23 4.50)");
+        // Large precision with trim=false must clamp safely instead of OOMing.
+        let exact_pt: Geometry = fixed_gf
+            .create_point_xy(CoordinateXY::new(1.5, 2.25))
+            .into();
+        let clamped = WktWriter::new()
+            .with_rounding_precision(Some(u32::MAX))
+            .with_trim(false)
+            .write(&exact_pt);
+        assert!(clamped.starts_with("POINT (1.500"));
+        assert!(clamped.len() < 1024);
     }
 
     #[test]

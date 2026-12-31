@@ -116,12 +116,9 @@ impl SnappingDistance {
 /// Parameters controlling coverage cleaning (`GEOSCoverageCleanParams` in GEOS 3.15.1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CoverageCleanParams {
-    /// Snapping tolerance (`< 0.0` = auto from extent, `0.0` = disabled, `> 0.0` = explicit).
-    pub snapping_distance: f64,
-    /// Maximum width (MIC diameter) of enclosed gaps to merge (`0.0` = disabled).
-    pub gap_maximum_width: f64,
-    /// Strategy for assigning overlapping regions to parent polygons.
-    pub overlap_merge_strategy: OverlapMergeStrategy,
+    snapping_distance: f64,
+    gap_maximum_width: f64,
+    overlap_merge_strategy: OverlapMergeStrategy,
 }
 
 impl Default for CoverageCleanParams {
@@ -136,11 +133,33 @@ impl Default for CoverageCleanParams {
 }
 
 impl CoverageCleanParams {
-    /// Creates default parameters (`snapping_distance = -1.0`, `gap_maximum_width = 0.0`,
+    /// Creates default parameters (`SnappingDistance::Auto`, `gap_maximum_width = 0.0`,
     /// `overlap_merge_strategy = LongestBorder`).
     #[inline]
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns the raw GEOS snapping distance sentinel (`< 0.0` = auto, `0.0` = disabled, `> 0.0` = explicit).
+    #[inline]
+    #[must_use]
+    pub const fn snapping_distance(&self) -> f64 {
+        self.snapping_distance
+    }
+
+    /// Returns the maximum width of enclosed gaps to merge (`0.0` = disabled).
+    #[inline]
+    #[must_use]
+    pub const fn gap_maximum_width(&self) -> f64 {
+        self.gap_maximum_width
+    }
+
+    /// Returns the configured [`OverlapMergeStrategy`].
+    #[inline]
+    #[must_use]
+    pub const fn overlap_merge_strategy(&self) -> OverlapMergeStrategy {
+        self.overlap_merge_strategy
     }
 
     /// Sets `snapping_distance` (`0.0` disables snapping, `< 0.0` uses automatic default).
@@ -173,17 +192,23 @@ impl CoverageCleanParams {
         }
     }
 
+    /// Sets the snapping tolerance using a typed [`SnappingDistance`].
+    pub fn set_snapping(&mut self, snapping: SnappingDistance) -> GeosResult<()> {
+        self.snapping_distance = snapping.to_raw()?;
+        Ok(())
+    }
+
     /// Builder-style setter using a typed [`SnappingDistance`].
     pub fn with_snapping(mut self, snapping: SnappingDistance) -> GeosResult<Self> {
-        self.snapping_distance = snapping.to_raw()?;
+        self.set_snapping(snapping)?;
         Ok(self)
     }
 
     /// Sets `gap_maximum_width` (`0.0` disables gap merging; negative values clamp to `0.0`).
     pub fn set_gap_maximum_width(&mut self, gap_maximum_width: f64) -> GeosResult<()> {
-        if gap_maximum_width.is_nan() {
+        if !gap_maximum_width.is_finite() {
             return Err(GeosError::illegal_argument(
-                "gapMaximumWidth must not be NaN",
+                "gapMaximumWidth must be finite",
             ));
         }
         self.gap_maximum_width = if gap_maximum_width < 0.0 {

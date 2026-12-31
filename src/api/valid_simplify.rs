@@ -87,6 +87,7 @@ pub fn make_valid_method_from_i32(method: i32) -> GeosResult<MakeValidMethod> {
 
 /// Options controlling geometry validity checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
 pub struct IsValidOptions {
     /// When `true`, self-touching polygon rings forming holes (ESRI SDE validity model)
     /// are accepted as valid (`GEOSVALID_ALLOW_SELFTOUCHING_RING_FORMING_HOLE`).
@@ -188,6 +189,7 @@ impl Simplicity {
 
 /// Typed options for [`Geometry::concave_hull_of_polygons`], replacing adjacent booleans.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ConcaveHullOfPolygonsOptions {
     /// Edge length ratio in `[0.0, 1.0]`.
     pub length_ratio: f64,

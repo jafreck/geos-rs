@@ -38,7 +38,7 @@ pub fn geom_to_wkt(geom: &Geometry) -> String {
 /// and `output_dimension = 4`.
 pub fn write_canonical_wkt(geom: &Geometry) -> String {
     let mut writer = WktWriter::new();
-    writer.set_rounding_precision(16);
+    writer.set_rounding_precision(Some(16));
     writer.set_trim(true);
     let _ = writer.set_output_dimension(4);
     writer.write(geom)

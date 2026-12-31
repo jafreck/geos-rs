@@ -154,6 +154,20 @@ impl GeoJsonWriter {
         Ok(j.dump(indent))
     }
 
+    /// Serializes a [`GeoJsonFeature`] with optional indentation (`None` = compact single-line
+    /// JSON, `Some(spaces)` = pretty-printed JSON).
+    pub fn write_feature_pretty(
+        &self,
+        feature: &GeoJsonFeature,
+        indent: Option<usize>,
+    ) -> GeosResult<String> {
+        let j = self.encode_feature_struct(feature)?;
+        Ok(match indent {
+            None => j.to_json_string(),
+            Some(spaces) => j.to_json_string_pretty(spaces),
+        })
+    }
+
     /// Serializes a [`GeoJsonFeatureCollection`] as compact GeoJSON text.
     pub fn write_feature_collection(
         &self,
@@ -171,6 +185,20 @@ impl GeoJsonWriter {
     ) -> GeosResult<String> {
         let j = self.encode_feature_collection_struct(features)?;
         Ok(j.dump(indent))
+    }
+
+    /// Serializes a [`GeoJsonFeatureCollection`] with optional indentation (`None` = compact
+    /// single-line JSON, `Some(spaces)` = pretty-printed JSON).
+    pub fn write_feature_collection_pretty(
+        &self,
+        features: &GeoJsonFeatureCollection,
+        indent: Option<usize>,
+    ) -> GeosResult<String> {
+        let j = self.encode_feature_collection_struct(features)?;
+        Ok(match indent {
+            None => j.to_json_string(),
+            Some(spaces) => j.to_json_string_pretty(spaces),
+        })
     }
 
     /// Encodes a [`Geometry`] into a `JsonValue` AST preserving GEOS key insertion order.

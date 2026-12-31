@@ -1,6 +1,6 @@
 //! Density-Based Spatial Clustering of Applications with Noise (`DbscanClusterFinder`)
-//! matching GEOS 3.15.1 (`include/geos/operation/cluster/DbscanClusterFinder.h` and
-//! `src/operation/cluster/DbscanClusterFinder.cpp`).
+//! matching GEOS 3.15.1 (`include/geos/operation/cluster/DBSCANClusterFinder.h` and
+//! `src/operation/cluster/DBSCANClusterFinder.cpp`).
 
 use crate::core::{Envelope, GeosError, GeosResult};
 use crate::geom::GeometryRef;

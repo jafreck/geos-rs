@@ -481,7 +481,7 @@ mod tests {
 
         // WktWriter precision, trim, old3d, outputDim, and -0.0 normalization
         let mut wkt_writer = WktWriter::new();
-        wkt_writer.set_rounding_precision(2);
+        wkt_writer.set_rounding_precision(Some(2));
         wkt_writer.set_trim(false);
         let pt_neg_zero = WktReader::new().read("POINT (-0.0 1.5)").unwrap();
         assert_eq!(wkt_writer.write(&pt_neg_zero), "POINT (0.00 1.50)");

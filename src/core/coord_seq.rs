@@ -369,7 +369,7 @@ impl CoordinateSequence {
                     ms: None,
                 }
             }
-            CoordinateType::XYZ => {
+            CoordinateType::XYZ if self.has_z() => {
                 let mut zs = Vec::with_capacity(n);
                 for c in self.data.chunks_exact(s) {
                     xs.push(c[0]);
@@ -380,6 +380,20 @@ impl CoordinateSequence {
                     xs,
                     ys,
                     zs: Some(zs),
+                    ms: None,
+                }
+            }
+            CoordinateType::XYZ => {
+                // Undeclared-dimension sequence (`has_dim == false`): stride is 3 with NaN Z
+                // slots, but `has_z()` is false.
+                for c in self.data.chunks_exact(s) {
+                    xs.push(c[0]);
+                    ys.push(c[1]);
+                }
+                CoordinateArrays {
+                    xs,
+                    ys,
+                    zs: None,
                     ms: None,
                 }
             }
@@ -452,89 +466,57 @@ impl CoordinateSequence {
             }
         }
         let s = self.stride as usize;
-        match self.coordinate_type() {
-            CoordinateType::XY => {
+        let z_idx = if self.has_z() { Some(2usize) } else { None };
+        let m_idx = match self.coordinate_type() {
+            CoordinateType::XYM => Some(2usize),
+            CoordinateType::XYZM => Some(3usize),
+            _ => None,
+        };
+        let z_out = match (zs, z_idx) {
+            (Some(z), Some(zi)) => Some((z, zi)),
+            (Some(z), None) => {
+                z[..n].fill(f64::NAN);
+                None
+            }
+            (None, _) => None,
+        };
+        let m_out = match (ms, m_idx) {
+            (Some(m), Some(mi)) => Some((m, mi)),
+            (Some(m), None) => {
+                m[..n].fill(f64::NAN);
+                None
+            }
+            (None, _) => None,
+        };
+        match (z_out, m_out) {
+            (Some((z, zi)), Some((m, mi))) => {
+                for (i, c) in self.data.chunks_exact(s).enumerate() {
+                    xs[i] = c[0];
+                    ys[i] = c[1];
+                    z[i] = c[zi];
+                    m[i] = c[mi];
+                }
+            }
+            (Some((z, zi)), None) => {
+                for (i, c) in self.data.chunks_exact(s).enumerate() {
+                    xs[i] = c[0];
+                    ys[i] = c[1];
+                    z[i] = c[zi];
+                }
+            }
+            (None, Some((m, mi))) => {
+                for (i, c) in self.data.chunks_exact(s).enumerate() {
+                    xs[i] = c[0];
+                    ys[i] = c[1];
+                    m[i] = c[mi];
+                }
+            }
+            (None, None) => {
                 for (i, c) in self.data.chunks_exact(s).enumerate() {
                     xs[i] = c[0];
                     ys[i] = c[1];
                 }
-                if let Some(z) = zs {
-                    z[..n].fill(f64::NAN);
-                }
-                if let Some(m) = ms {
-                    m[..n].fill(f64::NAN);
-                }
             }
-            CoordinateType::XYZ => {
-                match zs {
-                    Some(z) => {
-                        for (i, c) in self.data.chunks_exact(s).enumerate() {
-                            xs[i] = c[0];
-                            ys[i] = c[1];
-                            z[i] = c[2];
-                        }
-                    }
-                    None => {
-                        for (i, c) in self.data.chunks_exact(s).enumerate() {
-                            xs[i] = c[0];
-                            ys[i] = c[1];
-                        }
-                    }
-                }
-                if let Some(m) = ms {
-                    m[..n].fill(f64::NAN);
-                }
-            }
-            CoordinateType::XYM => {
-                match ms {
-                    Some(m) => {
-                        for (i, c) in self.data.chunks_exact(s).enumerate() {
-                            xs[i] = c[0];
-                            ys[i] = c[1];
-                            m[i] = c[2];
-                        }
-                    }
-                    None => {
-                        for (i, c) in self.data.chunks_exact(s).enumerate() {
-                            xs[i] = c[0];
-                            ys[i] = c[1];
-                        }
-                    }
-                }
-                if let Some(z) = zs {
-                    z[..n].fill(f64::NAN);
-                }
-            }
-            CoordinateType::XYZM => match (zs, ms) {
-                (Some(z), Some(m)) => {
-                    for (i, c) in self.data.chunks_exact(s).enumerate() {
-                        xs[i] = c[0];
-                        ys[i] = c[1];
-                        z[i] = c[2];
-                        m[i] = c[3];
-                    }
-                }
-                (Some(z), None) => {
-                    for (i, c) in self.data.chunks_exact(s).enumerate() {
-                        xs[i] = c[0];
-                        ys[i] = c[1];
-                        z[i] = c[2];
-                    }
-                }
-                (None, Some(m)) => {
-                    for (i, c) in self.data.chunks_exact(s).enumerate() {
-                        xs[i] = c[0];
-                        ys[i] = c[1];
-                        m[i] = c[3];
-                    }
-                }
-                (None, None) => {
-                    for (i, c) in self.data.chunks_exact(s).enumerate() {
-                        xs[i] = c[0];
-                        ys[i] = c[1];
-                    }
-                }
-            },
         }
         Ok(())
     }

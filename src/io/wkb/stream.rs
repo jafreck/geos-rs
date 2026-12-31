@@ -1,5 +1,5 @@
 //! Line-delimited HEXWKB stream reader matching GEOS 3.15.1
-//! (`include/geos/io/WkbStreamReader.h` and `src/io/WkbStreamReader.cpp`).
+//! (`include/geos/io/WKBStreamReader.h` and `src/io/WKBStreamReader.cpp`).
 
 use std::io::BufRead;
 
