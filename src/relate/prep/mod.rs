@@ -256,6 +256,13 @@ macro_rules! dispatch_prep {
     };
 }
 
+macro_rules! dispatch_prep_pred {
+    ($self:expr, $method:ident, $g:expr $(, $arg:expr)*) => {{
+        ensure_no_curved_types($g.has_curved_types())?;
+        dispatch_prep!($self, $method, $g $(, $arg)*)
+    }};
+}
+
 impl<'a> PreparedGeometry<'a> {
     /// Prepares `geom` for repeated spatial queries.
     #[inline]
@@ -328,7 +335,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains`].
     #[inline]
     pub fn contains_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, contains_ref, g)
+        dispatch_prep_pred!(self, contains_ref, g)
     }
 
     /// Fast path testing `contains(self, Point(x, y))`.
@@ -346,7 +353,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::contains_properly`].
     #[inline]
     pub fn contains_properly_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, contains_properly_ref, g)
+        dispatch_prep_pred!(self, contains_properly_ref, g)
     }
 
     /// Tests `coveredBy(self, g)`.
@@ -358,7 +365,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::covered_by`].
     #[inline]
     pub fn covered_by_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, covered_by_ref, g)
+        dispatch_prep_pred!(self, covered_by_ref, g)
     }
 
     /// Tests `covers(self, g)`.
@@ -370,7 +377,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::covers`].
     #[inline]
     pub fn covers_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, covers_ref, g)
+        dispatch_prep_pred!(self, covers_ref, g)
     }
 
     /// Tests `crosses(self, g)`.
@@ -382,7 +389,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::crosses`].
     #[inline]
     pub fn crosses_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, crosses_ref, g)
+        dispatch_prep_pred!(self, crosses_ref, g)
     }
 
     /// Tests `disjoint(self, g)`.
@@ -394,7 +401,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::disjoint`].
     #[inline]
     pub fn disjoint_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, disjoint_ref, g)
+        dispatch_prep_pred!(self, disjoint_ref, g)
     }
 
     /// Tests `intersects(self, g)`.
@@ -406,7 +413,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::intersects`].
     #[inline]
     pub fn intersects_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, intersects_ref, g)
+        dispatch_prep_pred!(self, intersects_ref, g)
     }
 
     /// Fast path testing `intersects(self, Point(x, y))`.
@@ -424,7 +431,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::overlaps`].
     #[inline]
     pub fn overlaps_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, overlaps_ref, g)
+        dispatch_prep_pred!(self, overlaps_ref, g)
     }
 
     /// Tests `touches(self, g)`.
@@ -436,7 +443,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::touches`].
     #[inline]
     pub fn touches_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, touches_ref, g)
+        dispatch_prep_pred!(self, touches_ref, g)
     }
 
     /// Tests `within(self, g)`.
@@ -448,7 +455,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::within`].
     #[inline]
     pub fn within_ref(&self, g: GeometryRef<'_>) -> GeosResult<bool> {
-        dispatch_prep!(self, within_ref, g)
+        dispatch_prep_pred!(self, within_ref, g)
     }
 
     /// Computes the full DE-9IM [`IntersectionMatrix`] against `g`.
@@ -460,7 +467,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::relate`].
     #[inline]
     pub fn relate_ref(&self, g: GeometryRef<'_>) -> GeosResult<IntersectionMatrix> {
-        dispatch_prep!(self, relate_ref, g)
+        dispatch_prep_pred!(self, relate_ref, g)
     }
 
     /// Tests whether the DE-9IM matrix against `g` matches `pat`.
@@ -472,7 +479,7 @@ impl<'a> PreparedGeometry<'a> {
     /// Borrowed-[`GeometryRef`] variant of [`Self::relate_pattern`].
     #[inline]
     pub fn relate_pattern_ref(&self, g: GeometryRef<'_>, pat: &str) -> GeosResult<bool> {
-        dispatch_prep!(self, relate_pattern_ref, g, pat)
+        dispatch_prep_pred!(self, relate_pattern_ref, g, pat)
     }
 
     /// Computes the nearest pair of points between this geometry and `g`.

@@ -741,7 +741,8 @@ impl<T> StrTree<T> {
         )
     }
 
-    /// Immutable generic nearest-neighbor search on an already-built tree.
+    /// Immutable generic nearest-neighbor search on a built tree (falls back to a linear
+    /// scan if [`Self::build`] has not been called yet).
     pub fn nearest_generic_built<F>(
         &self,
         query_geom: &(impl AsGeometryRef + ?Sized),
@@ -820,7 +821,8 @@ impl StrTree<Geometry> {
             .nearest_neighbour_item(query_geom.envelope_internal(), query_geom, &mut dist)
     }
 
-    /// Immutable variant of [`Self::nearest`] on an already-built tree.
+    /// Immutable variant of [`Self::nearest`] on a built tree (falls back to a linear scan
+    /// if [`Self::build`] has not been called yet).
     pub fn nearest_built(&self, query_geom: &Geometry) -> Option<&Geometry> {
         let mut dist =
             FnItemDistance::new(|a: &Geometry, b: &Geometry| DistanceOp::distance_between(a, b));

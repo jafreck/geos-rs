@@ -558,6 +558,9 @@ impl<'a, 'b> PreparedLineStringDistance<'a, 'b> {
             return Ok(false);
         }
         ensure_no_curved_types(g.has_curved_types())?;
+        if d < 0.0 || d.is_nan() {
+            return Ok(false);
+        }
 
         if self
             .prep_line

@@ -242,14 +242,13 @@ impl IndexedFacetDistance {
         max_distance: f64,
     ) -> GeosResult<bool> {
         ensure_no_curved_types(g.has_curved_types())?;
-        if self.cached_tree.is_empty() || g.is_empty() || max_distance.is_nan() {
+        if self.cached_tree.is_empty()
+            || g.is_empty()
+            || max_distance < 0.0
+            || max_distance.is_nan()
+        {
             return Ok(false);
         }
-        let max_distance = if max_distance < 0.0 {
-            0.0
-        } else {
-            max_distance
-        };
 
         // Short-circuit check on envelopes.
         let env_dist = self.base_envelope.distance(g.envelope_internal());
