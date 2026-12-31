@@ -12,19 +12,16 @@ use crate::buffer::BufferOp;
 use crate::core::{CoordinateXY, Dimension, GeosError, GeosResult};
 use crate::geom::{Geometry, Point};
 
-pub use crate::algorithm::{
-    ConvexHull, ExactMaxInscribedCircle, LargestEmptyCircle, MaximumInscribedCircle,
-    MinimumAreaRectangle, MinimumBoundingCircle, MinimumClearance, MinimumDiameter,
+use crate::algorithm::{
+    ConvexHull, LargestEmptyCircle, MaximumInscribedCircle, MinimumAreaRectangle,
+    MinimumBoundingCircle, MinimumClearance, MinimumDiameter,
 };
-pub use crate::ops::{
-    ConcaveHull, ConcaveHullOfPolygons, GeometryFixer, MakeValid, MakeValidMethod, MakeValidParams,
-};
-pub use crate::simplify::{
+use crate::ops::{ConcaveHull, ConcaveHullOfPolygons, MakeValid};
+pub use crate::ops::{MakeValidMethod, MakeValidParams};
+use crate::simplify::{
     DouglasPeuckerSimplifier, PolygonHullSimplifier, TopologyPreservingSimplifier,
 };
-pub use crate::valid::{
-    IsSimpleOp, IsValidOp, TopologyValidationError, TopologyValidationErrorType,
-};
+use crate::valid::{IsSimpleOp, IsValidOp};
 
 use crate::api::context::GeosContext;
 

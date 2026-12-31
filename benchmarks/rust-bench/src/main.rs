@@ -9,11 +9,8 @@ use std::thread;
 use std::time::Instant;
 
 use geos_rs::{
-    buffer, clip_by_rect, concave_hull, contains, convex_hull, create_point_from_xy,
-    create_rectangle, delaunay_triangulation, difference, distance, distance_indexed,
-    hausdorff_distance, intersection, intersects, is_valid, make_valid, polygonize, prepare,
-    relate_string, simplify, topology_preserve_simplify, unary_union, voronoi_diagram, ByteOrder,
-    Geometry, PreparedGeometry, StrTree, WkbReader, WkbWriter, WktReader, WktWriter,
+    ByteOrder, Geometry, PreparedGeometry, StrTree, VoronoiOptions, WkbReader, WkbWriter,
+    WktReader, WktWriter,
 };
 
 #[derive(Clone, Copy)]
@@ -246,31 +243,32 @@ impl OwnedFixtures {
 
         let pt_geoms_100k = query_pts_100k
             .iter()
-            .map(|&(x, y)| create_point_from_xy(x, y))
+            .map(|&(x, y)| Geometry::point(x, y))
             .collect();
-        let warm_pt0 = create_point_from_xy(500.0, 500.0);
-        let warm_pt1 = create_point_from_xy(510.0, 510.0);
+        let warm_pt0 = Geometry::point(500.0, 500.0);
+        let warm_pt1 = Geometry::point(510.0, 510.0);
 
         let wkt_r = WktReader::new();
-        let mut wkt_w = WktWriter::new();
-        wkt_w.set_trim(true);
-        wkt_w.set_rounding_precision(-1);
+        let wkt_w = WktWriter::new()
+            .with_trim(true)
+            .with_rounding_precision(None);
 
         let wkb_r = WkbReader::new();
-        let mut wkb_w = WkbWriter::new();
-        wkb_w.set_output_dimension(2).unwrap();
-        wkb_w.set_byte_order(ByteOrder::LittleEndian);
-        wkb_w.set_include_srid(false);
+        let wkb_w = WkbWriter::new()
+            .with_output_dimension(2)
+            .unwrap()
+            .with_byte_order(ByteOrder::LittleEndian)
+            .with_include_srid(false);
 
         let item_boxes = read_boxes_bin(dir, "strtree_items_50k.bin");
         let query_boxes = read_boxes_bin(dir, "strtree_queries_50k.bin");
         let str_item_geoms: Vec<Geometry> = item_boxes
             .iter()
-            .map(|b| create_rectangle(b.minx, b.miny, b.maxx, b.maxy))
+            .map(|b| Geometry::rectangle(b.minx, b.miny, b.maxx, b.maxy))
             .collect();
         let str_query_geoms: Vec<Geometry> = query_boxes
             .iter()
-            .map(|b| create_rectangle(b.minx, b.miny, b.maxx, b.maxy))
+            .map(|b| Geometry::rectangle(b.minx, b.miny, b.maxx, b.maxy))
             .collect();
 
         let n_str_items = item_boxes.len();
@@ -428,7 +426,7 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
         "io_wkb_write_collection" => wkb_write_sink(st, &st.mc_geom, out),
 
         "pred_prepared_build_dense" => {
-            let p = prepare(&st.dense_poly).unwrap();
+            let p = st.dense_poly.prepare().unwrap();
             let r = i64::from(p.contains(&st.warm_pt0).unwrap())
                 + i64::from(p.contains(&st.warm_pt1).unwrap());
             if let Some(cs) = out {
@@ -460,16 +458,16 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
         ),
         "pred_unprepared_intersects_500" => count_weighted(
             w.count,
-            |i| intersects(&st.dense_poly, &st.pt_geoms_100k[i]).unwrap(),
+            |i| st.dense_poly.intersects(&st.pt_geoms_100k[i]).unwrap(),
             out,
         ),
         "pred_unprepared_contains_500" => count_weighted(
             w.count,
-            |i| contains(&st.dense_poly, &st.pt_geoms_100k[i]).unwrap(),
+            |i| st.dense_poly.contains(&st.pt_geoms_100k[i]).unwrap(),
             out,
         ),
         "pred_relate_poly_poly" => {
-            let im = relate_string(&st.overlay_a, &st.overlay_b).unwrap();
+            let im = st.overlay_a.relate_string(&st.overlay_b).unwrap();
             if let Some(cs) = out {
                 *cs = Checksum {
                     i64: im.len() as i64,
@@ -486,60 +484,64 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
         ),
 
         "overlay_intersection" => geom_sink(
-            &intersection(&st.overlay_a, &st.overlay_b).unwrap(),
+            &st.overlay_a.intersection(&st.overlay_b).unwrap(),
             out,
             false,
         ),
-        "overlay_difference" => geom_sink(
-            &difference(&st.overlay_a, &st.overlay_b).unwrap(),
-            out,
-            false,
-        ),
-        "overlay_unary_union" => geom_sink(&unary_union(&st.union_batch).unwrap(), out, false),
+        "overlay_difference" => {
+            geom_sink(&st.overlay_a.difference(&st.overlay_b).unwrap(), out, false)
+        }
+        "overlay_unary_union" => geom_sink(&st.union_batch.unary_union().unwrap(), out, false),
         "overlay_clip_by_rect" => geom_sink(
-            &clip_by_rect(&st.dense_poly, w.rect[0], w.rect[1], w.rect[2], w.rect[3]).unwrap(),
+            &st.dense_poly
+                .clip_by_rect(w.rect[0], w.rect[1], w.rect[2], w.rect[3])
+                .unwrap(),
             out,
             false,
         ),
 
         "buffer_linestring_pos" => geom_sink(
-            &buffer(&st.dense_line, w.param_f64, w.param_i32).unwrap(),
+            &st.dense_line.buffer(w.param_f64, w.param_i32).unwrap(),
             out,
             false,
         ),
         "buffer_polygon" => geom_sink(
-            &buffer(&st.buffer_poly, w.param_f64, w.param_i32).unwrap(),
+            &st.buffer_poly.buffer(w.param_f64, w.param_i32).unwrap(),
             out,
             false,
         ),
 
-        "dist_polygon_pair" => dist_sink(distance(&st.dist_poly_a, &st.dist_poly_b), out),
+        "dist_polygon_pair" => dist_sink(st.dist_poly_a.distance(&st.dist_poly_b), out),
         "dist_indexed_polygon_pair" => dist_sink(
-            distance_indexed(&st.dist_poly_a, &st.dist_poly_b).unwrap(),
+            st.dist_poly_a.distance_indexed(&st.dist_poly_b).unwrap(),
             out,
         ),
         "dist_hausdorff_linestrings" => dist_sink(
-            hausdorff_distance(&st.hausdorff_a, &st.hausdorff_b).unwrap(),
+            st.hausdorff_a.hausdorff_distance(&st.hausdorff_b).unwrap(),
             out,
         ),
 
         "simplify_dp_dense_poly" => {
-            geom_sink(&simplify(&st.dense_poly, w.param_f64).unwrap(), out, false)
+            geom_sink(&st.dense_poly.simplify(w.param_f64).unwrap(), out, false)
         }
         "simplify_tp_dense_poly" => geom_sink(
-            &topology_preserve_simplify(&st.dense_poly, w.param_f64).unwrap(),
+            &st.dense_poly
+                .topology_preserve_simplify(w.param_f64)
+                .unwrap(),
             out,
             false,
         ),
 
-        "hull_convex_10k" => geom_sink(&convex_hull(&st.sites_10k).unwrap(), out, false),
+        "hull_convex_10k" => geom_sink(&st.sites_10k.convex_hull().unwrap(), out, false),
         "hull_concave_2k" => geom_sink(
-            &concave_hull(&st.sites_2k, w.param_f64, w.param_i32 != 0).unwrap(),
+            &st.sites_2k
+                .concave_hull(w.param_f64, w.param_i32 != 0)
+                .unwrap(),
             out,
             false,
         ),
         "construct_polygonize_grid" => {
-            let g = polygonize(&ctx.polygonize_refs).unwrap();
+            let g = Geometry::polygonize_all(&ctx.polygonize_refs).unwrap();
             if let Some(cs) = out {
                 *cs = Checksum {
                     i64: g.num_geometries() as i64,
@@ -556,7 +558,7 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
             } else {
                 &st.sites_10k
             };
-            let g = delaunay_triangulation(sites, w.param_f64, false).unwrap();
+            let g = sites.delaunay_triangulation(w.param_f64, false).unwrap();
             if let Some(cs) = out {
                 *cs = Checksum {
                     i64: g.num_geometries() as i64,
@@ -572,7 +574,9 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
             } else {
                 &st.sites_10k
             };
-            let g = voronoi_diagram(sites, None, w.param_f64, false, false).unwrap();
+            let g = sites
+                .voronoi_diagram(None, VoronoiOptions::new().with_tolerance(w.param_f64))
+                .unwrap();
             if let Some(cs) = out {
                 *cs = Checksum {
                     i64: g.num_geometries() as i64,
@@ -651,7 +655,7 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
         }
 
         "valid_is_valid_complex" => {
-            let v = is_valid(&st.dense_poly).unwrap();
+            let v = st.dense_poly.is_valid().unwrap();
             if let Some(cs) = out {
                 *cs = Checksum {
                     i64: i64::from(v),
@@ -663,7 +667,7 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
         }
         "valid_is_valid_mixed_batch" => count_weighted(
             st.mixed_valid_polys.len(),
-            |i| is_valid(&st.mixed_valid_polys[i]).unwrap(),
+            |i| st.mixed_valid_polys[i].is_valid().unwrap(),
             out,
         ),
         "valid_make_valid_batch" => {
@@ -673,11 +677,11 @@ fn run_single_op(ctx: &BenchCtx<'_>, w: &Workload, out: Option<&mut Checksum>) -
             let mut sink: u64 = 0;
             let verify = out.is_some();
             for g in &st.invalid_polys {
-                let r = make_valid(g).unwrap();
+                let r = g.make_valid().unwrap();
                 if verify {
                     total_coords += r.num_points() as i64;
                     total_area += r.area();
-                    if is_valid(&r).unwrap() {
+                    if r.is_valid().unwrap() {
                         valid_repaired += 1;
                     }
                 } else {
@@ -801,9 +805,9 @@ fn run_mt_prepared_contains(
         || {},
         |tid, drive| {
             let poly = parse_wkb(&st.dense_poly_wkb);
-            let prep = prepare(&poly).unwrap();
-            let w0 = create_point_from_xy(500.0, 500.0);
-            let w1 = create_point_from_xy(510.0, 510.0);
+            let prep = poly.prepare().unwrap();
+            let w0 = Geometry::point(500.0, 500.0);
+            let w1 = Geometry::point(510.0, 510.0);
             let _ = prep.contains(&w0).unwrap();
             let _ = prep.contains(&w1).unwrap();
 
@@ -811,7 +815,7 @@ fn run_mt_prepared_contains(
             let hi = (total * (tid + 1)) / n_threads;
             let local_pts: Vec<Geometry> = st.query_pts_400k[lo..hi]
                 .iter()
-                .map(|&(x, y)| create_point_from_xy(x, y))
+                .map(|&(x, y)| Geometry::point(x, y))
                 .collect();
 
             drive(&mut |verify| {
@@ -866,7 +870,7 @@ fn run_mt_buffer_batch(
                     if idx >= n_items {
                         break;
                     }
-                    let r = buffer(&local_geoms[idx], wl.param_f64, wl.param_i32).unwrap();
+                    let r = local_geoms[idx].buffer(wl.param_f64, wl.param_i32).unwrap();
                     if verify {
                         local_verify.push((idx, r.num_points() as i64, r.area()));
                     }
@@ -983,7 +987,7 @@ fn main() {
     }
 
     let owned = OwnedFixtures::load(&fixtures_dir);
-    let prep_dense = prepare(&owned.dense_poly).unwrap();
+    let prep_dense = owned.dense_poly.prepare().unwrap();
     let _ = prep_dense.contains(&owned.warm_pt0).unwrap();
     let _ = prep_dense.contains(&owned.warm_pt1).unwrap();
     let _ = prep_dense.intersects(&owned.pred_poly_batch[0]).unwrap();

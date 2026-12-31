@@ -33,10 +33,10 @@ use crate::api::io::{
 use crate::api::overlay::{
     build_area, clip_by_rect, difference, difference_prec, disjoint_subset_union,
     grid_intersection_fractions, intersection, intersection_prec, line_dissolve, line_merge,
-    line_merge_directed, node, polygonize_full, polygonize_geometry, polygonize_valid_geometry,
-    set_precision, shared_paths, snap, split, subdivide_by_grid, sym_difference,
-    sym_difference_prec, unary_union, unary_union_prec, union, union_cascaded, union_prec, Matrix,
-    PolygonizeFullResult, PrecisionOptions,
+    line_merge_directed, node, polygonize_full, polygonize_geometry, polygonize_iter,
+    polygonize_valid_geometry, set_precision, shared_paths, snap, split, subdivide_by_grid,
+    sym_difference, sym_difference_prec, unary_union, unary_union_prec, union, union_cascaded,
+    union_prec, Matrix, PolygonizeFullResult, PrecisionOptions,
 };
 use crate::api::predicates::{
     equals_norm, intersects_ref, prepare, OwnedPreparedGeometry, PreparedGeometry,
@@ -575,6 +575,15 @@ impl Geometry {
     #[inline]
     pub fn polygonize(&self) -> GeosResult<Self> {
         polygonize_geometry(self)
+    }
+
+    /// Polygonizes the linework across all geometries yielded by `geoms` into a
+    /// `GeometryCollection` of surfaces.
+    #[inline]
+    pub fn polygonize_all<G: AsGeometryRef>(
+        geoms: impl IntoIterator<Item = G>,
+    ) -> GeosResult<Self> {
+        polygonize_iter(geoms)
     }
 
     /// Polygonizes the linework of `self` into a single valid polygonal geometry.

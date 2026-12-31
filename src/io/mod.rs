@@ -15,31 +15,27 @@
 
 #![forbid(unsafe_code)]
 
-pub mod byte_order;
-pub mod geojson;
-pub mod json;
-pub mod ordinates;
-pub mod tokenizer;
-pub mod wkb;
-pub mod wkt;
-pub mod writer;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod byte_order;
+pub(crate) mod geojson;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod json;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod ordinates;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod tokenizer;
+pub(crate) mod wkb;
+pub(crate) mod wkt;
+#[allow(dead_code, unused_imports)]
+pub(crate) mod writer;
 
-pub use byte_order::{
-    wkb_constants, wkb_quiet_nan, ByteOrder, ByteOrderDataInStream, ByteOrderValues, WkbFlavor,
-    WkbType, WKB_QUIET_NAN_BITS,
-};
+pub use byte_order::{ByteOrder, WkbFlavor};
 pub use geojson::{
     GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue,
-    GeoJsonWriter, MAX_PARSE_DEPTH as MAX_GEOJSON_PARSE_DEPTH,
+    GeoJsonWriter,
 };
-pub use json::{
-    parse_json, parse_json_with_max_depth, JsonNumber, JsonObject, JsonValue, MAX_JSON_DEPTH,
-};
-pub use ordinates::{CheckOrdinatesFilter, OrdinateSet};
-pub use tokenizer::{StringTokenizer, Token, TokenType};
-pub use wkb::{WkbReader, WkbStreamReader, WkbWriter, MAX_PARSE_DEPTH as MAX_WKB_PARSE_DEPTH};
-pub use wkt::{WktReader, WktStreamReader, WktWriter, MAX_PARSE_DEPTH as MAX_WKT_PARSE_DEPTH};
-pub use writer::Writer;
+pub use wkb::{WkbReader, WkbStreamReader, WkbWriter};
+pub use wkt::{WktReader, WktStreamReader, WktWriter};
 
 #[cfg(test)]
 mod tests {
@@ -49,6 +45,11 @@ mod tests {
     use crate::core::{CoordinateSequence, CoordinateXY, PrecisionModel};
     use crate::geom::{Geometry, GeometryFactory, GeometryTypeId};
 
+    use super::byte_order::{wkb_constants, WkbType, WKB_QUIET_NAN_BITS};
+    use super::geojson::reader::MAX_PARSE_DEPTH as MAX_GEOJSON_PARSE_DEPTH;
+    use super::json::{parse_json, MAX_JSON_DEPTH};
+    use super::wkb::reader::MAX_PARSE_DEPTH as MAX_WKB_PARSE_DEPTH;
+    use super::wkt::reader::MAX_PARSE_DEPTH as MAX_WKT_PARSE_DEPTH;
     use super::*;
 
     fn assert_send_sync<T: Send + Sync>() {}

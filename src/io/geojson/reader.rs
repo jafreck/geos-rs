@@ -58,8 +58,8 @@ impl GeoJsonReader {
         self.read_value(&j)
     }
 
-    /// Parses a pre-parsed [`JsonValue`] (Geometry, Feature, or FeatureCollection) into a [`Geometry`].
-    pub fn read_value(&self, j: &JsonValue) -> GeosResult<Geometry> {
+    /// Parses a pre-parsed `JsonValue` (Geometry, Feature, or FeatureCollection) into a [`Geometry`].
+    pub(crate) fn read_value(&self, j: &JsonValue) -> GeosResult<Geometry> {
         let obj = require_object(j, "GeoJSON root")?;
         let type_str = require_type(obj)?;
         match type_str {
@@ -81,8 +81,11 @@ impl GeoJsonReader {
         self.read_features_value(&j)
     }
 
-    /// Parses a pre-parsed [`JsonValue`] into a [`GeoJsonFeatureCollection`].
-    pub fn read_features_value(&self, j: &JsonValue) -> GeosResult<GeoJsonFeatureCollection> {
+    /// Parses a pre-parsed `JsonValue` into a [`GeoJsonFeatureCollection`].
+    pub(crate) fn read_features_value(
+        &self,
+        j: &JsonValue,
+    ) -> GeosResult<GeoJsonFeatureCollection> {
         let obj = require_object(j, "GeoJSON root")?;
         let type_str = require_type(obj)?;
         match type_str {

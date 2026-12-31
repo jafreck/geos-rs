@@ -16,7 +16,7 @@ mod io_geom;
 mod measure_construct_cov_cluster;
 mod relate_overlay_buffer;
 
-use geos_rs::core::GeosResult;
+use geos_rs::GeosResult;
 
 use crate::protocol::{Request, Response};
 
@@ -145,7 +145,7 @@ pub fn try_dispatch(req: &Request) -> Option<Response> {
 mod tests {
     use std::collections::HashSet;
 
-    use geos_rs::io::json::JsonValue;
+    use crate::json::JsonValue;
 
     use super::*;
     use crate::protocol::parse_request_line;

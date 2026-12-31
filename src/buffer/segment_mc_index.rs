@@ -62,7 +62,7 @@ impl<'a> SegmentMCIndex<'a> {
 mod tests {
     use super::*;
     use crate::core::CoordinateXY;
-    use crate::index::FnSelectAction;
+    use crate::index::chain::FnSelectAction;
 
     #[test]
     fn empty_and_single_point_sequences() {

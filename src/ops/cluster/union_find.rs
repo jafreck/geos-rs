@@ -272,7 +272,7 @@ impl Clusters {
     }
 }
 
-/// Iterator over clusters in a [`Clusters`] container, yielding `&[usize]` per cluster.
+/// Iterator over clusters in a [`ClusterInfo`](crate::cluster::ClusterInfo), yielding `&[usize]` per cluster.
 #[derive(Debug, Clone)]
 pub struct ClustersIter<'a> {
     clusters: &'a Clusters,

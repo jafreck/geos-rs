@@ -275,7 +275,8 @@ impl CircularString {
 
     /// Returns [`GeometrySortIndex::CircularString`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::CircularString
     }
 
@@ -472,15 +473,6 @@ impl CircularString {
         self.points.equals_identical(&other.points)
     }
 
-    /// Compares this circular string to another (`-1`, `0`, or `1`), matching `SimpleCurve::compareToSameClass`.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this circular string to another returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -508,13 +500,13 @@ impl CircularString {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all vertices.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.points.apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all vertices (copy-on-write),
     /// clearing cached arcs and refreshing the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         self.arcs = OnceLock::new();
         Arc::make_mut(&mut self.points).apply_rw(filter);
         self.geometry_changed_action();
@@ -529,13 +521,17 @@ impl CircularString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.points.apply_seq_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all vertices (copy-on-write),
     /// clearing cached arcs and refreshing the envelope if changed.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         self.arcs = OnceLock::new();
         if self.is_empty() {
             return;

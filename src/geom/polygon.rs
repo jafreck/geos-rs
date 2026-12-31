@@ -218,7 +218,8 @@ impl Polygon {
 
     /// Returns [`GeometrySortIndex::Polygon`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::Polygon
     }
 
@@ -442,15 +443,6 @@ impl Polygon {
         true
     }
 
-    /// Compares this polygon to another (`-1`, `0`, or `1`), matching `Surface::compareToSameClass`.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this polygon to another returning a total [`Ordering`].
     ///
     /// Matches GEOS `Surface::compareToSameClass`: compares empty state, then shell,
@@ -483,7 +475,7 @@ impl Polygon {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to shell and all holes.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.shell.apply_ro(filter);
         for hole in &self.holes {
             if filter.is_done() {
@@ -494,7 +486,7 @@ impl Polygon {
     }
 
     /// Applies a read-write [`CoordinateMutator`] to shell and all holes, refreshing envelopes.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         self.shell.apply_rw(filter);
         for hole in &mut self.holes {
             if filter.is_done() {
@@ -513,7 +505,8 @@ impl Polygon {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to shell and all holes.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.shell.apply_sequence_ro(filter);
         for hole in &self.holes {
             if filter.is_done() {
@@ -524,7 +517,10 @@ impl Polygon {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to shell and all holes.
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         self.shell.apply_sequence_rw(filter);
         for hole in &mut self.holes {
             if filter.is_done() {

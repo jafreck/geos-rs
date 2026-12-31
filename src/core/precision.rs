@@ -27,7 +27,7 @@ pub enum PrecisionModelType {
 /// Specifies the precision model (allowable coordinate grid) of a geometry.
 ///
 /// Supports `Floating` (full `f64`), `FloatingSingle` (`f32` rounded back to `f64`),
-/// and `Fixed` (asymmetric arithmetic rounding using [`crate::core::util::round`]).
+/// and `Fixed` (asymmetric arithmetic rounding).
 #[derive(Debug, Clone, Copy)]
 pub struct PrecisionModel {
     model_type: PrecisionModelType,
@@ -209,7 +209,7 @@ impl PrecisionModel {
     ///
     /// Returns `-1`, `0`, or `1`, mirroring `PrecisionModel::compareTo`.
     #[inline]
-    pub fn compare_to(&self, other: &Self) -> i32 {
+    pub(crate) fn compare_to(&self, other: &Self) -> i32 {
         let a = self.maximum_significant_digits();
         let b = other.maximum_significant_digits();
         match a.cmp(&b) {

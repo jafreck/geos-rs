@@ -9,6 +9,32 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 
 ## [Unreleased]
 
+> Target release: **0.2.0** (breaking public API overhaul from `0.1.1`).
+
+### Added
+- `OwnedPreparedGeometry` (`'static + Send + Sync`) and `Geometry::into_prepared` / `PreparedGeometry::to_owned_prepared` for storing prepared geometries without borrowed lifetimes.
+- Standard Rust traits and iterators: `Display` on `Geometry`, `GeometryRef`, and all 13 concrete geometry types; `FromStr` on `Geometry`; `TryFrom<Geometry>` and `into_*` downcasts for all 13 geometry types; `Geometry::geometries()`; `IntoIterator` on collections, `CompoundCurve`, `ClusterInfo`, and `&StrTree`; `StrTree::iter()`; and sealed `AsGeometryRef` for zero-copy concrete geometry arguments.
+- `Geometry::polygonize_all` for polygonizing any iterator of geometries without falling back to `capi`.
+- Fluent `#[must_use]` `with_*` builders across `BufferParameters`, `CurveToLineParams`, `LineToCurveParams`, `WktReader`, `WktWriter`, `WkbReader`, `WkbWriter`, `GeoJsonWriter`, `VoronoiOptions`, `MakeValidParams`, `CoverageCleanParams`, and `GeosContext`.
+- Typed options and results replacing raw C bitmasks and sentinels: `PrecisionOptions`, `Validity`, `IsValidOptions`, `Simplicity`, `ConcaveHullOfPolygonsOptions`, `SnappingDistance`.
+- Structure-of-Arrays coordinate sequence interop (`CoordinateSequence::from_arrays`, `to_arrays -> CoordinateArrays`, `copy_to_arrays`) and `CoordinateSequence::is_ccw`.
+- Inherent context-aware methods on `GeosContext` (`ctx.intersects`, `ctx.prepared_*`, `ctx.buffer`, `ctx.intersection`, `ctx.centroid`, `ctx.boundary`, `ctx.make_valid`, `ctx.simplify`, etc.) and dedicated `geos_rs::capi` module for 1:1 C-API free functions and `GEOS*` integer constants.
+
+### Breaking Changes
+- **Curated public module surface**: Internal C++ port modules (`algorithm`, `core`, `linearref`, `noding`, `ops`, `overlay`, `planargraph`, `polygonize`, `relate`, `simplify`, `triangulate`, `valid`, and low-level `buffer`/`geom`/`index`/`io` internals) are now `pub(crate)`. Public APIs are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and `capi`, with curated crate-root re-exports.
+- **Oracle harness helpers removed from `geos-rs`**: Oracle-protocol helper functions and DTOs were moved out of the library crate into `crates/geos-oracle-runner`.
+- **`GeometryExt` collapsed into `Geometry`**: Replaced the sealed `GeometryExt` trait with inherent methods and associated constructors on `Geometry`, using concrete return types (`Point`, `MultiPoint`, `LineString`) where GEOS guarantees a specific geometry type.
+- **C-API free functions moved to `geos_rs::capi`**: Top-level C-API free functions and `GEOS*` integer constants are now under `geos_rs::capi` instead of the crate root.
+- **Renamed types, methods, and enum variants**:
+  - Acronym casing standardized: `WKTReader`/`WKTWriter`/`WKTStreamReader` → `WktReader`/`WktWriter`/`WktStreamReader`, `WKBReader`/`WKBWriter`/`WKBStreamReader` → `WkbReader`/`WkbWriter`/`WkbStreamReader`, `GeoJSON*` → `GeoJson*`, `STRtree`/`WKBFlavor` → `StrTree`/`WkbFlavor`.
+  - Enum variants de-stuttered: `EndCapStyle::{Round, Flat, Square}`, `JoinStyle::{Round, Mitre, Bevel}`, `OverlapMergeStrategy::{LongestBorder, MaxArea, MinArea, MinIndex}`.
+  - `WkbWriter::get_wkb_type*` renamed to `wkb_type_code*`, `BufferParameters::with_quad_segs` replaced by `with_quadrant_segments`, `compare_to -> i32` made `pub(crate)` in favor of `cmp_geom -> Ordering`.
+- **Signature and return-type updates**:
+  - Infallible Euclidean distance methods on `Geometry`: `distance -> f64`, `distance_within -> bool`, `nearest_points -> Option<CoordinateSequence>` (plus `nearest_points_pair`).
+  - Parameter order aligned to `(width, params)` on `buffer_with_params` / `offset_curve_with_params`.
+  - `GeosError` marked `#[non_exhaustive]`.
+  - `CoverageCleanParams` snapping distance uses typed `SnappingDistance` and rejects non-finite values.
+
 ## [0.1.1] - 2026-12-30
 
 ### Added

@@ -23,24 +23,27 @@ cargo add geos-rs
 ```
 
 ```rust
-use geos_rs::{geom_from_wkt, GeometryExt};
+use geos_rs::{BufferParameters, EndCapStyle, Geometry};
 
 fn main() -> geos_rs::GeosResult<()> {
-    let a = geom_from_wkt("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))")?;
-    let b = geom_from_wkt("POLYGON ((5 5, 15 5, 15 15, 5 15, 5 5))")?;
+    let a: Geometry = "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))".parse()?;
+    let b = Geometry::rectangle(5.0, 5.0, 15.0, 15.0);
 
     let intersection = a.intersection(&b)?;
-    let buffered = intersection.buffer(1.0, 8)?;
-    let prepared = a.prepare()?;
+    let buffered = intersection.buffer_with_params(
+        1.0,
+        BufferParameters::new().with_end_cap_style(EndCapStyle::Flat),
+    )?;
+    let prepared = a.into_prepared()?;
 
     assert!(prepared.intersects(&b)?);
     assert!((intersection.area() - 25.0).abs() < 1e-12);
-    println!("{}", buffered.to_wkt());
+    println!("{buffered}");
     Ok(())
 }
 ```
 
-The crate root re-exports the high-level API and the `GeometryExt` trait, while lower-level subsystems live under modules such as `geom`, `io`, `overlay`, and `index`. See [docs.rs/geos-rs](https://docs.rs/geos-rs) for the full API reference.
+All high-level operations are inherent methods on `Geometry`, `PreparedGeometry` / `OwnedPreparedGeometry`, `GeosContext`, and `StrTree`. Topic modules are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and a 1:1 C-API compatibility layer under `capi`. See [docs.rs/geos-rs](https://docs.rs/geos-rs) for the full API reference.
 
 ## Migration Provenance
 

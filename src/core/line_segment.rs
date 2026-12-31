@@ -957,6 +957,7 @@ impl LineSegment {
     }
 
     /// Converts this segment into a 2-point [`CoordinateSequence`].
+    #[allow(clippy::wrong_self_convention)]
     #[inline]
     pub fn to_coordinate_sequence(&self) -> CoordinateSequence {
         CoordinateSequence::from_xyz(&[self.p0, self.p1])

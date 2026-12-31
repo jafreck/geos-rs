@@ -236,7 +236,8 @@ impl LineString {
 
     /// Returns [`GeometrySortIndex::LineString`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::LineString
     }
 
@@ -401,15 +402,6 @@ impl LineString {
         self.points.equals_identical(&other.points)
     }
 
-    /// Compares this linestring to another (`-1`, `0`, or `1`), matching `SimpleCurve::compareToSameClass`.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this linestring to another returning a total [`Ordering`].
     ///
     /// Matches GEOS `SimpleCurve::compareToSameClass`: compares empty state, then vertex count,
@@ -440,12 +432,12 @@ impl LineString {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to all vertices.
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.points.apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`] to all vertices (copy-on-write) and refreshes the envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         Arc::make_mut(&mut self.points).apply_rw(filter);
         self.geometry_changed_action();
     }
@@ -458,12 +450,16 @@ impl LineString {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to all vertices.
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.points.apply_seq_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to all vertices (copy-on-write).
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         if self.is_empty() {
             return;
         }
@@ -653,7 +649,7 @@ mod tests {
             ]))
             .unwrap();
         // Matches GEOS SimpleCurve::compareToSameClass (vertex count compared first)
-        assert_eq!(shorter.compare_to(&longer), -1);
-        assert_eq!(longer.compare_to(&shorter), 1);
+        assert_eq!(shorter.cmp_geom(&longer), Ordering::Less);
+        assert_eq!(longer.cmp_geom(&shorter), Ordering::Greater);
     }
 }

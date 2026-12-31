@@ -7,9 +7,9 @@
 
 use crate::core::GeosResult;
 use crate::geom::{Geometry, GeometryFactory};
-pub use crate::io::{
-    ByteOrder, GeoJsonFeature, GeoJsonFeatureCollection, GeoJsonReader, GeoJsonType, GeoJsonValue,
-    GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter, WktReader, WktWriter,
+use crate::io::{
+    ByteOrder, GeoJsonReader, GeoJsonType, GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter,
+    WktReader, WktWriter,
 };
 
 // ============================================================================

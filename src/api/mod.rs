@@ -3,7 +3,9 @@
 #![forbid(unsafe_code)]
 
 pub mod buffer;
+pub mod capi;
 pub mod context;
+mod context_methods;
 pub mod distance;
 pub mod geom_ops;
 mod geometry_methods;

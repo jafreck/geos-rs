@@ -25,7 +25,7 @@ use crate::ops::geometry_fixer::GeometryFixer;
 use super::edges::{is_polygonal_geom, CoverageElements, UndirectedSegKey};
 
 /// Strategy for selecting which parent polygon receives an overlapping area
-/// during [`CoverageCleaner`] execution (`enum GEOSOverlapMerge` in GEOS 3.15.1).
+/// during coverage cleaning (`enum GEOSOverlapMerge` in GEOS 3.15.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[repr(i32)]
 pub enum OverlapMergeStrategy {
@@ -113,7 +113,7 @@ impl SnappingDistance {
     }
 }
 
-/// Parameters controlling [`CoverageCleaner`] (`GEOSCoverageCleanParams` in GEOS 3.15.1).
+/// Parameters controlling coverage cleaning (`GEOSCoverageCleanParams` in GEOS 3.15.1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CoverageCleanParams {
     /// Snapping tolerance (`< 0.0` = auto from extent, `0.0` = disabled, `> 0.0` = explicit).

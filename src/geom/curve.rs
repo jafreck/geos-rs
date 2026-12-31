@@ -257,7 +257,8 @@ impl SimpleCurve {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         self.as_ref().sort_index()
     }
 
@@ -360,12 +361,6 @@ impl SimpleCurve {
         self.as_ref().equals_identical(other.as_ref())
     }
 
-    /// Compares this simple curve to `other` (`-1`, `0`, or `1`).
-    #[inline]
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        self.as_ref().compare_to(other.as_ref())
-    }
-
     /// Compares this simple curve to `other` returning a total [`Ordering`].
     #[inline]
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
@@ -373,12 +368,12 @@ impl SimpleCurve {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.as_ref().apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`].
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_rw(filter),
             Self::LinearRing(g) => g.apply_rw(filter),
@@ -396,12 +391,16 @@ impl SimpleCurve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         match self {
             Self::LineString(g) => g.apply_sequence_rw(filter),
             Self::LinearRing(g) => g.apply_sequence_rw(filter),
@@ -657,7 +656,8 @@ impl<'a> SimpleCurveRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
 
@@ -769,15 +769,6 @@ impl<'a> SimpleCurveRef<'a> {
         }
     }
 
-    /// Compares this simple curve against `other` (`-1`, `0`, or `1`).
-    pub fn compare_to(self, other: SimpleCurveRef<'_>) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this simple curve against `other` returning a total [`Ordering`].
     pub fn cmp_geom(self, other: SimpleCurveRef<'_>) -> Ordering {
         match self.sort_index().cmp(&other.sort_index()) {
@@ -802,7 +793,7 @@ impl<'a> SimpleCurveRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_ro(filter),
             Self::LinearRing(g) => g.apply_ro(filter),
@@ -811,7 +802,8 @@ impl<'a> SimpleCurveRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_sequence_ro(filter),
             Self::LinearRing(g) => g.apply_sequence_ro(filter),
@@ -1087,7 +1079,8 @@ impl Curve {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         self.as_ref().sort_index()
     }
 
@@ -1193,12 +1186,6 @@ impl Curve {
         self.as_ref().equals_identical(other.as_ref())
     }
 
-    /// Compares this curve against `other` (`-1`, `0`, or `1`).
-    #[inline]
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        self.as_ref().compare_to(other.as_ref())
-    }
-
     /// Compares this curve against `other` returning a total [`Ordering`].
     #[inline]
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
@@ -1206,12 +1193,12 @@ impl Curve {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.as_ref().apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`].
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_rw(filter),
             Self::LinearRing(g) => g.apply_rw(filter),
@@ -1231,12 +1218,16 @@ impl Curve {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         self.as_ref().apply_sequence_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         match self {
             Self::LineString(g) => g.apply_sequence_rw(filter),
             Self::LinearRing(g) => g.apply_sequence_rw(filter),
@@ -1503,7 +1494,8 @@ impl<'a> CurveRef<'a> {
 
     /// Returns the [`GeometrySortIndex`].
     #[inline]
-    pub const fn sort_index(self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(self) -> GeometrySortIndex {
         self.geometry_type_id().sort_index()
     }
 
@@ -1623,15 +1615,6 @@ impl<'a> CurveRef<'a> {
         }
     }
 
-    /// Compares this curve against `other` (`-1`, `0`, or `1`).
-    pub fn compare_to(self, other: CurveRef<'_>) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this curve against `other` returning a total [`Ordering`].
     pub fn cmp_geom(self, other: CurveRef<'_>) -> Ordering {
         match self.sort_index().cmp(&other.sort_index()) {
@@ -1657,7 +1640,7 @@ impl<'a> CurveRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateFilter`].
-    pub fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_ro(filter),
             Self::LinearRing(g) => g.apply_ro(filter),
@@ -1667,7 +1650,8 @@ impl<'a> CurveRef<'a> {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`].
-    pub fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         match self {
             Self::LineString(g) => g.apply_sequence_ro(filter),
             Self::LinearRing(g) => g.apply_sequence_ro(filter),

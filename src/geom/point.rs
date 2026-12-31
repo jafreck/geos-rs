@@ -256,7 +256,8 @@ impl Point {
 
     /// Returns [`GeometrySortIndex::Point`].
     #[inline]
-    pub const fn sort_index(&self) -> GeometrySortIndex {
+    #[allow(dead_code)]
+    pub(crate) const fn sort_index(&self) -> GeometrySortIndex {
         GeometrySortIndex::Point
     }
 
@@ -341,15 +342,6 @@ impl Point {
         self.coordinates.equals_identical(&other.coordinates)
     }
 
-    /// Compares this point to another point (`-1`, `0`, or `1`), with empty points ordered first.
-    pub fn compare_to(&self, other: &Self) -> i32 {
-        match self.cmp_geom(other) {
-            Ordering::Less => -1,
-            Ordering::Equal => 0,
-            Ordering::Greater => 1,
-        }
-    }
-
     /// Compares this point to another point returning a total [`Ordering`].
     pub fn cmp_geom(&self, other: &Self) -> Ordering {
         if self.is_empty() && other.is_empty() {
@@ -365,12 +357,12 @@ impl Point {
     }
 
     /// Applies a read-only [`CoordinateFilter`] to this point's coordinate (if non-empty).
-    pub fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
+    pub(crate) fn apply_ro(&self, filter: &mut (impl CoordinateFilter + ?Sized)) {
         self.coordinates.apply_ro(filter);
     }
 
     /// Applies a read-write [`CoordinateMutator`] to this point's coordinate and refreshes its envelope.
-    pub fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
+    pub(crate) fn apply_rw(&mut self, filter: &mut (impl CoordinateMutator + ?Sized)) {
         self.coordinates.apply_rw(filter);
         self.geometry_changed_action();
     }
@@ -383,7 +375,8 @@ impl Point {
     }
 
     /// Applies a read-only [`CoordinateSequenceFilter`] to index 0 (if non-empty).
-    pub fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    #[allow(dead_code)]
+    pub(crate) fn apply_sequence_ro(&self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
         if self.is_empty() {
             return;
         }
@@ -391,7 +384,10 @@ impl Point {
     }
 
     /// Applies a read-write [`CoordinateSequenceFilter`] to index 0 (if non-empty).
-    pub fn apply_sequence_rw(&mut self, filter: &mut (impl CoordinateSequenceFilter + ?Sized)) {
+    pub(crate) fn apply_sequence_rw(
+        &mut self,
+        filter: &mut (impl CoordinateSequenceFilter + ?Sized),
+    ) {
         if self.is_empty() {
             return;
         }
@@ -554,9 +550,9 @@ mod tests {
         let e3 = gf.create_empty_point(true, false);
         assert!(e2.equals_exact(&e3, 0.0));
         assert!(!e2.equals_identical(&e3));
-        assert_eq!(e2.compare_to(&e3), 0);
-        assert_eq!(e2.compare_to(&p), -1);
-        assert_eq!(p.compare_to(&e2), 1);
+        assert_eq!(e2.cmp_geom(&e3), Ordering::Equal);
+        assert_eq!(e2.cmp_geom(&p), Ordering::Less);
+        assert_eq!(p.cmp_geom(&e2), Ordering::Greater);
 
         // Boundary is empty GeometryCollection
         let bdy = p.boundary();

@@ -10,17 +10,16 @@
 
 use crate::core::{Envelope, GeosError, GeosResult, PrecisionModel};
 use crate::geom::{Geometry, GeometryFactory, GeometryTypeId, Polygon, Surface};
-pub use crate::noding::GeometryNoder;
-pub use crate::ops::{BuildArea, GeometryFixer, GeometrySplitter, SharedPathsOp};
-pub use crate::overlay::{
-    heuristic_overlay, heuristic_overlay_binary, BoundedGrid, CascadedPolygonUnion, CommonBitsOp,
-    CoverageUnion, DisjointSubsetUnion, EnhancedPrecisionOp, GeometryPrecisionReducer,
-    GeometrySnapper, GridIntersection, Matrix, OverlapUnion, OverlayNG, OverlayNGRobust,
-    OverlayOpCode, OverlayResultValidator, PrecisionReducer, Rectangle, RectangleIntersection,
-    SnapOverlayOp, UnaryUnionNG, UnaryUnionOp,
+use crate::noding::GeometryNoder;
+use crate::ops::{BuildArea, GeometryFixer, GeometrySplitter, SharedPathsOp};
+pub use crate::overlay::Matrix;
+use crate::overlay::{
+    heuristic_overlay_binary, BoundedGrid, DisjointSubsetUnion, GeometryPrecisionReducer,
+    GeometrySnapper, GridIntersection, OverlayNG, OverlayNGRobust, OverlayOpCode, Rectangle,
+    RectangleIntersection, UnaryUnionNG, UnaryUnionOp,
 };
-pub use crate::planargraph::{LineDissolver, LineMerger, LineSequencer};
-pub use crate::polygonize::Polygonizer;
+use crate::planargraph::{LineDissolver, LineMerger};
+use crate::polygonize::Polygonizer;
 
 use crate::api::context::GeosContext;
 
@@ -629,14 +628,28 @@ fn first_non_zero_srid(geoms: &[&Geometry]) -> i32 {
 /// Polygonizes a slice of geometries (`GEOSPolygonize`), returning a `GeometryCollection` of
 /// all formed surfaces (`Polygon` or `CurvePolygon`) with the first non-zero input SRID.
 pub fn polygonize(geoms: &[&Geometry]) -> GeosResult<Geometry> {
+    polygonize_iter(geoms.iter().copied())
+}
+
+/// Streaming polygonizer accepting any iterator of [`AsGeometryRef`] items without extra
+/// intermediate slice allocations.
+pub(crate) fn polygonize_iter<G: crate::geom::AsGeometryRef>(
+    geoms: impl IntoIterator<Item = G>,
+) -> GeosResult<Geometry> {
     let mut plgnzr = Polygonizer::new();
+    let mut srid = 0;
+    let mut factory: Option<GeometryFactory> = None;
     for g in geoms {
-        plgnzr.add(g)?;
+        let cow = g.as_geometry_cow();
+        if factory.is_none() {
+            factory = Some(cow.factory());
+        }
+        if srid == 0 && cow.srid() != 0 {
+            srid = cow.srid();
+        }
+        plgnzr.add(&cow)?;
     }
-    let srid = first_non_zero_srid(geoms);
-    let factory = geoms
-        .first()
-        .map_or_else(GeometryFactory::new, |g| g.factory());
+    let factory = factory.unwrap_or_default();
     let surfaces: Vec<Geometry> = plgnzr.get_surfaces()?.into_iter().map(Into::into).collect();
     let out: Geometry = factory.create_geometry_collection(surfaces).into();
     Ok(with_srid(out, srid))

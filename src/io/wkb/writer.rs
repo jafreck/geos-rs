@@ -163,15 +163,15 @@ impl WkbWriter {
         self
     }
 
-    /// Returns the base [`WkbType`] code for `geom` (`LinearRing` maps to `WkbType::LineString`).
+    /// Returns the base `WkbType` code for `geom` (`LinearRing` maps to `WkbType::LineString`).
     #[inline]
-    pub const fn wkb_type(geom: &Geometry) -> WkbType {
+    pub(crate) const fn wkb_type(geom: &Geometry) -> WkbType {
         Self::wkb_type_ref(geom.as_ref())
     }
 
-    /// Returns the base [`WkbType`] code for `geom` (`LinearRing` maps to `WkbType::LineString`).
+    /// Returns the base `WkbType` code for `geom` (`LinearRing` maps to `WkbType::LineString`).
     #[inline]
-    pub const fn wkb_type_ref(geom: GeometryRef<'_>) -> WkbType {
+    pub(crate) const fn wkb_type_ref(geom: GeometryRef<'_>) -> WkbType {
         match geom.geometry_type_id() {
             GeometryTypeId::Point => WkbType::Point,
             GeometryTypeId::LineString | GeometryTypeId::LinearRing => WkbType::LineString,

@@ -5,21 +5,20 @@
 //! and Morton/nearest-point formatting) to satisfy the `geos-oracle-v1` NDJSON contract
 //! without polluting `geos-rs`'s public library API.
 
-use geos_rs::algorithm::DistanceOp;
-use geos_rs::core::{GeosResult, Orientation};
-use geos_rs::geom::{Geometry, GeometryFactory, GeometryTypeId};
-use geos_rs::io::{
-    ByteOrder, GeoJsonReader, GeoJsonType, GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter,
-    WktReader, WktWriter,
-};
-use geos_rs::{
+use geos_rs::capi::{
     geom_get_extent, is_closed, is_ring, minimum_spanning_tree, prepare, prepared_contains,
     prepared_contains_properly, prepared_contains_xy, prepared_covered_by, prepared_covers,
     prepared_crosses, prepared_disjoint, prepared_distance, prepared_distance_within,
     prepared_intersects, prepared_intersects_xy, prepared_nearest_points, prepared_overlaps,
     prepared_relate_pattern, prepared_relate_string, prepared_touches, prepared_within,
-    write_canonical_wkt, StrTree,
+    write_canonical_wkt,
 };
+use geos_rs::geom::{Geometry, GeometryFactory, GeometryTypeId};
+use geos_rs::io::{
+    ByteOrder, GeoJsonReader, GeoJsonType, GeoJsonWriter, WkbFlavor, WkbReader, WkbWriter,
+    WktReader, WktWriter,
+};
+use geos_rs::{GeosResult, StrTree};
 
 // ============================================================================
 // Roundtrip Helpers
@@ -222,11 +221,9 @@ pub fn geom_info(geom: &Geometry, srid_override: Option<i32>) -> GeometryInfo {
     };
 
     let is_ccw_val = match geom {
-        Geometry::LinearRing(lr) if !lr.is_empty() => {
-            Some(Orientation::is_ccw(lr.coordinates_ro()))
-        }
+        Geometry::LinearRing(lr) if !lr.is_empty() => Some(lr.coordinates_ro().is_ccw()),
         Geometry::LineString(ls) if ls.is_closed() && !ls.is_empty() => {
-            Some(Orientation::is_ccw(ls.coordinates_ro()))
+            Some(ls.coordinates_ro().is_ccw())
         }
         _ => None,
     };
@@ -489,9 +486,7 @@ pub fn strtree_scenario(
                 geom: q.clone(),
             };
             let found = tree
-                .nearest_generic_infallible(q, &probe, |a, b| {
-                    DistanceOp::distance_between(&a.geom, &b.geom)
-                })
+                .nearest_generic_infallible(q, &probe, |a, b| a.geom.distance(&b.geom))
                 .map(|ig| ig.idx);
             nearest_results.push(found);
         }
@@ -535,7 +530,7 @@ pub fn strtree_scenario(
             .nearest_generic_infallible(q, &usize::MAX, |&a, &b| {
                 let ga = if a == usize::MAX { q } else { &geoms[a] };
                 let gb = if b == usize::MAX { q } else { &geoms[b] };
-                DistanceOp::distance_between(ga, gb)
+                ga.distance(gb)
             })
             .copied();
         nearest_results.push(found);
