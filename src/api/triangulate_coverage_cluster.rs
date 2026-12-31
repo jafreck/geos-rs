@@ -39,6 +39,7 @@ pub const GEOS_VORONOI_PRESERVE_ORDER: u32 = 2;
 
 /// Configuration options for [`voronoi_diagram_with_options`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct VoronoiOptions {
     /// Snapping tolerance (`0.0` disables snapping).
     pub tolerance: f64,

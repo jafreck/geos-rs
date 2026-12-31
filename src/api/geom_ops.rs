@@ -915,11 +915,21 @@ pub fn segment_intersection_coords(
 // Space-Filling Curves (Hilbert & Morton)
 // ============================================================================
 
-/// Computes the Hilbert curve index of `geom` within `extent` at precision `level` (`0..=16`)
-/// (`GEOSHilbertCode`).
-pub fn hilbert_code(geom: &Geometry, extent: &Geometry, level: u32) -> GeosResult<u32> {
+/// Zero-copy [`GeometryRef`] variant of [`hilbert_code`].
+pub(crate) fn hilbert_code_ref(
+    geom: crate::geom::GeometryRef<'_>,
+    extent: crate::geom::GeometryRef<'_>,
+    level: u32,
+) -> GeosResult<u32> {
     let encoder = HilbertEncoder::new(level, extent.envelope_internal())?;
     Ok(encoder.encode(geom.envelope_internal()))
+}
+
+/// Computes the Hilbert curve index of `geom` within `extent` at precision `level` (`0..=16`)
+/// (`GEOSHilbertCode`).
+#[inline]
+pub fn hilbert_code(geom: &Geometry, extent: &Geometry, level: u32) -> GeosResult<u32> {
+    hilbert_code_ref(geom.as_ref(), extent.as_ref(), level)
 }
 
 /// Encodes integer grid point `(x, y)` along the Hilbert curve of `level` (`0..=16`).

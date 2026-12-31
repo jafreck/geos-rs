@@ -17,13 +17,13 @@ use crate::api::buffer::{
 use crate::api::distance::{
     frechet_distance, frechet_distance_densify, hausdorff_distance, hausdorff_distance_densify,
     hausdorff_distance_with_points, interpolate_normalized_point, interpolate_point,
-    line_substring, project, project_normalized, HausdorffDistanceResult,
+    line_substring, project_normalized_ref, project_ref, HausdorffDistanceResult,
 };
 use crate::api::geom_ops::{
     create_circular_string, create_collection, create_compound_curve, create_curve_polygon,
     create_line_string, create_linear_ring, create_point_from_xy, create_point_from_xyz,
     create_polygon, create_rectangle, curve_to_line, densify, extract_unique_points_mp,
-    hilbert_code, line_to_curve, oriented_polygons, release_collection, remove_repeated_points,
+    hilbert_code_ref, line_to_curve, oriented_polygons, release_collection, remove_repeated_points,
     transform_xy, transform_xyz,
 };
 use crate::api::io::{
@@ -39,7 +39,7 @@ use crate::api::overlay::{
     union_prec, Matrix, PolygonizeFullResult, PrecisionOptions,
 };
 use crate::api::predicates::{
-    equals_norm, intersects_ref, prepare, OwnedPreparedGeometry, PreparedGeometry,
+    disjoint_ref, equals_norm, intersects_ref, prepare, OwnedPreparedGeometry, PreparedGeometry,
 };
 use crate::api::triangulate_coverage_cluster::{
     cluster_dbscan, cluster_envelope_distance, cluster_envelope_intersects,
@@ -251,8 +251,7 @@ impl Geometry {
     /// Tests whether `self` and `other` are disjoint (`RelateNG`, zero-copy).
     #[inline]
     pub fn disjoint(&self, other: &(impl AsGeometryRef + ?Sized)) -> GeosResult<bool> {
-        let mut pred = RelatePredicate::disjoint();
-        RelateNG::relate_predicate_ref(self.as_ref(), other.as_geometry_ref(), &mut pred)
+        disjoint_ref(self.as_ref(), other.as_geometry_ref())
     }
 
     /// Tests whether `self` touches `other` (`RelateNG`, zero-copy).
@@ -703,8 +702,7 @@ impl Geometry {
     /// Computes the branch-and-bound indexed facet distance between `self` and `other` (zero-copy).
     #[inline]
     pub fn distance_indexed(&self, other: &(impl AsGeometryRef + ?Sized)) -> GeosResult<f64> {
-        let ifd = IndexedFacetDistance::from_ref(self.as_ref())?;
-        ifd.distance_ref(other.as_geometry_ref())
+        IndexedFacetDistance::distance_between_refs(self.as_ref(), other.as_geometry_ref())
     }
 
     /// Computes the nearest pair of points `[p_on_self, p_on_other]`, or `None` if empty (zero-copy).
@@ -775,18 +773,16 @@ impl Geometry {
         frechet_distance_densify(self, &other, densify_frac)
     }
 
-    /// Projects a non-empty `Point` onto linear `self`, returning distance from start.
+    /// Projects a non-empty `Point` onto linear `self`, returning distance from start (zero-copy).
     #[inline]
     pub fn project(&self, point: &(impl AsGeometryRef + ?Sized)) -> GeosResult<f64> {
-        let point = point.as_geometry_cow();
-        project(self, &point)
+        project_ref(self, point.as_geometry_ref())
     }
 
-    /// Projects a non-empty `Point` onto linear `self`, returning normalized fraction in `[0, 1]`.
+    /// Projects a non-empty `Point` onto linear `self`, returning normalized fraction in `[0, 1]` (zero-copy).
     #[inline]
     pub fn project_normalized(&self, point: &(impl AsGeometryRef + ?Sized)) -> GeosResult<f64> {
-        let point = point.as_geometry_cow();
-        project_normalized(self, &point)
+        project_normalized_ref(self, point.as_geometry_ref())
     }
 
     /// Interpolates a [`Point`] along linear `self` at distance `d`.
@@ -887,15 +883,14 @@ impl Geometry {
         transform_xyz(self, callback)
     }
 
-    /// Computes the Hilbert curve index of `self` within `extent` at recursion `level`.
+    /// Computes the Hilbert curve index of `self` within `extent` at recursion `level` (zero-copy).
     #[inline]
     pub fn hilbert_code(
         &self,
         extent: &(impl AsGeometryRef + ?Sized),
         level: u32,
     ) -> GeosResult<u32> {
-        let extent = extent.as_geometry_cow();
-        hilbert_code(self, &extent, level)
+        hilbert_code_ref(self.as_ref(), extent.as_geometry_ref(), level)
     }
 
     // ========================================================================

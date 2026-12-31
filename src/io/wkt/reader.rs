@@ -543,7 +543,7 @@ impl WktReader {
 
         match tokenizer.peek_token() {
             Token::Number(_) => {
-                // Parse "MULTIPOINT (0 0, 1 1)" matching GEOS WktReader.cpp
+                // Parse "MULTIPOINT (0 0, 1 1)" matching GEOS WKTReader.cpp
                 let mut coords =
                     CoordinateSequence::with_zm(0, ordinate_flags.has_z(), ordinate_flags.has_m());
                 loop {

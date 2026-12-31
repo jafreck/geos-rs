@@ -294,9 +294,10 @@ impl SegmentString for RelateSegmentString {
 // RelateGeometry
 // ============================================================================
 
-/// Owned, `'static` cache of prepared [`RelateGeometry`] spatial indexes and metadata.
+/// Owned, `'static` metadata and spatial caches shared between [`RelateGeometry`] and
+/// [`OwnedRelateGeometryCache`].
 #[derive(Debug, Clone)]
-pub(crate) struct OwnedRelateGeometryCache {
+struct RelateGeometryCache {
     geom_env: Envelope,
     geom_dim: Dimension,
     is_line_zero_len: bool,
@@ -305,8 +306,15 @@ pub(crate) struct OwnedRelateGeometryCache {
     has_lines: bool,
     has_areas: bool,
     unique_points: Option<BTreeSet<CoordKey2D>>,
-    locator: Option<OwnedRelatePointLocatorCache>,
+    /// Cached conditioned segment strings for prepared geometry A when extracted without an envelope.
     seg_string_perm_store: Option<Vec<RelateSegmentString>>,
+}
+
+/// Owned, `'static` cache of prepared [`RelateGeometry`] spatial indexes and metadata.
+#[derive(Debug, Clone)]
+pub(crate) struct OwnedRelateGeometryCache {
+    cache: RelateGeometryCache,
+    locator: Option<OwnedRelatePointLocatorCache>,
 }
 
 /// Wraps an input geometry for `RelateNG`, caching dimension metadata, unique points,
@@ -316,20 +324,9 @@ pub(crate) struct OwnedRelateGeometryCache {
 pub struct RelateGeometry<'a> {
     geom: GeometryRef<'a>,
     is_prepared: bool,
-    geom_env: Envelope,
     boundary_node_rule: BoundaryNodeRule,
-    geom_dim: Dimension,
-    is_line_zero_len: bool,
-    is_geom_empty: bool,
-
-    unique_points: Option<BTreeSet<CoordKey2D>>,
+    cache: RelateGeometryCache,
     locator: Option<RelatePointLocator<'a>>,
-    has_points: bool,
-    has_lines: bool,
-    has_areas: bool,
-
-    /// Cached conditioned segment strings for prepared geometry A when extracted without an envelope.
-    seg_string_perm_store: Option<Vec<RelateSegmentString>>,
 }
 
 impl<'a> RelateGeometry<'a> {
@@ -366,80 +363,62 @@ impl<'a> RelateGeometry<'a> {
         let mut rg = Self {
             geom: input,
             is_prepared,
-            geom_env: *input.envelope_internal(),
             boundary_node_rule: bn_rule,
-            geom_dim,
-            is_line_zero_len,
-            is_geom_empty,
-            unique_points: None,
+            cache: RelateGeometryCache {
+                geom_env: *input.envelope_internal(),
+                geom_dim,
+                is_line_zero_len,
+                is_geom_empty,
+                has_points: false,
+                has_lines: false,
+                has_areas: false,
+                unique_points: None,
+                seg_string_perm_store: None,
+            },
             locator: None,
-            has_points: false,
-            has_lines: false,
-            has_areas: false,
-            seg_string_perm_store: None,
         };
         rg.analyze_dimensions();
         rg
     }
 
-    /// Moves all cached prepared state out of `self` in O(1).
+    /// Moves all cached prepared state out of `self` in O(1) with zero allocations.
+    #[inline]
     pub(crate) fn into_owned_cache(self) -> OwnedRelateGeometryCache {
         OwnedRelateGeometryCache {
-            geom_env: self.geom_env,
-            geom_dim: self.geom_dim,
-            is_line_zero_len: self.is_line_zero_len,
-            is_geom_empty: self.is_geom_empty,
-            has_points: self.has_points,
-            has_lines: self.has_lines,
-            has_areas: self.has_areas,
-            unique_points: self.unique_points,
+            cache: self.cache,
             locator: self.locator.map(RelatePointLocator::into_owned_cache),
-            seg_string_perm_store: self.seg_string_perm_store,
         }
     }
 
     /// Clones all cached prepared state out of `self`.
+    #[inline]
     pub(crate) fn to_owned_cache(&self) -> OwnedRelateGeometryCache {
         OwnedRelateGeometryCache {
-            geom_env: self.geom_env,
-            geom_dim: self.geom_dim,
-            is_line_zero_len: self.is_line_zero_len,
-            is_geom_empty: self.is_geom_empty,
-            has_points: self.has_points,
-            has_lines: self.has_lines,
-            has_areas: self.has_areas,
-            unique_points: self.unique_points.clone(),
+            cache: self.cache.clone(),
             locator: self
                 .locator
                 .as_ref()
                 .map(RelatePointLocator::to_owned_cache),
-            seg_string_perm_store: self.seg_string_perm_store.clone(),
         }
     }
 
-    /// Reconstructs a prepared `RelateGeometry` from a persisted [`OwnedRelateGeometryCache`].
+    /// Reconstructs a prepared `RelateGeometry` from a persisted [`OwnedRelateGeometryCache`]
+    /// in O(1) with zero allocations.
+    #[inline]
     pub(crate) fn from_owned_cache(
         input: GeometryRef<'a>,
         is_prepared: bool,
         bn_rule: BoundaryNodeRule,
-        cache: OwnedRelateGeometryCache,
+        owned: OwnedRelateGeometryCache,
     ) -> Self {
         Self {
             geom: input,
             is_prepared,
-            geom_env: cache.geom_env,
             boundary_node_rule: bn_rule,
-            geom_dim: cache.geom_dim,
-            is_line_zero_len: cache.is_line_zero_len,
-            is_geom_empty: cache.is_geom_empty,
-            unique_points: cache.unique_points,
-            locator: cache
+            cache: owned.cache,
+            locator: owned
                 .locator
                 .map(|lc| RelatePointLocator::from_owned_cache(input, is_prepared, bn_rule, lc)),
-            has_points: cache.has_points,
-            has_lines: cache.has_lines,
-            has_areas: cache.has_areas,
-            seg_string_perm_store: cache.seg_string_perm_store,
         }
     }
 
@@ -468,22 +447,22 @@ impl<'a> RelateGeometry<'a> {
     /// Returns the cached bounding [`Envelope`] of the input geometry.
     #[inline]
     pub const fn envelope(&self) -> &Envelope {
-        &self.geom_env
+        &self.cache.geom_env
     }
 
     /// Returns the declared topological dimension of the geometry (`RelateGeometry::getDimension`).
     #[inline]
     pub const fn get_dimension(&self) -> Dimension {
-        self.geom_dim
+        self.cache.geom_dim
     }
 
     /// Returns `true` if the geometry contains at least one non-empty element of dimension `dim`.
     #[inline]
     pub const fn has_dimension(&self, dim: Dimension) -> bool {
         match dim {
-            Dimension::P => self.has_points,
-            Dimension::L => self.has_lines,
-            Dimension::A => self.has_areas,
+            Dimension::P => self.cache.has_points,
+            Dimension::L => self.cache.has_lines,
+            Dimension::A => self.cache.has_areas,
             _ => false,
         }
     }
@@ -491,23 +470,23 @@ impl<'a> RelateGeometry<'a> {
     /// Returns `true` if the geometry contains both non-empty area and linear elements.
     #[inline]
     pub const fn has_area_and_line(&self) -> bool {
-        self.has_areas && self.has_lines
+        self.cache.has_areas && self.cache.has_lines
     }
 
     /// Returns the actual non-empty dimension of the geometry, treating zero-length
     /// `LineString`s as `Dimension::P` (`RelateGeometry::getDimensionReal`).
     #[inline]
     pub const fn get_dimension_real(&self) -> Dimension {
-        if self.is_geom_empty {
+        if self.cache.is_geom_empty {
             return Dimension::False;
         }
-        if matches!(self.geom_dim, Dimension::L) && self.is_line_zero_len {
+        if matches!(self.cache.geom_dim, Dimension::L) && self.cache.is_line_zero_len {
             return Dimension::P;
         }
-        if self.has_areas {
+        if self.cache.has_areas {
             return Dimension::A;
         }
-        if self.has_lines {
+        if self.cache.has_lines {
             return Dimension::L;
         }
         Dimension::P
@@ -516,7 +495,7 @@ impl<'a> RelateGeometry<'a> {
     /// Returns `true` if the geometry has any linear or areal edges (`RelateGeometry::hasEdges`).
     #[inline]
     pub const fn has_edges(&self) -> bool {
-        self.has_lines || self.has_areas
+        self.cache.has_lines || self.cache.has_areas
     }
 
     /// Tests whether `node_pt` lies in the interior of an area component of this geometry
@@ -588,7 +567,7 @@ impl<'a> RelateGeometry<'a> {
     /// Returns `true` if the input geometry is empty (`RelateGeometry::isEmpty`).
     #[inline]
     pub const fn is_empty(&self) -> bool {
-        self.is_geom_empty
+        self.cache.is_geom_empty
     }
 
     /// Returns `true` if this geometry's linear elements have a non-empty boundary
@@ -602,7 +581,8 @@ impl<'a> RelateGeometry<'a> {
     /// (`RelateGeometry::getUniquePoints`).
     pub fn get_unique_points(&mut self) -> &BTreeSet<CoordKey2D> {
         let geom = self.geom;
-        self.unique_points
+        self.cache
+            .unique_points
             .get_or_insert_with(|| Self::create_unique_points(geom))
     }
 
@@ -633,7 +613,7 @@ impl<'a> RelateGeometry<'a> {
         env: Option<&Envelope>,
     ) -> Vec<RelateSegmentString> {
         if is_a && self.is_prepared && env.is_none() {
-            if let Some(cached) = &self.seg_string_perm_store {
+            if let Some(cached) = &self.cache.seg_string_perm_store {
                 return cached.clone();
             }
             let mut seg_strings = Vec::new();
@@ -647,7 +627,7 @@ impl<'a> RelateGeometry<'a> {
                 &mut next_poly_id,
                 &mut seg_strings,
             );
-            self.seg_string_perm_store = Some(seg_strings.clone());
+            self.cache.seg_string_perm_store = Some(seg_strings.clone());
             return seg_strings;
         }
 
@@ -670,25 +650,25 @@ impl<'a> RelateGeometry<'a> {
     // ------------------------------------------------------------------------
 
     fn analyze_dimensions(&mut self) {
-        if self.is_geom_empty {
+        if self.cache.is_geom_empty {
             return;
         }
         match self.geom.geometry_type_id() {
             GeometryTypeId::Point | GeometryTypeId::MultiPoint => {
-                self.has_points = true;
-                self.geom_dim = Dimension::P;
+                self.cache.has_points = true;
+                self.cache.geom_dim = Dimension::P;
                 return;
             }
             GeometryTypeId::LineString
             | GeometryTypeId::LinearRing
             | GeometryTypeId::MultiLineString => {
-                self.has_lines = true;
-                self.geom_dim = Dimension::L;
+                self.cache.has_lines = true;
+                self.cache.geom_dim = Dimension::L;
                 return;
             }
             GeometryTypeId::Polygon | GeometryTypeId::MultiPolygon => {
-                self.has_areas = true;
-                self.geom_dim = Dimension::A;
+                self.cache.has_areas = true;
+                self.cache.geom_dim = Dimension::A;
                 return;
             }
             _ => {}
@@ -703,21 +683,21 @@ impl<'a> RelateGeometry<'a> {
             }
             match elem.geometry_type_id() {
                 GeometryTypeId::Point => {
-                    self.has_points = true;
-                    if self.geom_dim < Dimension::P {
-                        self.geom_dim = Dimension::P;
+                    self.cache.has_points = true;
+                    if self.cache.geom_dim < Dimension::P {
+                        self.cache.geom_dim = Dimension::P;
                     }
                 }
                 GeometryTypeId::LineString | GeometryTypeId::LinearRing => {
-                    self.has_lines = true;
-                    if self.geom_dim < Dimension::L {
-                        self.geom_dim = Dimension::L;
+                    self.cache.has_lines = true;
+                    if self.cache.geom_dim < Dimension::L {
+                        self.cache.geom_dim = Dimension::L;
                     }
                 }
                 GeometryTypeId::Polygon => {
-                    self.has_areas = true;
-                    if self.geom_dim < Dimension::A {
-                        self.geom_dim = Dimension::A;
+                    self.cache.has_areas = true;
+                    if self.cache.geom_dim < Dimension::A {
+                        self.cache.geom_dim = Dimension::A;
                     }
                 }
                 _ => {}
@@ -1012,7 +992,7 @@ impl fmt::Display for RelateGeometry<'_> {
             f,
             "RelateGeometry({}, dim={})",
             self.geom.geometry_type(),
-            self.geom_dim
+            self.cache.geom_dim
         )
     }
 }

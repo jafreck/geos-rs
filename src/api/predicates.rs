@@ -49,6 +49,18 @@ pub fn boundary_node_rule_from_i32(rule: i32) -> GeosResult<BoundaryNodeRule> {
 // Named Spatial Predicates (RelateNG, Mod-2 / OGC SFS)
 // ============================================================================
 
+/// Zero-copy [`GeometryRef`] variant of [`disjoint`].
+pub(crate) fn disjoint_ref(
+    g1: crate::geom::GeometryRef<'_>,
+    g2: crate::geom::GeometryRef<'_>,
+) -> GeosResult<bool> {
+    if g1.has_curved_types() || g2.has_curved_types() {
+        return Ok(!intersects_ref(g1, g2)?);
+    }
+    let mut pred = RelatePredicate::disjoint();
+    RelateNG::relate_predicate_ref(g1, g2, &mut pred)
+}
+
 /// Tests whether `g1` and `g2` are disjoint (`GEOSDisjoint`).
 ///
 /// Mirrors C++ `Geometry::disjoint`: when either geometry contains curved types, delegates to
@@ -56,10 +68,7 @@ pub fn boundary_node_rule_from_i32(rule: i32) -> GeosResult<BoundaryNodeRule> {
 /// match GEOS 3.15.1 semantics.
 #[inline]
 pub fn disjoint(g1: &Geometry, g2: &Geometry) -> GeosResult<bool> {
-    if g1.has_curved_types() || g2.has_curved_types() {
-        return Ok(!intersects(g1, g2)?);
-    }
-    RelateNG::disjoint(g1, g2)
+    disjoint_ref(g1.as_ref(), g2.as_ref())
 }
 
 /// Context-aware [`disjoint`] applying [`GeosContext::convert_to_line_if_needed`]

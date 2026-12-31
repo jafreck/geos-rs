@@ -134,7 +134,7 @@ impl GeoJsonValue {
     }
 
     /// Returns the numeric value or an error if this value is not a number
-    /// (`GeoJsonValue::getNumber`).
+    /// (`GeoJSONValue::getNumber`).
     #[inline]
     pub fn get_number(&self) -> GeosResult<f64> {
         self.as_number()
@@ -142,7 +142,7 @@ impl GeoJsonValue {
     }
 
     /// Returns the string value or an error if this value is not a string
-    /// (`GeoJsonValue::getString`).
+    /// (`GeoJSONValue::getString`).
     #[inline]
     pub fn get_string(&self) -> GeosResult<&str> {
         self.as_str()
@@ -150,7 +150,7 @@ impl GeoJsonValue {
     }
 
     /// Returns `Ok(())` if this value is null or an error otherwise
-    /// (`GeoJsonValue::getNull`).
+    /// (`GeoJSONValue::getNull`).
     #[inline]
     pub fn get_null(&self) -> GeosResult<()> {
         self.as_null()
@@ -158,7 +158,7 @@ impl GeoJsonValue {
     }
 
     /// Returns the boolean value or an error if this value is not a boolean
-    /// (`GeoJsonValue::getBoolean`).
+    /// (`GeoJSONValue::getBoolean`).
     #[inline]
     pub fn get_boolean(&self) -> GeosResult<bool> {
         self.as_boolean()
@@ -166,7 +166,7 @@ impl GeoJsonValue {
     }
 
     /// Returns the object map or an error if this value is not an object
-    /// (`GeoJsonValue::getObject`).
+    /// (`GeoJSONValue::getObject`).
     #[inline]
     pub fn get_object(&self) -> GeosResult<&BTreeMap<String, GeoJsonValue>> {
         self.as_object()
@@ -174,7 +174,7 @@ impl GeoJsonValue {
     }
 
     /// Returns the array slice or an error if this value is not an array
-    /// (`GeoJsonValue::getArray`).
+    /// (`GeoJSONValue::getArray`).
     #[inline]
     pub fn get_array(&self) -> GeosResult<&[GeoJsonValue]> {
         self.as_array()
@@ -293,7 +293,7 @@ impl GeoJsonFeature {
         }
     }
 
-    /// Returns a reference to the feature's [`Geometry`] (`GeoJsonFeature::getGeometry`).
+    /// Returns a reference to the feature's [`Geometry`] (`GeoJSONFeature::getGeometry`).
     #[inline]
     pub const fn geometry(&self) -> &Geometry {
         &self.geometry
@@ -305,13 +305,13 @@ impl GeoJsonFeature {
         self.geometry
     }
 
-    /// Returns a reference to the feature's properties map (`GeoJsonFeature::getProperties`).
+    /// Returns a reference to the feature's properties map (`GeoJSONFeature::getProperties`).
     #[inline]
     pub const fn properties(&self) -> &BTreeMap<String, GeoJsonValue> {
         &self.properties
     }
 
-    /// Returns the feature's ID string (`""` if unset) (`GeoJsonFeature::getId`).
+    /// Returns the feature's ID string (`""` if unset) (`GeoJSONFeature::getId`).
     #[inline]
     pub fn id(&self) -> &str {
         &self.id

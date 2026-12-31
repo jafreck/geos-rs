@@ -1,6 +1,6 @@
 //! Streaming WKT reader over `std::io::Read` mirroring `geos::io::WktStreamReader`.
 //!
-//! Ports `include/geos/io/WktStreamReader.h` and `src/io/WktStreamReader.cpp`.
+//! Ports `include/geos/io/WKTStreamReader.h` and `src/io/WKTStreamReader.cpp`.
 
 use std::io::{BufRead, BufReader, Read};
 

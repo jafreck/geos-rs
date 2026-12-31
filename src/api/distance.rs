@@ -274,14 +274,9 @@ pub fn frechet_distance_densify_with_context(
 // Linear Referencing (Project / Interpolate / LineSubstring)
 // ============================================================================
 
-/// Projects a non-empty `Point` geometry `p` onto a linear geometry `line`, returning
-/// the cumulative distance from the start of `line` to the closest point (`GEOSProject_r`).
-///
-/// Returns [`GeosError::IllegalArgument`] if `p` is not a non-empty `Point` or if `line`
-/// is not lineal. Returns `-1.0` if `line` has no segments (e.g. `LINESTRING EMPTY`),
-/// matching GEOS 3.15.1.
-pub fn project(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
-    let Some(pt) = p.as_point() else {
+/// Zero-copy [`GeometryRef`] variant of [`project`].
+pub(crate) fn project_ref(line: &Geometry, p: crate::geom::GeometryRef<'_>) -> GeosResult<f64> {
+    let crate::geom::GeometryRef::Point(pt) = p else {
         return Err(GeosError::illegal_argument(
             "third argument of GEOSProject_r must be non-empty Point",
         ));
@@ -295,6 +290,17 @@ pub fn project(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
     LengthIndexedLine::new(line).project(&Coordinate::new_xyz(coord.x, coord.y, coord.z))
 }
 
+/// Projects a non-empty `Point` geometry `p` onto a linear geometry `line`, returning
+/// the cumulative distance from the start of `line` to the closest point (`GEOSProject_r`).
+///
+/// Returns [`GeosError::IllegalArgument`] if `p` is not a non-empty `Point` or if `line`
+/// is not lineal. Returns `-1.0` if `line` has no segments (e.g. `LINESTRING EMPTY`),
+/// matching GEOS 3.15.1.
+#[inline]
+pub fn project(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
+    project_ref(line, p.as_ref())
+}
+
 /// Context-aware variant of [`project`] (`GEOSProject_r`), linearizing `line` if
 /// configured on `ctx`.
 pub fn project_with_context(ctx: &GeosContext, line: &Geometry, p: &Geometry) -> GeosResult<f64> {
@@ -302,15 +308,13 @@ pub fn project_with_context(ctx: &GeosContext, line: &Geometry, p: &Geometry) ->
     project(&input_line, p)
 }
 
-/// Projects a non-empty `Point` geometry `p` onto a linear geometry `line`, returning
-/// the normalized fraction in `[0.0, 1.0]` along `line` (`GEOSProjectNormalized_r`).
-///
-/// Matches GEOS 3.15.1 semantics:
-/// - Returns `0.0` when `distance == 0.0 && length == 0.0` (e.g. zero-length `LINESTRING (0 0, 0 0)`).
-/// - Returns `-1.0` if `distance < 0.0 || !distance.is_finite() || length == 0.0`.
-pub fn project_normalized(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
+/// Zero-copy [`GeometryRef`] variant of [`project_normalized`].
+pub(crate) fn project_normalized_ref(
+    line: &Geometry,
+    p: crate::geom::GeometryRef<'_>,
+) -> GeosResult<f64> {
     let length = line.length();
-    let dist = project(line, p)?;
+    let dist = project_ref(line, p)?;
 
     if dist == 0.0 && length == 0.0 {
         return Ok(0.0);
@@ -319,6 +323,17 @@ pub fn project_normalized(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
         return Ok(-1.0);
     }
     Ok(dist / length)
+}
+
+/// Projects a non-empty `Point` geometry `p` onto a linear geometry `line`, returning
+/// the normalized fraction in `[0.0, 1.0]` along `line` (`GEOSProjectNormalized_r`).
+///
+/// Matches GEOS 3.15.1 semantics:
+/// - Returns `0.0` when `distance == 0.0 && length == 0.0` (e.g. zero-length `LINESTRING (0 0, 0 0)`).
+/// - Returns `-1.0` if `distance < 0.0 || !distance.is_finite() || length == 0.0`.
+#[inline]
+pub fn project_normalized(line: &Geometry, p: &Geometry) -> GeosResult<f64> {
+    project_normalized_ref(line, p.as_ref())
 }
 
 /// Context-aware variant of [`project_normalized`] (`GEOSProjectNormalized_r`).

@@ -44,7 +44,7 @@ impl WktRoundtripOptions {
             writer.set_old_3d(old_3d);
         }
         if let Some(prec) = self.rounding_precision {
-            writer.set_rounding_precision(prec);
+            writer.set_rounding_precision(if prec < 0 { None } else { Some(prec as u32) });
         }
         if let Some(trim) = self.trim {
             writer.set_trim(trim);

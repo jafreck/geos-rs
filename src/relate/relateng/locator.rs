@@ -256,24 +256,8 @@ impl AdjacentEdgeLocator {
 // RelatePointLocator
 // ============================================================================
 
-#[derive(Debug, Clone)]
-enum PolyLocator<'a> {
-    Simple(SimplePointInAreaLocator<'a>),
-    Indexed(IndexedPointInAreaLocator),
-}
-
-impl PolyLocator<'_> {
-    #[inline]
-    fn locate(&self, p: &CoordinateXY) -> Location {
-        match self {
-            Self::Simple(loc) => loc.locate(p),
-            Self::Indexed(loc) => loc.locate(p),
-        }
-    }
-}
-
 /// Owned, `'static` cache of prepared [`RelatePointLocator`] spatial indexes.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct OwnedRelatePointLocatorCache {
     adj_edge_locator: Option<AdjacentEdgeLocator>,
     points: BTreeSet<CoordKey2D>,
@@ -289,12 +273,10 @@ pub struct RelatePointLocator<'a> {
     geom: GeometryRef<'a>,
     is_prepared: bool,
     boundary_rule: BoundaryNodeRule,
-    adj_edge_locator: Option<AdjacentEdgeLocator>,
-    points: BTreeSet<CoordKey2D>,
+    cache: OwnedRelatePointLocatorCache,
     lines: Vec<&'a LineString>,
     polygons: Vec<GeometryRef<'a>>,
-    poly_locator: Vec<Option<PolyLocator<'a>>>,
-    line_boundary: Option<LinearBoundary>,
+    borrowed_extracted: bool,
     is_empty: bool,
 }
 
@@ -315,140 +297,94 @@ impl<'a> RelatePointLocator<'a> {
             geom,
             is_prepared,
             boundary_rule,
-            adj_edge_locator: None,
-            points: BTreeSet::new(),
+            cache: OwnedRelatePointLocatorCache::default(),
             lines: Vec::new(),
             polygons: Vec::new(),
-            poly_locator: Vec::new(),
-            line_boundary: None,
+            borrowed_extracted: true,
             is_empty: geom.is_empty(),
         };
         loc.init(geom);
         loc
     }
 
-    /// Moves persistent prepared caches out of `self` in O(1) (zero cloning of indexes).
+    /// Moves persistent prepared caches out of `self` in O(1) with zero allocations.
+    #[inline]
     pub(crate) fn into_owned_cache(self) -> OwnedRelatePointLocatorCache {
-        let poly_locators = self
-            .poly_locator
-            .into_iter()
-            .map(|opt| match opt {
-                Some(PolyLocator::Indexed(idx)) => Some(idx),
-                _ => None,
-            })
-            .collect();
-        OwnedRelatePointLocatorCache {
-            adj_edge_locator: self.adj_edge_locator,
-            points: self.points,
-            poly_locators,
-            line_boundary: self.line_boundary,
-        }
+        self.cache
     }
 
     /// Clones persistent prepared caches out of `self`.
+    #[inline]
     pub(crate) fn to_owned_cache(&self) -> OwnedRelatePointLocatorCache {
-        let poly_locators = self
-            .poly_locator
-            .iter()
-            .map(|opt| match opt {
-                Some(PolyLocator::Indexed(idx)) => Some(idx.clone()),
-                _ => None,
-            })
-            .collect();
-        OwnedRelatePointLocatorCache {
-            adj_edge_locator: self.adj_edge_locator.clone(),
-            points: self.points.clone(),
-            poly_locators,
-            line_boundary: self.line_boundary.clone(),
-        }
+        self.cache.clone()
     }
 
     /// Reconstructs a prepared `RelatePointLocator` from a persisted [`OwnedRelatePointLocatorCache`]
-    /// in O(1) for cached indexes without rebuilding `points`, `line_boundary`, `adj_edge_locator`,
-    /// or `IndexedPointInAreaLocator`s.
+    /// in O(1) with zero allocations. Borrowed `lines`/`polygons` slices are hydrated lazily only
+    /// if a point-location query actually runs.
+    #[inline]
     pub(crate) fn from_owned_cache(
         geom: GeometryRef<'a>,
         is_prepared: bool,
         boundary_rule: BoundaryNodeRule,
         cache: OwnedRelatePointLocatorCache,
     ) -> Self {
-        let mut loc = Self {
+        Self {
             geom,
             is_prepared,
             boundary_rule,
-            adj_edge_locator: cache.adj_edge_locator,
-            points: cache.points,
+            cache,
             lines: Vec::new(),
             polygons: Vec::new(),
-            poly_locator: cache
-                .poly_locators
-                .into_iter()
-                .map(|opt| opt.map(PolyLocator::Indexed))
-                .collect(),
-            line_boundary: cache.line_boundary,
+            borrowed_extracted: false,
             is_empty: geom.is_empty(),
-        };
-        loc.extract_borrowed_elements(geom);
-        if loc.poly_locator.len() != loc.polygons.len() {
-            loc.poly_locator.resize_with(loc.polygons.len(), || None);
         }
-        loc
     }
 
-    fn extract_borrowed_elements(&mut self, geom: GeometryRef<'a>) {
-        if geom.is_empty() {
+    fn ensure_borrowed_elements(&mut self) {
+        if self.borrowed_extracted {
             return;
         }
-        match geom {
-            GeometryRef::LineString(ls) => self.lines.push(ls),
-            GeometryRef::LinearRing(lr) => self.lines.push(lr.as_line_string()),
-            GeometryRef::Polygon(_) | GeometryRef::MultiPolygon(_) => self.polygons.push(geom),
-            GeometryRef::MultiLineString(mls) => {
-                for ls in mls.geometries() {
-                    if !ls.is_empty() {
-                        self.lines.push(ls);
-                    }
-                }
-            }
-            GeometryRef::GeometryCollection(gc) => {
-                for sub in gc.geometries() {
-                    self.extract_borrowed_elements(sub.as_ref());
-                }
-            }
-            _ => {}
+        self.borrowed_extracted = true;
+        self.extract_elements(self.geom, false);
+        if self.cache.poly_locators.len() != self.polygons.len() {
+            self.cache
+                .poly_locators
+                .resize_with(self.polygons.len(), || None);
         }
     }
 
     fn init(&mut self, geom: GeometryRef<'a>) {
-        self.extract_elements(geom);
+        self.extract_elements(geom, true);
 
         if !self.lines.is_empty() {
-            self.line_boundary = Some(LinearBoundary::new(&self.lines, self.boundary_rule));
+            self.cache.line_boundary = Some(LinearBoundary::new(&self.lines, self.boundary_rule));
         }
 
         if !self.polygons.is_empty() {
-            self.poly_locator = vec![None; self.polygons.len()];
+            self.cache.poly_locators = vec![None; self.polygons.len()];
         }
     }
 
     /// Returns `true` if the linear elements have at least one boundary point under the rule.
     #[inline]
     pub fn has_boundary(&self) -> bool {
-        self.line_boundary
+        self.cache
+            .line_boundary
             .as_ref()
             .is_some_and(LinearBoundary::has_boundary)
     }
 
-    fn extract_elements(&mut self, geom: GeometryRef<'a>) {
+    fn extract_elements(&mut self, geom: GeometryRef<'a>, include_points: bool) {
         if geom.is_empty() {
             return;
         }
         match geom {
-            GeometryRef::Point(pt) => self.add_point(pt),
+            GeometryRef::Point(pt) if include_points => self.add_point(pt),
             GeometryRef::LineString(ls) => self.add_line(ls),
             GeometryRef::LinearRing(lr) => self.add_line(lr.as_line_string()),
             GeometryRef::Polygon(_) | GeometryRef::MultiPolygon(_) => self.add_polygonal(geom),
-            GeometryRef::MultiPoint(mp) => {
+            GeometryRef::MultiPoint(mp) if include_points => {
                 for pt in mp.geometries() {
                     if !pt.is_empty() {
                         self.add_point(pt);
@@ -464,7 +400,7 @@ impl<'a> RelatePointLocator<'a> {
             }
             GeometryRef::GeometryCollection(gc) => {
                 for sub in gc.geometries() {
-                    self.extract_elements(sub.as_ref());
+                    self.extract_elements(sub.as_ref(), include_points);
                 }
             }
             _ => {}
@@ -474,7 +410,7 @@ impl<'a> RelatePointLocator<'a> {
     #[inline]
     fn add_point(&mut self, pt: &Point) {
         if let Some(c) = pt.coordinate() {
-            self.points.insert(CoordKey2D::from_coord(&c));
+            self.cache.points.insert(CoordKey2D::from_coord(&c));
         }
     }
 
@@ -497,6 +433,7 @@ impl<'a> RelatePointLocator<'a> {
     /// Locates a line endpoint `p` of this geometry as a [`DimensionLocation`]
     /// (`RelatePointLocator::locateLineEndWithDim`).
     pub fn locate_line_end_with_dim(&mut self, p: &CoordinateXY) -> DimensionLocation {
+        self.ensure_borrowed_elements();
         if !self.polygons.is_empty() {
             let loc_poly = self.locate_on_polygons(p, false, None);
             if loc_poly != Location::Exterior {
@@ -504,6 +441,7 @@ impl<'a> RelatePointLocator<'a> {
             }
         }
         if self
+            .cache
             .line_boundary
             .as_ref()
             .is_some_and(|lb| lb.is_boundary(p))
@@ -573,6 +511,7 @@ impl<'a> RelatePointLocator<'a> {
         is_node: bool,
         parent_polygonal: Option<PolygonalId>,
     ) -> DimensionLocation {
+        self.ensure_borrowed_elements();
         // Check dimensions in order of precedence: A -> L -> P
         if !self.polygons.is_empty() {
             let loc_poly = self.locate_on_polygons(p, is_node, parent_polygonal);
@@ -586,7 +525,7 @@ impl<'a> RelatePointLocator<'a> {
                 return DimensionLocation::location_line(loc_line);
             }
         }
-        if !self.points.is_empty() {
+        if !self.cache.points.is_empty() {
             let loc_pt = self.locate_on_points(p);
             if loc_pt != Location::Exterior {
                 return DimensionLocation::location_point(loc_pt);
@@ -598,7 +537,7 @@ impl<'a> RelatePointLocator<'a> {
     #[inline]
     fn locate_on_points(&self, p: &CoordinateXY) -> Location {
         let key = CoordKey2D::from_coord(p);
-        if self.points.contains(&key) {
+        if self.cache.points.contains(&key) {
             Location::Interior
         } else {
             Location::Exterior
@@ -607,6 +546,7 @@ impl<'a> RelatePointLocator<'a> {
 
     fn locate_on_lines(&self, p: &CoordinateXY, is_node: bool) -> Location {
         if self
+            .cache
             .line_boundary
             .as_ref()
             .is_some_and(|lb| lb.is_boundary(p))
@@ -658,6 +598,7 @@ impl<'a> RelatePointLocator<'a> {
         } else if num_bdy > 1 {
             let geom = self.geom;
             let adj = self
+                .cache
                 .adj_edge_locator
                 .get_or_insert_with(|| AdjacentEdgeLocator::new(geom));
             return adj.locate(p);
@@ -675,23 +616,19 @@ impl<'a> RelatePointLocator<'a> {
         if is_node && parent_polygonal == Some(PolygonalId(index)) {
             return Location::Boundary;
         }
-        let locator = self.get_locator(index);
-        locator.locate(p)
-    }
-
-    fn get_locator(&mut self, index: usize) -> &PolyLocator<'a> {
-        let polygonal = self.polygons[index];
-        let is_prepared = self.is_prepared;
-        self.poly_locator[index].get_or_insert_with(|| {
-            if is_prepared {
-                match IndexedPointInAreaLocator::from_ref(polygonal) {
-                    Ok(indexed) => PolyLocator::Indexed(indexed),
-                    Err(_) => PolyLocator::Simple(SimplePointInAreaLocator::from_ref(polygonal)),
-                }
-            } else {
-                PolyLocator::Simple(SimplePointInAreaLocator::from_ref(polygonal))
+        if self.is_prepared {
+            if let Some(indexed) = &self.cache.poly_locators[index] {
+                return indexed.locate(p);
             }
-        })
+            let polygonal = self.polygons[index];
+            if let Ok(indexed) = IndexedPointInAreaLocator::from_ref(polygonal) {
+                let loc = indexed.locate(p);
+                self.cache.poly_locators[index] = Some(indexed);
+                return loc;
+            }
+            return SimplePointInAreaLocator::from_ref(polygonal).locate(p);
+        }
+        SimplePointInAreaLocator::from_ref(self.polygons[index]).locate(p)
     }
 }
 

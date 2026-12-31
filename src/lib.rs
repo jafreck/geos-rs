@@ -903,6 +903,119 @@ mod tests {
         assert!(!gj_compact.contains('\n'));
         let gj_indented = a.to_geojson_pretty(Some(2)).unwrap();
         assert!(gj_indented.contains('\n'));
+
+        // GeoJsonWriter pretty formatting across Feature and FeatureCollection
+        let feat = io::GeoJsonFeature::with_id(
+            Geometry::point(1.0, 2.0),
+            std::collections::BTreeMap::new(),
+            "f1",
+        );
+        let fc = io::GeoJsonFeatureCollection::new(vec![feat.clone()]);
+        let gjw = GeoJsonWriter::new();
+        assert!(!gjw
+            .write_feature_pretty(&feat, None)
+            .unwrap()
+            .contains('\n'));
+        assert!(gjw
+            .write_feature_pretty(&feat, Some(2))
+            .unwrap()
+            .contains('\n'));
+        assert!(!gjw
+            .write_feature_collection_pretty(&fc, None)
+            .unwrap()
+            .contains('\n'));
+        assert!(gjw
+            .write_feature_collection_pretty(&fc, Some(2))
+            .unwrap()
+            .contains('\n'));
+
+        // Undeclared-dimension CoordinateSequence SoA roundtrip preserves has_z() == false
+        let mut undeclared = CoordinateSequence::with_dim(2, 0).unwrap();
+        undeclared.set_x(0, 1.0);
+        undeclared.set_y(0, 2.0);
+        undeclared.set_x(1, 3.0);
+        undeclared.set_y(1, 4.0);
+        assert!(!undeclared.has_z());
+        let arrays = undeclared.to_arrays();
+        assert_eq!(arrays.xs, vec![1.0, 3.0]);
+        assert_eq!(arrays.ys, vec![2.0, 4.0]);
+        assert!(arrays.zs.is_none());
+        assert!(arrays.ms.is_none());
+        let rt = CoordinateSequence::from_arrays(
+            &arrays.xs,
+            &arrays.ys,
+            arrays.zs.as_deref(),
+            arrays.ms.as_deref(),
+        )
+        .unwrap();
+        assert!(!rt.has_z());
+        let mut ox2 = [0.0_f64; 2];
+        let mut oy2 = [0.0_f64; 2];
+        let mut oz2 = [0.0_f64; 2];
+        undeclared
+            .copy_to_arrays(&mut ox2, &mut oy2, Some(&mut oz2), None)
+            .unwrap();
+        assert_eq!(ox2, [1.0, 3.0]);
+        assert_eq!(oy2, [2.0, 4.0]);
+        assert!(oz2.iter().all(|v| v.is_nan()));
+
+        // CoverageCleanParams invariants (finite gap width, typed snapping setter/getter)
+        let mut clean_params = CoverageCleanParams::new();
+        assert_eq!(clean_params.snapping(), SnappingDistance::Auto);
+        clean_params
+            .set_snapping(SnappingDistance::Distance(0.25))
+            .unwrap();
+        assert_eq!(clean_params.snapping(), SnappingDistance::Distance(0.25));
+        assert!(clean_params
+            .set_snapping(SnappingDistance::Distance(f64::NAN))
+            .is_err());
+        assert!(clean_params.set_gap_maximum_width(f64::INFINITY).is_err());
+
+        // Curved Geometry::disjoint matches !intersects (envelope-disjoint and CurvePolygon vs Point)
+        let arc = wkt("CIRCULARSTRING (0 0, 1 1, 2 0)");
+        let far_pt = Geometry::point(100.0, 100.0);
+        assert!(arc.disjoint(&far_pt).unwrap());
+        assert!(!arc.intersects(&far_pt).unwrap());
+        let disk = wkt("CURVEPOLYGON (CIRCULARSTRING (0 0, 2 2, 4 0, 2 -2, 0 0))");
+        let inside_pt = Geometry::point(2.0, 0.0);
+        assert!(!disk.disjoint(&inside_pt).unwrap());
+        assert!(disk.intersects(&inside_pt).unwrap());
+        assert!(disk.disjoint(&far_pt).unwrap());
+
+        // Zero-copy distance_indexed, hilbert_code, and project/project_normalized with concrete Point
+        assert!(
+            (Geometry::rectangle(0.0, 0.0, 2.0, 2.0)
+                .distance_indexed(&Geometry::rectangle(5.0, 0.0, 7.0, 2.0))
+                .unwrap()
+                - 3.0)
+                .abs()
+                < 1e-12
+        );
+        let concrete_pt = Point::from_xy(CoordinateXY::new(5.0, 0.0), &GeometryFactory::new());
+        let seg = wkt("LINESTRING (0 0, 10 0)");
+        assert!((seg.project(&concrete_pt).unwrap() - 5.0).abs() < 1e-12);
+        assert!((seg.project_normalized(&concrete_pt).unwrap() - 0.5).abs() < 1e-12);
+        let _ = seg
+            .hilbert_code(&Geometry::rectangle(0.0, 0.0, 10.0, 10.0), 8)
+            .unwrap();
+
+        // OwnedPreparedGeometry GeometryCollection RelateNG cache round-trip (adjacent polygons + lazy hydration)
+        let gc = wkt(
+            "GEOMETRYCOLLECTION (POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POLYGON ((10 0, 20 0, 20 10, 10 10, 10 0)))",
+        );
+        let owned_gc = gc.into_prepared().unwrap();
+        // Shared edge midpoint (10, 5) is interior under RelateNG union semantics
+        assert!(owned_gc.contains(&Geometry::point(10.0, 5.0)).unwrap());
+        assert!(owned_gc.touches(&Geometry::point(0.0, 5.0)).unwrap());
+        assert!(!owned_gc.touches(&Geometry::point(100.0, 100.0)).unwrap());
+        assert!(owned_gc.disjoint(&Geometry::point(100.0, 100.0)).unwrap());
+        assert_eq!(
+            owned_gc
+                .relate(&Geometry::point(10.0, 5.0))
+                .unwrap()
+                .to_string(),
+            "0F2FF1FF2"
+        );
     }
 
     #[test]

@@ -122,7 +122,7 @@ pub fn should_normalize_output(op: &str, params: &JsonObject) -> bool {
 #[allow(dead_code)] // Used by xmltester_ops and capi_ops modules.
 pub fn canonical_wkt_writer() -> WktWriter {
     let mut writer = WktWriter::new();
-    writer.set_rounding_precision(WKT_ROUNDING_PRECISION);
+    writer.set_rounding_precision(Some(WKT_ROUNDING_PRECISION as u32));
     writer.set_trim(true);
     let _ = writer.set_output_dimension(WKT_OUTPUT_DIMENSION);
     writer
