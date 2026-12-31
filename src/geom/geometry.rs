@@ -270,36 +270,62 @@ pub enum Geometry {
 /// and rings of polygons).
 #[derive(Debug, Clone, Copy)]
 pub enum GeometryRef<'a> {
+    /// Borrowed 0D point.
     Point(&'a Point),
+    /// Borrowed 1D piecewise-linear curve.
     LineString(&'a LineString),
+    /// Borrowed closed piecewise-linear ring.
     LinearRing(&'a LinearRing),
+    /// Borrowed 2D planar polygon.
     Polygon(&'a Polygon),
+    /// Borrowed collection of points.
     MultiPoint(&'a MultiPoint),
+    /// Borrowed collection of line strings.
     MultiLineString(&'a MultiLineString),
+    /// Borrowed collection of polygons.
     MultiPolygon(&'a MultiPolygon),
+    /// Borrowed heterogeneous geometry collection.
     GeometryCollection(&'a GeometryCollection),
+    /// Borrowed circular arc string.
     CircularString(&'a CircularString),
+    /// Borrowed contiguous sequence of linear and circular simple curves.
     CompoundCurve(&'a CompoundCurve),
+    /// Borrowed 2D curved polygon.
     CurvePolygon(&'a CurvePolygon),
+    /// Borrowed collection of curves.
     MultiCurve(&'a MultiCurve),
+    /// Borrowed collection of surfaces.
     MultiSurface(&'a MultiSurface),
 }
 
 /// Zero-copy mutable borrowed view of any geometry.
 #[derive(Debug)]
 pub enum GeometryMut<'a> {
+    /// Mutably borrowed 0D point.
     Point(&'a mut Point),
+    /// Mutably borrowed 1D piecewise-linear curve.
     LineString(&'a mut LineString),
+    /// Mutably borrowed closed piecewise-linear ring.
     LinearRing(&'a mut LinearRing),
+    /// Mutably borrowed 2D planar polygon.
     Polygon(&'a mut Polygon),
+    /// Mutably borrowed collection of points.
     MultiPoint(&'a mut MultiPoint),
+    /// Mutably borrowed collection of line strings.
     MultiLineString(&'a mut MultiLineString),
+    /// Mutably borrowed collection of polygons.
     MultiPolygon(&'a mut MultiPolygon),
+    /// Mutably borrowed heterogeneous geometry collection.
     GeometryCollection(&'a mut GeometryCollection),
+    /// Mutably borrowed circular arc string.
     CircularString(&'a mut CircularString),
+    /// Mutably borrowed contiguous sequence of linear and circular simple curves.
     CompoundCurve(&'a mut CompoundCurve),
+    /// Mutably borrowed 2D curved polygon.
     CurvePolygon(&'a mut CurvePolygon),
+    /// Mutably borrowed collection of curves.
     MultiCurve(&'a mut MultiCurve),
+    /// Mutably borrowed collection of surfaces.
     MultiSurface(&'a mut MultiSurface),
 }
 

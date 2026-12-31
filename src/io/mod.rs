@@ -12,6 +12,20 @@
 //! - GeoJSON ([`GeoJsonReader`], [`GeoJsonWriter`], [`GeoJsonFeature`],
 //!   [`GeoJsonFeatureCollection`], [`GeoJsonValue`]) backed by a strict iterative RFC 8259
 //!   JSON parser/serializer enforcing nesting depth `<= 500`.
+//!
+//! # Example
+//!
+//! ```rust
+//! use geos_rs::io::{GeoJsonReader, GeoJsonWriter, WkbReader, WkbWriter, WktReader};
+//!
+//! let geom = WktReader::new().read("POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))")?;
+//! let wkb = WkbWriter::new().write(&geom)?;
+//! let from_wkb = WkbReader::new().read(&wkb)?;
+//! let geojson = GeoJsonWriter::new().write(&from_wkb)?;
+//! let from_geojson = GeoJsonReader::new().read(&geojson)?;
+//! assert!(geom.equals_topo(&from_geojson)?);
+//! # Ok::<(), geos_rs::GeosError>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

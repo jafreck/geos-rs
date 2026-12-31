@@ -110,14 +110,18 @@ pub enum Surface {
 /// Zero-copy borrowed view of a [`Surface`].
 #[derive(Debug, Clone, Copy)]
 pub enum SurfaceRef<'a> {
+    /// Borrowed planar linear polygon.
     Polygon(&'a Polygon),
+    /// Borrowed curved polygon.
     CurvePolygon(&'a CurvePolygon),
 }
 
 /// Zero-copy mutable borrowed view of a [`Surface`].
 #[derive(Debug)]
 pub enum SurfaceMut<'a> {
+    /// Mutably borrowed planar linear polygon.
     Polygon(&'a mut Polygon),
+    /// Mutably borrowed curved polygon.
     CurvePolygon(&'a mut CurvePolygon),
 }
 

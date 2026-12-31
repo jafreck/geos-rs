@@ -807,6 +807,8 @@ pub(crate) fn extract_unique_points_mp(geom: &Geometry) -> crate::geom::MultiPoi
     out
 }
 
+/// Extracts all unique vertices of `geom` as a `MultiPoint`, preserving SRID
+/// (`GEOSGeom_extractUniquePoints`).
 pub fn extract_unique_points(geom: &Geometry) -> Geometry {
     Geometry::MultiPoint(extract_unique_points_mp(geom))
 }

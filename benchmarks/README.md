@@ -61,4 +61,10 @@ Filter to a subset of workloads or customize rounds:
 python3 benchmarks/run.py --filter strtree --rounds 4
 ```
 
-Results are written to `benchmarks/results/{full,smoke}_{results.json,report.md}`.
+Results are written to `benchmarks/results/{full,smoke}_{results.json,report.md}`. The latest checked-in full per-workload report (medians, IQR, p95, and 95% bootstrap confidence intervals for all 47 workloads) is in [`benchmarks/RESULTS.md`](RESULTS.md).
+
+## Interpreting the Results
+
+- **Why `io_wkb_write_*` is ~5–6× faster in `geos-rs`:** Upstream C++ `geos::io::WKBWriter::write` writes through `std::ostream` (`std::ostringstream` in both the C-API and `cpp_bench.cpp`), whereas `geos-rs` writes binary bytes directly into a pre-sized `Vec<u8>`.
+- **Where core geometry speedups come from:** Safe-Rust Ryu float formatting in `WktWriter`, cache-friendly arena node layout in `STRtree`, point-in-area fast paths in `PreparedPolygon`, `FxHasher` + unstable sorting in overlay/noding/validation hot loops, and zero virtual-dispatch / per-coordinate heap churn.
+- **Individual workloads where C++ GEOS is faster:** Category summaries report geometric means; [`RESULTS.md`](RESULTS.md) lists all 47 individual workloads transparently, including the handful where C++ GEOS currently leads.

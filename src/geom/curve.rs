@@ -38,16 +38,22 @@ pub enum SimpleCurve {
 /// Zero-copy borrowed view of a [`SimpleCurve`].
 #[derive(Debug, Clone, Copy)]
 pub enum SimpleCurveRef<'a> {
+    /// Borrowed piecewise-linear curve.
     LineString(&'a LineString),
+    /// Borrowed closed piecewise-linear ring.
     LinearRing(&'a LinearRing),
+    /// Borrowed connected circular arc string.
     CircularString(&'a CircularString),
 }
 
 /// Zero-copy mutable borrowed view of a [`SimpleCurve`].
 #[derive(Debug)]
 pub enum SimpleCurveMut<'a> {
+    /// Mutably borrowed piecewise-linear curve.
     LineString(&'a mut LineString),
+    /// Mutably borrowed closed piecewise-linear ring.
     LinearRing(&'a mut LinearRing),
+    /// Mutably borrowed connected circular arc string.
     CircularString(&'a mut CircularString),
 }
 
@@ -847,18 +853,26 @@ pub enum Curve {
 /// Zero-copy borrowed view of a [`Curve`].
 #[derive(Debug, Clone, Copy)]
 pub enum CurveRef<'a> {
+    /// Borrowed piecewise-linear curve.
     LineString(&'a LineString),
+    /// Borrowed closed piecewise-linear ring.
     LinearRing(&'a LinearRing),
+    /// Borrowed connected circular arc string.
     CircularString(&'a CircularString),
+    /// Borrowed contiguous sequence of linear and circular simple curves.
     CompoundCurve(&'a CompoundCurve),
 }
 
 /// Zero-copy mutable borrowed view of a [`Curve`].
 #[derive(Debug)]
 pub enum CurveMut<'a> {
+    /// Mutably borrowed piecewise-linear curve.
     LineString(&'a mut LineString),
+    /// Mutably borrowed closed piecewise-linear ring.
     LinearRing(&'a mut LinearRing),
+    /// Mutably borrowed connected circular arc string.
     CircularString(&'a mut CircularString),
+    /// Mutably borrowed contiguous sequence of linear and circular simple curves.
     CompoundCurve(&'a mut CompoundCurve),
 }
 

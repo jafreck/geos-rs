@@ -18,6 +18,9 @@
 //!   ([`io`]).
 //! - **C-API compatibility**: For callers mechanically porting C/C++ GEOS code, 1:1 C-API free
 //!   functions and `GEOS*` integer constants are available under [`capi`].
+//! - **Optional `geo-types` interop**: Enable the `geo-types` Cargo feature for `From`/`TryFrom`
+//!   conversions between `geos-rs` and `geo-types` `0.7` geometries (off by default to preserve
+//!   zero default dependencies).
 //!
 //! # Quickstart
 //!
@@ -41,6 +44,7 @@
 //! ```
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 
 #[allow(dead_code, unused_imports)]
 pub(crate) mod algorithm;
@@ -48,6 +52,8 @@ pub(crate) mod api;
 pub mod buffer;
 #[allow(dead_code, unused_imports)]
 pub(crate) mod core;
+#[cfg(feature = "geo-types")]
+pub mod geo_types_interop;
 pub mod geom;
 pub mod index;
 pub mod io;
