@@ -17,8 +17,11 @@ pub type GeosResult<T> = std::result::Result<T, GeosError>;
 /// on geometry coordinate modules.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ErrorCoord {
+    /// X coordinate value.
     pub x: f64,
+    /// Y coordinate value.
     pub y: f64,
+    /// Optional Z coordinate value (`None` when absent or `NaN`).
     pub z: Option<f64>,
 }
 
@@ -61,7 +64,9 @@ pub enum GeosError {
     IllegalState(String),
     /// Mirrors `geos::util::TopologyException`.
     Topology {
+        /// Human-readable topology error description.
         message: String,
+        /// Optional coordinate where the topology error occurred.
         coord: Option<ErrorCoord>,
     },
     /// Mirrors `geos::util::UnsupportedOperationException`.

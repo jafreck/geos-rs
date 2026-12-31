@@ -1,0 +1,50 @@
+name: Bug report / GEOS divergence
+description: Report a bug, panic, or behavioral difference compared to C++ GEOS 3.15.1
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! For security vulnerabilities (e.g., parser DoS or unbounded allocations on untrusted input), please use **Security Advisories** instead of a public issue (see `SECURITY.md`).
+  - type: input
+    id: version
+    attributes:
+      label: geos-rs version
+      description: Version from Cargo.toml or commit SHA
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal reproducer
+      description: Include minimal WKT, HEXWKB, or GeoJSON inputs and the exact Rust call.
+      placeholder: |
+        ```rust
+        use geos_rs::Geometry;
+        let a: Geometry = "POLYGON ((...))".parse()?;
+        let res = a.make_valid()?;
+        ```
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: What geos-rs returned (or panicked with).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior (and C++ GEOS 3.15.1 output if known)
+      description: What you expected, including upstream GEOS 3.15.1 / Shapely / PostGIS output if available.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, Rust version, and enabled Cargo features
+      placeholder: "macOS arm64, rustc 1.85, default features"

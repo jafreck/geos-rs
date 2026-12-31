@@ -9,9 +9,10 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 
 ## [Unreleased]
 
-> Target release: **0.2.0** (breaking public API overhaul from `0.1.1`).
+## [0.2.0] - 2026-12-30
 
 ### Added
+- Optional `geo-types` Cargo feature (`default = []`, zero default dependencies preserved) providing `From`/`TryFrom` conversions between `geos-rs` and `geo-types` `0.7` geometries.
 - `OwnedPreparedGeometry` (`'static + Send + Sync`) and `Geometry::into_prepared` / `PreparedGeometry::to_owned_prepared` for storing prepared geometries without borrowed lifetimes.
 - Standard Rust traits and iterators: `Display` on `Geometry`, `GeometryRef`, and all 13 concrete geometry types; `FromStr` on `Geometry`; `TryFrom<Geometry>` and `into_*` downcasts for all 13 geometry types; `Geometry::geometries()`; `IntoIterator` on collections, `CompoundCurve`, `ClusterInfo`, and `&StrTree`; `StrTree::iter()`; and sealed `AsGeometryRef` for zero-copy concrete geometry arguments.
 - `Geometry::polygonize_all` for polygonizing any iterator of geometries without falling back to `capi`.
@@ -20,6 +21,7 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 - Structure-of-Arrays coordinate sequence interop (`CoordinateSequence::from_arrays`, `to_arrays -> CoordinateArrays`, `copy_to_arrays`) and `CoordinateSequence::is_ccw`.
 - Dedicated `geos_rs::capi` module isolating 1:1 C-API free functions, `*_with_context` shims, and `GEOS*` integer constants.
 - `Geometry::hausdorff_distance_densify_with_points` and `GeoJsonWriter::{write_feature_pretty, write_feature_collection_pretty}`.
+- Runnable examples under `examples/` (`overlay_and_buffer`, `prepared_multithreaded`, `spatial_index`, `coverage_clean`), crate-level `#![warn(missing_docs)]` enforcement, `cargo-fuzz` targets under `fuzz/`, full checked-in benchmark report (`benchmarks/RESULTS.md`), `CONTRIBUTING.md`, GitHub issue templates, and `crates/geos-oracle-runner/README.md`.
 
 ### Breaking Changes
 - **Curated public module surface**: Internal C++ port modules (`algorithm`, `core`, `linearref`, `noding`, `ops`, `overlay`, `planargraph`, `polygonize`, `relate`, `simplify`, `triangulate`, `valid`, and low-level `buffer`/`geom`/`index`/`io` internals) are now `pub(crate)`. Public APIs are organized under `geom`, `coord`, `io`, `prep`, `index`, `buffer`, `coverage`, `cluster`, `context`, `error`, and `capi`, with curated crate-root re-exports.
@@ -62,6 +64,7 @@ upstream GEOS versions (`geos_rs::geos_version()`).
 - Optimized `IndexedFacetDistance`, `DistanceOp`, and `DistanceToPoint` hot loops.
 - Adopted internal `FxHasher` and unstable sorts in overlay, noding, and validation hot paths.
 
-[Unreleased]: https://github.com/jafreck/geos-rs/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/jafreck/geos-rs/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jafreck/geos-rs/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/jafreck/geos-rs/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/jafreck/geos-rs/releases/tag/v0.1.0

@@ -376,6 +376,8 @@ pub(crate) fn interpolate_normalized_point(
     interpolate_point(line, fraction * length)
 }
 
+/// Interpolates a `Point` along a linear geometry `line` at distance `d` from the start
+/// (`GEOSInterpolate`).
 pub fn interpolate(line: &Geometry, d: f64) -> GeosResult<Geometry> {
     Ok(Geometry::Point(interpolate_point(line, d)?))
 }

@@ -1,6 +1,6 @@
 [package]
 name = "geos-rs"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "LGPL-2.1-only"
 rust-version = "1.75"
@@ -11,10 +11,22 @@ documentation = "https://docs.rs/geos-rs"
 readme = "README.md"
 keywords = ["geos", "geometry", "gis", "spatial", "wkt"]
 categories = ["science::geo", "algorithms", "wasm"]
-exclude = ["/.gitignore", "/crates/", "/.github/", "/benchmarks/"]
+exclude = ["/.gitignore", "/crates/", "/.github/", "/benchmarks/", "/fuzz/"]
+
+[features]
+default = []
+## Conversions between `geos-rs` and `geo-types` 0.7 geometries.
+geo-types = ["dep:geo-types"]
+
+[dependencies]
+geo-types = { version = "0.7", optional = true }
+
+[package.metadata.docs.rs]
+all-features = true
 
 [workspace]
 resolver = "2"
+exclude = ["fuzz"]
 members = [
     ".",
     "crates/geos-oracle-runner",

@@ -6,8 +6,9 @@ Security fixes are applied to the latest published `geos-rs` release on `main`.
 
 ## Security Architecture
 
-- `geos-rs` enforces `#![forbid(unsafe_code)]` across the entire crate and has zero third-party runtime dependencies.
+- `geos-rs` enforces `#![forbid(unsafe_code)]` across the entire crate and has zero default third-party runtime dependencies.
 - Input parsers (WKT, WKB/HEXWKB, GeoJSON) include explicit nesting-depth and allocation guards against malformed or adversarial inputs.
+- Fuzz targets for WKT, WKB/HEXWKB, GeoJSON, and core geometry operations live under `fuzz/` (`cargo +nightly fuzz run <target>`).
 
 ## Reporting a Vulnerability
 

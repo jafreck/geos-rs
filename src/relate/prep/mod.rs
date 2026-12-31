@@ -571,6 +571,18 @@ enum OwnedPreparedKind {
 /// Stores the base [`Geometry`] alongside its lazily built spatial indexes so prepared
 /// geometries can be stored directly in structs, caches, `HashMap`s, or [`crate::StrTree`]
 /// without lifetime parameters.
+///
+/// # Example
+///
+/// ```rust
+/// use geos_rs::{Geometry, OwnedPreparedGeometry};
+///
+/// let polygon = Geometry::rectangle(0.0, 0.0, 10.0, 10.0);
+/// let prepared: OwnedPreparedGeometry = polygon.into_prepared()?;
+/// assert!(prepared.contains_xy(5.0, 5.0)?);
+/// assert!(!prepared.contains_xy(15.0, 5.0)?);
+/// # Ok::<(), geos_rs::GeosError>(())
+/// ```
 #[derive(Debug, Clone)]
 pub struct OwnedPreparedGeometry {
     geom: Geometry,

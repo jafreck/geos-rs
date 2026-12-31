@@ -1,0 +1,45 @@
+[package]
+name = "geos-rs-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.geos-rs]
+path = ".."
+
+[[bin]]
+name = "fuzz_wkt"
+path = "fuzz_targets/fuzz_wkt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_wkb"
+path = "fuzz_targets/fuzz_wkb.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_geojson"
+path = "fuzz_targets/fuzz_geojson.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_geom_ops"
+path = "fuzz_targets/fuzz_geom_ops.rs"
+test = false
+doc = false
+bench = false

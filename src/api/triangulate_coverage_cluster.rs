@@ -544,6 +544,21 @@ pub fn cluster_envelope_distance_slice(
 /// [`Self::build`], immutable queries (`query_built`, `query_built_to_vec`,
 /// `nearest_generic_built`, `nearest_built`, `iterate`) require only `&self` and are
 /// `Send + Sync` when `T: Send + Sync`.
+///
+/// # Example
+///
+/// ```rust
+/// use geos_rs::{Geometry, StrTree};
+///
+/// let mut tree = StrTree::new();
+/// tree.insert(&Geometry::point(1.0, 1.0), "a")?;
+/// tree.insert(&Geometry::point(10.0, 10.0), "b")?;
+/// tree.build();
+///
+/// let hits = tree.query_built_to_vec(&Geometry::rectangle(0.0, 0.0, 5.0, 5.0));
+/// assert_eq!(hits, vec![&"a"]);
+/// # Ok::<(), geos_rs::GeosError>(())
+/// ```
 #[derive(Debug, Clone)]
 pub struct StrTree<T> {
     inner: TemplateSTRtree<T>,

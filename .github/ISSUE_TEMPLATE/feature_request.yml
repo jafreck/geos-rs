@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an API improvement, ecosystem integration, or new capability
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Describe what you are trying to accomplish with geos-rs.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Share API sketches, Cargo feature ideas, or upstream GEOS references.
+    validations:
+      required: true
